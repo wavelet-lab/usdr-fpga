@@ -199,8 +199,8 @@ for (i = 0; i < COUNT; i=i+1) begin
   end else if (ULTRA_SCALE == 1 && ADDR_WIDTH == 7 && MODE_SDP) begin
     RAM128X1D #(.INIT(128'h0)) RAM128X1D_SDP (
         .SPO(),                   // 	Output 	1 	Read/Write port data output addressed by A
-        .DPO(di[SLICE_BITS*i+0]), // 	Output 	1 	Read port data output addressed by DPRA
-        .D(do[SLICE_BITS*i+0]),   // 	Input 	1 	Write data input addressed by A
+        .DPO(do[SLICE_BITS*i+0]), // 	Output 	1 	Read port data output addressed by DPRA
+        .D(di[SLICE_BITS*i+0]),   // 	Input 	1 	Write data input addressed by A
         .A(waddr),                // 	Input 	7 	Read/Write port address bus
         .DPRA(raddr),             // 	Input 	7 	Read port address bus
         .WE(we),                  // 	Input 	1 	Write Enable
