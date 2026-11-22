@@ -17,7 +17,8 @@ module axis_expand #(
 // accept while the output register is empty or being drained
 assign s_rx_tready = !m_tx_tvalid || m_tx_tready;
 
-localparam EXP_REG_WIDTH = $clog2(EXPAND);
+// at least one state bit: $clog2(1) = 0 would give a zero-width register
+localparam EXP_REG_WIDTH = (EXPAND > 1) ? $clog2(EXPAND) : 1;
 
 reg [EXP_REG_WIDTH - 1:0] state;
 always @(posedge clk) begin

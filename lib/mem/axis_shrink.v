@@ -16,7 +16,8 @@ module axis_shrink #(
 
 assign m_tx_tvalid = s_rx_tvalid;
 localparam LOW_WIDTH     = WIDTH / SHRINK;
-localparam EXP_REG_WIDTH = $clog2(SHRINK);
+// at least one state bit: $clog2(1) = 0 would give a zero-width register
+localparam EXP_REG_WIDTH = (SHRINK > 1) ? $clog2(SHRINK) : 1;
 
 reg [EXP_REG_WIDTH - 1:0] state;
 
