@@ -1,0 +1,57 @@
+# SymbiYosys flow for axis_shrink
+#   sby -f axis_shrink.sby            # all tasks
+#   sby -f axis_shrink.sby prove_f3_w4
+
+[tasks]
+prove_f1_w1 prove
+prove_f1_w4 prove
+prove_f2_w1 prove
+prove_f2_w4 prove
+prove_f3_w1 prove
+prove_f3_w4 prove
+prove_f4_w1 prove
+prove_f4_w4 prove
+prove_f8_w1 prove
+prove_f8_w4 prove
+cover_f1_w2 cover
+cover_f2_w2 cover
+cover_f3_w2 cover
+cover_f4_w2 cover
+cover_f8_w2 cover
+
+[options]
+prove: mode prove
+cover: mode cover
+cover: depth 24
+
+[engines]
+prove: abc pdr
+cover: smtbmc bitwuzla
+
+[script]
+read_verilog -formal axis_shrink.v
+read_verilog -formal -sv fv_axis_shrink.sv
+prove_f1_w1: chparam -set SHRINK 1 -set OW 1 fv_axis_shrink
+prove_f1_w4: chparam -set SHRINK 1 -set OW 4 fv_axis_shrink
+cover_f1_w2: chparam -set SHRINK 1 -set OW 2 fv_axis_shrink
+prove_f2_w1: chparam -set SHRINK 2 -set OW 1 fv_axis_shrink
+prove_f2_w4: chparam -set SHRINK 2 -set OW 4 fv_axis_shrink
+cover_f2_w2: chparam -set SHRINK 2 -set OW 2 fv_axis_shrink
+prove_f3_w1: chparam -set SHRINK 3 -set OW 1 fv_axis_shrink
+prove_f3_w4: chparam -set SHRINK 3 -set OW 4 fv_axis_shrink
+cover_f3_w2: chparam -set SHRINK 3 -set OW 2 fv_axis_shrink
+prove_f4_w1: chparam -set SHRINK 4 -set OW 1 fv_axis_shrink
+prove_f4_w4: chparam -set SHRINK 4 -set OW 4 fv_axis_shrink
+cover_f4_w2: chparam -set SHRINK 4 -set OW 2 fv_axis_shrink
+prove_f8_w1: chparam -set SHRINK 8 -set OW 1 fv_axis_shrink
+prove_f8_w4: chparam -set SHRINK 8 -set OW 4 fv_axis_shrink
+cover_f8_w2: chparam -set SHRINK 8 -set OW 2 fv_axis_shrink
+prep -top fv_axis_shrink
+# out-of-range slice selects (non power-of-two factors) read as x: let them be anything
+techmap t:$shiftx
+opt_expr
+setundef -anyseq
+
+[files]
+../../../lib/mem/axis_shrink.v
+fv_axis_shrink.sv

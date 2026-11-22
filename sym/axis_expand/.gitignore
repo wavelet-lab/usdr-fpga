@@ -1,0 +1,4 @@
+build/
+*.vcd
+formal/axis_*/
+formal/run_formal*.log
