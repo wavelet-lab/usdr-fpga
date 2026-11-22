@@ -39,8 +39,8 @@ ram_sxp_sym #(
 genvar i;
 generate
 
-localparam SLICE_BITS_US = (MODE_SDP) ? (ADDR_WIDTH <= 5 ? 14 : ADDR_WIDTH == 6 ? 7 : 1) : (ADDR_WIDTH <= 5 ? 16 : 8);
-localparam SLICE_BITS_7S = (MODE_SDP) ? (ADDR_WIDTH <= 5 ? 6 : 3)                        : (ADDR_WIDTH <= 5 ? 8 : 4);
+localparam SLICE_BITS_US = (MODE_SDP) ? (ADDR_WIDTH <= 5 ? 14 : ADDR_WIDTH == 6 ? 7 : 1) : (ADDR_WIDTH <= 5 ? 16 : ADDR_WIDTH == 6 ? 8 : 1);
+localparam SLICE_BITS_7S = (MODE_SDP) ? (ADDR_WIDTH <= 5 ? 6 : 3)                        : (ADDR_WIDTH <= 5 ? 8 : ADDR_WIDTH == 6 ? 4 : 1);
 
 localparam SLICE_BITS = (ULTRA_SCALE) ? SLICE_BITS_US : SLICE_BITS_7S;
 localparam COUNT      = (DATA_WIDTH + SLICE_BITS - 1) / SLICE_BITS;
@@ -213,6 +213,65 @@ for (i = 0; i < COUNT; i=i+1) begin
         .D(di[SLICE_BITS*i+0]),   // 	Input 	1 	Write data input addressed by A
         .A(waddr),                // 	Input 	8 	Read/Write port address bus
         .DPRA(raddr),             // 	Input 	8 	Read port address bus
+        .WE(we),                  // 	Input 	1 	Write Enable
+        .WCLK(wclk)               // 	Input 	1 	Write clock (reads are asynchronous)
+    );
+  end else if (ULTRA_SCALE == 0 && (ADDR_WIDTH == 7 || ADDR_WIDTH == 8) && MODE_SDP) begin: part_7s_sdp_banked
+    // 7-series has no 128/256 deep dual-port distributed RAM denser than
+    // RAM64M (RAM128X1D is 1 bit per 4 LUTs, RAM256X1D is UltraScale only),
+    // so build it from 2 or 4 banks of RAM64M (3 bits x 64 each) with a per
+    // bank write enable and a LUT mux on the upper read address bits.
+    localparam BANKS = 1 << (ADDR_WIDTH - 6);
+    wire [2:0] bank_do [0:BANKS-1];
+    genvar b;
+    for (b = 0; b < BANKS; b = b + 1) begin: bank
+      RAM64M #(
+          .INIT_A(64'h0000000000000000),
+          .INIT_B(64'h0000000000000000),
+          .INIT_C(64'h0000000000000000),
+          .INIT_D(64'h0000000000000000)
+      ) RAM64X3SDP (
+          .DOA(bank_do[b][0]),
+          .DOB(bank_do[b][1]),
+          .DOC(bank_do[b][2]),
+          .DOD(),
+
+          .ADDRA(raddr[5:0]),
+          .ADDRB(raddr[5:0]),
+          .ADDRC(raddr[5:0]),
+          .ADDRD(waddr[5:0]),
+
+          .DIA(di[SLICE_BITS*i+0]),
+          .DIB(di[SLICE_BITS*i+1]),
+          .DIC(di[SLICE_BITS*i+2]),
+          .DID(1'b0),
+
+          .WCLK(wclk),
+          .WE(we && (waddr[ADDR_WIDTH-1:6] == b))
+      );
+    end
+    assign do[SLICE_BITS*i+2:SLICE_BITS*i+0] = bank_do[raddr[ADDR_WIDTH-1:6]];
+  end else if (ADDR_WIDTH == 7 && !MODE_SDP) begin: part_sp_128
+    // Single port, 7-series and UltraScale
+    RAM128X1S #(.INIT(128'h0)) RAM128X1S_SP (
+        .O(do[SLICE_BITS*i+0]),   // 	Output 	1 	Read/Write port data output addressed by A
+        .D(di[SLICE_BITS*i+0]),   // 	Input 	1 	Write data input addressed by A
+        .A0(waddr[0]),            // 	Input 	7 	Read/Write port address bus
+        .A1(waddr[1]),
+        .A2(waddr[2]),
+        .A3(waddr[3]),
+        .A4(waddr[4]),
+        .A5(waddr[5]),
+        .A6(waddr[6]),
+        .WE(we),                  // 	Input 	1 	Write Enable
+        .WCLK(wclk)               // 	Input 	1 	Write clock (reads are asynchronous)
+    );
+  end else if (ADDR_WIDTH == 8 && !MODE_SDP) begin: part_sp_256
+    // Single port, 7-series and UltraScale
+    RAM256X1S #(.INIT(256'h0)) RAM256X1S_SP (
+        .O(do[SLICE_BITS*i+0]),   // 	Output 	1 	Read/Write port data output addressed by A
+        .D(di[SLICE_BITS*i+0]),   // 	Input 	1 	Write data input addressed by A
+        .A(waddr),                // 	Input 	8 	Read/Write port address bus
         .WE(we),                  // 	Input 	1 	Write Enable
         .WCLK(wclk)               // 	Input 	1 	Write clock (reads are asynchronous)
     );
