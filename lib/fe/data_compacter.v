@@ -63,7 +63,7 @@ wire [C_WIDTH-1:0]   cfg_stages = (1 << (C_WIDTH - cfg_compact)) - 1'b1;
 wire [C_WIDTH - 1:0]  msk_bshft = ((1 << C_WIDTH) - 1'b1) << cfg_compact;
 wire [C_WIDTH - 1:0]  msk_ishft = (1'b1)                  << cfg_compact;
 
-wire [CH_COUNT - 1:0] msk_raw   = ((1 << DATA_WIDTH) - 1'b1) >> msk_bshft;
+wire [CH_COUNT - 1:0] msk_raw   = {CH_COUNT{1'b1}} >> msk_bshft;
 
 wire [CH_COUNT - 1:0] ce        = msk_raw << (msk_ishft * stage);
 
