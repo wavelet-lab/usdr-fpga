@@ -232,6 +232,7 @@ localparam DSP_WIDTH_PP = 48;
 wire [CHANS-1:0] dsp_ovalid_data;
 wire [CHANS-1:0] dsp_out_tag;
 wire [CHANS-1:0] dsp_ovt;
+wire             data_oready;
 
 genvar ch;
 generate
@@ -278,6 +279,7 @@ dsp48e2_pipeline #(.ID(DSP_ID), .NO_STALL(!BACKPRESSURE)) dsp(
 	.m_p_valid(dsp_ovalid_data[ch]),
 	.m_p_tag(dsp_out_tag[ch]),
 	.m_p_tv(dsp_ovt[ch]),
+	.m_p_tready(data_oready),
 
 	.m_p_svalid(dsp_p_svalid[4 * (ch + 1) - 1 : 4 * ch]),
 
@@ -305,6 +307,7 @@ dsp48e1_pipeline #(.ID(DSP_ID), .NO_STALL(!BACKPRESSURE)) dsp(
 	.m_p_valid(dsp_ovalid_data[ch]),
 	.m_p_tag(dsp_out_tag[ch]),
 	.m_p_tv(dsp_ovt[ch]),
+	.m_p_tready(data_oready),
 
 	.m_p_svalid(dsp_p_svalid[4 * (ch + 1) - 1 : 4 * ch]),
 
@@ -321,7 +324,6 @@ assign o_data[ OWIDTH * (ch + 1) - 1 : OWIDTH * ch ] = dsp_out_data[ OWIDTH - 1 
 end
 endgenerate
 
-wire data_oready;
 wire data_ovalid   = (exe_cfg_omux) ? din_valid && exe_pi_r : dsp_ovt[0];
 wire cmd_in_ready  = !exe_pi_r || din_valid;           // CMD isn't blocked by lacking of incoming data
 assign exe_ready   = cmd_in_ready && exe_cout_ready;

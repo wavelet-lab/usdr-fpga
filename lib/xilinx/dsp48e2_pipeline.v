@@ -30,6 +30,7 @@ module dsp48e2_pipeline #(
 	output                 m_p_valid,
 	output [TAG_WIDTH-1:0] m_p_tag,
 	output reg             m_p_tv,
+	input                  m_p_tready,  // result taken by consumer; m_p_tv is held while stalled until taken
 
 	output [3:0]           m_p_svalid,
 
@@ -141,7 +142,7 @@ always @(posedge clk) begin
 			TAG_e3            <= TAG_e2;
 		end
 	end else begin
-		m_p_tv        <= 0;
+		m_p_tv        <= m_p_tv && !m_p_tready;
 	end
 end
 
