@@ -14,7 +14,8 @@ module axis_expand #(
   input                            m_tx_tready
 );
 
-assign s_rx_tready = m_tx_tready;
+// accept while the output register is empty or being drained
+assign s_rx_tready = !m_tx_tvalid || m_tx_tready;
 
 localparam EXP_REG_WIDTH = $clog2(EXPAND);
 
@@ -24,9 +25,12 @@ always @(posedge clk) begin
         m_tx_tvalid <= 1'b0;
         state       <= 0;
     end else begin
+        if (m_tx_tready) begin
+            m_tx_tvalid <= 1'b0;
+        end
+
         if (s_rx_tvalid && s_rx_tready) begin
             state       <= state + 1'b1;
-            m_tx_tvalid <= 1'b0;
 
             if (state == EXPAND - 1) begin
                 m_tx_tvalid <= 1'b1;
@@ -36,16 +40,11 @@ always @(posedge clk) begin
     end
 end
 
-genvar i;
-generate
-for (i = 0; i < WIDTH; i = i + 1) begin
-    always @(posedge clk) begin
-        if (s_rx_tvalid && s_rx_tready) begin
-            m_tx_tdata[WIDTH * state + i] <= s_rx_tdata[i];
-        end
+always @(posedge clk) begin
+    if (s_rx_tvalid && s_rx_tready) begin
+        m_tx_tdata[WIDTH * state +: WIDTH] <= s_rx_tdata;
     end
 end
-endgenerate
 
 
 endmodule
