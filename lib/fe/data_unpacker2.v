@@ -85,12 +85,17 @@ localparam [_CH_COUNT_BITS:0]
     FULL_12_L1_BCNT =  8 * CH_COUNT / 8 - 1'b1,
     FULL_12_L2_BCNT =  4 * CH_COUNT / 8 - 1'b1;
 
+// s_in_lbcnt is only meaningful on the last word (data_packeter_rb repeats the
+// packet's final value on every word): a non-last word is always full
+wire [_CH_COUNT_BITS:0] in_12_lbcnt = s_in_last ? s_in_lbcnt : (2 * CH_COUNT - 1);
+
 wire st_0_12_extra = (s_in_lbcnt > FULL_12_L0_BCNT);
 wire st_1_12_extra = (s_in_lbcnt > FULL_12_L1_BCNT);
 wire st_2_12_extra = (s_in_lbcnt > FULL_12_L2_BCNT);
 
 
-wire [_CH_COUNT_BITS + 1 - 1:0] unpacked_12_lccnt_0 = (st_0_12_extra) ? (CH_COUNT - 1'b1) : (((s_in_lbcnt + res_12_lbcnt + 1)<<1) / 3) - 1'b1;
+// no residual in state 0 (res_12_lbcnt may still hold the previous flush)
+wire [_CH_COUNT_BITS + 1 - 1:0] unpacked_12_lccnt_0 = (st_0_12_extra) ? (CH_COUNT - 1'b1) : (((s_in_lbcnt + 1)<<1) / 3) - 1'b1;
 wire [_CH_COUNT_BITS + 1 - 1:0] unpacked_12_lccnt_1 = (st_1_12_extra) ? (CH_COUNT - 1'b1) : (((s_in_lbcnt + res_12_lbcnt + 1)<<1) / 3) - 1'b1;
 wire [_CH_COUNT_BITS + 1 - 1:0] unpacked_12_lccnt_2 = (st_2_12_extra) ? (CH_COUNT - 1'b1) : (((s_in_lbcnt + res_12_lbcnt + 1)<<1) / 3) - 1'b1;
 
@@ -217,7 +222,7 @@ always @(posedge clk) begin
 
                 if (s_in_valid) begin
                     res_12[4 * CH_COUNT - 1:0]  <=  s_in_data[16 * CH_COUNT - 1:12 * CH_COUNT];
-                    res_12_lbcnt                <=  (s_in_lbcnt > FULL_12_L0_BCNT) ? s_in_lbcnt - FULL_12_L0_BCNT : 0;
+                    res_12_lbcnt                <=  (in_12_lbcnt > FULL_12_L0_BCNT) ? in_12_lbcnt - FULL_12_L0_BCNT : 0;
                 end
             end
 
@@ -226,7 +231,7 @@ always @(posedge clk) begin
 
                 if (s_in_valid) begin
                     res_12        <= s_in_data[16 * CH_COUNT - 1:8 * CH_COUNT];
-                    res_12_lbcnt  <= (s_in_lbcnt > FULL_12_L1_BCNT) ? s_in_lbcnt - FULL_12_L1_BCNT : 0;
+                    res_12_lbcnt  <= (in_12_lbcnt > FULL_12_L1_BCNT) ? in_12_lbcnt - FULL_12_L1_BCNT : 0;
                 end
             end
 
@@ -234,7 +239,7 @@ always @(posedge clk) begin
                 m_out_data <= sel_unpacked_12_2;
                 if (s_in_valid) begin
                     res_12        <= s_in_data[16 * CH_COUNT - 1:4 * CH_COUNT];
-                    res_12_lbcnt  <= (s_in_lbcnt > FULL_12_L2_BCNT) ? s_in_lbcnt - FULL_12_L2_BCNT : 0;
+                    res_12_lbcnt  <= (in_12_lbcnt > FULL_12_L2_BCNT) ? in_12_lbcnt - FULL_12_L2_BCNT : 0;
                 end
             end
 
