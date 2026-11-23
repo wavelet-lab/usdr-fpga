@@ -5,11 +5,15 @@
 // USDR PROJECT
 // CLEAN
 //
-// Packet size < DEEP to not hang in ALLOW_ON_FULL==FALSE
+// Store-and-forward FIFO: a packet (terminated by tlast) is sent out only once
+// it has been completely received. With ALLOW_ON_FULL, when the FIFO capacity
+// (DEEP + EXTRA_REG words) is reached the head packet starts streaming out
+// so the FIFO never blocks. Without ALLOW_ON_FULL a packet longer than the
+// capacity can never complete and hangs the FIFO.
 module axis_fifo_pkt #(
     parameter         WIDTH = 32,
     parameter         DEEP = 32,
-    parameter         DEEP_BITS = (DEEP <= 16) ? 4 : (DEEP <= 32) ? 5 : (DEEP <= 64) ? 6 : 7,
+    parameter         DEEP_BITS = (DEEP <= 16) ? 4 : (DEEP <= 32) ? 5 : (DEEP <= 64) ? 6 : (DEEP <= 128) ? 7 : 8,
     parameter   [0:0] EXTRA_REG = 1'b1,
     parameter   [0:0] PASSTHROUGH = 1'b0,
     parameter   [0:0] ALLOW_ON_FULL = 1'b1
@@ -40,34 +44,38 @@ if (PASSTHROUGH) begin
     assign fifo_tx_tready = m_tx_tready;
     assign m_tx_tvalid    = fifo_tx_tvalid;
 end else begin
+    // Complete packets stored = in_cnt - out_cnt <= DEEP + EXTRA_REG, which
+    // fits the DEEP_BITS + 1 bit counters, so in_cnt != out_cnt never aliases.
     reg [DEEP_BITS:0]  in_cnt;
     reg [DEEP_BITS:0]  out_cnt;
-    reg                busy;
+    // send = a complete packet is stored, or (ALLOW_ON_FULL) the capacity was
+    // reached and the head packet streams out up to its tlast. When a complete
+    // packet is stored it is the head packet, so the streaming state only
+    // matters while no complete packet is stored and both share one register.
+    reg                send;
 
-    wire [DEEP_BITS:0] pkt_nonzero = in_cnt - out_cnt - 1'b1;
+    wire               in_last_hs  = s_rx_tvalid && s_rx_tready && s_rx_tlast;
+    wire               out_last_hs = m_tx_tvalid && m_tx_tready && m_tx_tlast;
+    wire [DEEP_BITS:0] in_cnt_n    = in_cnt  + in_last_hs;
+    wire [DEEP_BITS:0] out_cnt_n   = out_cnt + out_last_hs;
 
     always @(posedge clk) begin
         if (rst) begin
             in_cnt  <= 0;
             out_cnt <= 0;
-            busy    <= 1'b1;
+            send    <= 1'b0;
         end else begin
-            busy <= (!ALLOW_ON_FULL || !fifo_full) && pkt_nonzero[DEEP_BITS];
-
-            if (m_tx_tvalid && m_tx_tready && m_tx_tlast) begin
-                out_cnt <= out_cnt + 1'b1;
-                busy    <= 1'b1;  //need to update counter, TODO: auto
-            end
-            
-            if (s_rx_tvalid && s_rx_tready && s_rx_tlast) begin
-                in_cnt <= in_cnt + 1'b1;
-                busy   <= 1'b0;
-            end
+            in_cnt  <= in_cnt_n;
+            out_cnt <= out_cnt_n;
+            send    <= (in_cnt_n != out_cnt_n) ||
+                       (ALLOW_ON_FULL && (send || fifo_full) && !out_last_hs);
         end
     end
 
-    assign fifo_tx_tready = !busy && m_tx_tready;
-    assign m_tx_tvalid    = !busy && fifo_tx_tvalid;
+    // send only clears on an output tlast handshake, so valid is never
+    // withdrawn before it is accepted (AXI-S)
+    assign fifo_tx_tready = send && m_tx_tready;
+    assign m_tx_tvalid    = send && fifo_tx_tvalid;
 end
 endgenerate
 
