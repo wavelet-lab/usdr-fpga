@@ -4,6 +4,15 @@
 //
 // USDR PROJECT
 //
+// 3x16 mode (cfg_mode_12 = 1, cfg_mode_3x16 = 1, COMPACT_3X16 = 1):
+//   hack to stream 3, 6, 12, ... channels at full 16-bit precision. Since
+//   3 x 16 = 4 x 12 = 48 bits, the 12-bit gearbox is reused unchanged; only
+//   the lanes taken differ: lanes 0..5 of every group of 8 (6 channels per 8
+//   lanes, i.e. lanes 0..5 for CH_COUNT = 8, 0..5 and 8..13 for 16). Only
+//   available when CH_COUNT is a multiple of 8.
+//   TX counterpart: data_unpacker2, which uses lanes 0 .. 3*CH_COUNT/4-1
+//   (same layout for CH_COUNT = 8, differs for 16).
+//
 module data_packer #(
     parameter DATA_WIDTH = 16,
     parameter CH_COUNT = 16,

@@ -4,7 +4,43 @@
 //
 // USDR PROJECT
 //
-// s_in_lbcnt is valid only when s_in_last is asserted
+// Unpacks DMA words (CH_COUNT x 16 bit) into CH_COUNT sample lanes.
+//
+// Formats:
+//   16-bit (cfg_mode_12 = 0)
+//     One input word -> one output word, lanes passed through.
+//
+//   12-bit (cfg_mode_12 = 1, cfg_mode_3x16 = 0)
+//     Samples packed back to back, 12 bits each. Every 12*CH_COUNT-bit chunk
+//     of the input stream is one output word (sample in the top 12 bits of
+//     each lane), so 3 input words give 4 output words: the 4th word is built
+//     from the residual alone and stalls the input for one cycle. A packet
+//     that ends with residual bytes left emits an extra flush word.
+//
+//   3x16 (cfg_mode_12 = 1, cfg_mode_3x16 = 1, COMPACT_3X16 = 1)
+//     Hack to stream 3, 6, 12, ... channels at full 16-bit precision without
+//     wasting the 4th lane of every group: 3 x 16 = 4 x 12 = 48 bits, so the
+//     12-bit gearbox is reused unchanged (same 3 -> 4 word cadence, residual
+//     and flush handling); only the mapping of a chunk to lanes differs.
+//     Every 12*CH_COUNT-bit chunk is read as 3*CH_COUNT/4 16-bit samples in
+//     lanes 0 .. 3*CH_COUNT/4-1:
+//       CH_COUNT =  4 :  3 channels in lanes 0..2
+//       CH_COUNT =  8 :  6 channels in lanes 0..5
+//       CH_COUNT = 16 : 12 channels in lanes 0..11
+//     The remaining lanes carry unrelated data and must be ignored (or routed
+//     away by the shuffle) downstream.
+//     One chunk is one frame (one sample of every channel), so a packet must
+//     be a whole number of frames (byte count a multiple of 1.5*CH_COUNT):
+//     the last word is then always full and m_out_lccnt = CH_COUNT-1.
+//     RX counterpart: data_packer, which takes lanes 0..5 of every 8 (same
+//     layout for CH_COUNT = 8, differs for 16, no 3x16 for CH_COUNT = 4).
+//
+// s_in_lbcnt (index of the last valid byte) is valid only when s_in_last is
+// asserted; data_packeter_rb repeats the packet's final value on every word.
+//
+// m_out_nxt_* is a one-beat lookahead: whenever m_out is replaced
+// (!m_out_valid || m_out_ready) the next m_out_valid / last / lccnt equal
+// m_out_nxt_valid / last / lccnt. data_expander relies on this.
 //
 module data_unpacker2 #(
     parameter DATA_WIDTH = 16,
