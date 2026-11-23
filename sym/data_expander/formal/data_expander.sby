@@ -1,0 +1,87 @@
+# SymbiYosys flow for data_expander
+#   sby -f data_expander.sby                    # all tasks
+#   sby -f data_expander.sby prove_ch4_dw16_s1
+#
+# Task names: ch = CH_COUNT, dw = DATA_WIDTH, s = SKIP_LOW_BITS.
+# Every cfg_expand mode is covered inside each task (free input, stable out of
+# reset). ch4_dw16_s1 is the configuration used by fe_ext_tx2.
+#
+# prove_*      : minimal lookahead contract (see fv_data_expander.sv)
+# exact_*      : additionally an exact one-beat lookahead (data_unpacker2 style)
+# cfgidle_*    : cfg_expand may change out of reset while the pipeline is idle
+#                (fe_ext_tx2 applies FE_CMD_EXPAND whenever it arrives).
+#                cfgidle_*    : m_out_ready unconstrained
+#                cfgidle_rdy_*: m_out_ready high for one idle cycle after the
+#                change (holds even without the idle stall re-evaluation)
+# bad_missing  : an unannounced single-word last beat is allowed -> must FAIL
+# bad_spurious : an announced beat may not show up            -> must FAIL
+
+[tasks]
+prove_ch2_dw3_s0   prove plain
+prove_ch4_dw3_s0   prove plain
+prove_ch4_dw3_s1   prove plain
+prove_ch4_dw16_s1  prove plain
+prove_ch8_dw3_s0   prove plain
+prove_ch8_dw3_s1   prove plain
+prove_ch16_dw3_s0  prove plain
+prove_ch8_dw16_s1  prove plain
+exact_ch4_dw16_s1  prove exact
+exact_ch8_dw3_s0   prove exact
+cfgidle_ch4_dw3_s0       prove cfgidle
+cfgidle_ch8_dw3_s1       prove cfgidle
+cfgidle_rdy_ch4_dw3_s0   prove cfgidle
+cfgidle_rdy_ch4_dw16_s1  prove cfgidle
+cfgidle_rdy_ch8_dw3_s0   prove cfgidle
+bad_missing        bmc
+bad_spurious       bmc
+cover_ch4_dw3_s0   cover plain
+cover_ch8_dw3_s0   cover plain
+
+[options]
+prove: mode prove
+bmc: mode bmc
+bmc: depth 12
+bmc: expect fail
+cover: mode cover
+cover: depth 24
+
+[engines]
+prove: abc pdr
+bmc: smtbmc bitwuzla
+cover: smtbmc bitwuzla
+
+[script]
+read_verilog -formal data_expander.v
+exact:       read_verilog -DFV_EXACT_LOOKAHEAD -formal -sv fv_data_expander.sv
+cfgidle_ch4_dw3_s0: read_verilog -DFV_EXACT_LOOKAHEAD -DFV_CFG_IDLE -formal -sv fv_data_expander.sv
+cfgidle_ch8_dw3_s1: read_verilog -DFV_EXACT_LOOKAHEAD -DFV_CFG_IDLE -formal -sv fv_data_expander.sv
+cfgidle_rdy_ch4_dw3_s0:  read_verilog -DFV_EXACT_LOOKAHEAD -DFV_CFG_IDLE -DFV_CFG_IDLE_READY -formal -sv fv_data_expander.sv
+cfgidle_rdy_ch4_dw16_s1: read_verilog -DFV_EXACT_LOOKAHEAD -DFV_CFG_IDLE -DFV_CFG_IDLE_READY -formal -sv fv_data_expander.sv
+cfgidle_rdy_ch8_dw3_s0:  read_verilog -DFV_EXACT_LOOKAHEAD -DFV_CFG_IDLE -DFV_CFG_IDLE_READY -formal -sv fv_data_expander.sv
+bad_missing:  read_verilog -DFV_BAD_MISSING  -formal -sv fv_data_expander.sv
+bad_spurious: read_verilog -DFV_BAD_SPURIOUS -formal -sv fv_data_expander.sv
+plain:        read_verilog -formal -sv fv_data_expander.sv
+prove_ch2_dw3_s0:  chparam -set CH_COUNT 2  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+prove_ch4_dw3_s0:  chparam -set CH_COUNT 4  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+prove_ch4_dw3_s1:  chparam -set CH_COUNT 4  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 1 fv_data_expander
+prove_ch4_dw16_s1: chparam -set CH_COUNT 4  -set DATA_WIDTH 16 -set TAG_WIDTH 1 -set SKIP_LOW_BITS 1 fv_data_expander
+prove_ch8_dw3_s0:  chparam -set CH_COUNT 8  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+prove_ch8_dw3_s1:  chparam -set CH_COUNT 8  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 1 fv_data_expander
+prove_ch16_dw3_s0: chparam -set CH_COUNT 16 -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+prove_ch8_dw16_s1: chparam -set CH_COUNT 8  -set DATA_WIDTH 16 -set TAG_WIDTH 1 -set SKIP_LOW_BITS 1 fv_data_expander
+exact_ch4_dw16_s1: chparam -set CH_COUNT 4  -set DATA_WIDTH 16 -set TAG_WIDTH 1 -set SKIP_LOW_BITS 1 fv_data_expander
+exact_ch8_dw3_s0:  chparam -set CH_COUNT 8  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+cfgidle_ch8_dw3_s1:      chparam -set CH_COUNT 8  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 1 fv_data_expander
+cfgidle_ch4_dw3_s0:      chparam -set CH_COUNT 4  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+cfgidle_rdy_ch4_dw3_s0:  chparam -set CH_COUNT 4  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+cfgidle_rdy_ch4_dw16_s1: chparam -set CH_COUNT 4  -set DATA_WIDTH 16 -set TAG_WIDTH 1 -set SKIP_LOW_BITS 1 fv_data_expander
+cfgidle_rdy_ch8_dw3_s0:  chparam -set CH_COUNT 8  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+bad_missing:       chparam -set CH_COUNT 4  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+bad_spurious:      chparam -set CH_COUNT 4  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+cover_ch4_dw3_s0:  chparam -set CH_COUNT 4  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+cover_ch8_dw3_s0:  chparam -set CH_COUNT 8  -set DATA_WIDTH 3  -set TAG_WIDTH 2 -set SKIP_LOW_BITS 0 fv_data_expander
+prep -top fv_data_expander
+
+[files]
+../../../lib/fe/data_expander.v
+fv_data_expander.sv
