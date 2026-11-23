@@ -131,15 +131,14 @@ for (i = 0; i < CH_COUNT; i=i+1) begin
         assign unpacked_16x3_2[DATA_WIDTH * (i + 1) - 1:DATA_WIDTH * i] =  LOW_CH ? { packed_12_2[16 * (i + 1) - 1:16 * (i + 1) - 16], {(DATA_WIDTH-16){1'b0}}} : unpacked_16[DATA_WIDTH * (i + 1) - 1:DATA_WIDTH * i];
         assign unpacked_16x3_3[DATA_WIDTH * (i + 1) - 1:DATA_WIDTH * i] =  LOW_CH ? { packed_12_3[16 * (i + 1) - 1:16 * (i + 1) - 16], {(DATA_WIDTH-16){1'b0}}} : unpacked_16[DATA_WIDTH * (i + 1) - 1:DATA_WIDTH * i];
     end
-
-    assign sel_unpacked_12_0 = pack_3x16_into_12 ? unpacked_16x3_0 : unpacked_12_0;
-    assign sel_unpacked_12_1 = pack_3x16_into_12 ? unpacked_16x3_1 : unpacked_12_1;
-    assign sel_unpacked_12_2 = pack_3x16_into_12 ? unpacked_16x3_2 : unpacked_12_2;
-    assign sel_unpacked_12_3 = pack_3x16_into_12 ? unpacked_16x3_3 : unpacked_12_3;
 end
 
 endgenerate
 
+assign sel_unpacked_12_0 = pack_3x16_into_12 ? unpacked_16x3_0 : unpacked_12_0;
+assign sel_unpacked_12_1 = pack_3x16_into_12 ? unpacked_16x3_1 : unpacked_12_1;
+assign sel_unpacked_12_2 = pack_3x16_into_12 ? unpacked_16x3_2 : unpacked_12_2;
+assign sel_unpacked_12_3 = pack_3x16_into_12 ? unpacked_16x3_3 : unpacked_12_3;
 
 assign s_in_ready = m_out_ready && (!stall) || !m_out_valid;
 
