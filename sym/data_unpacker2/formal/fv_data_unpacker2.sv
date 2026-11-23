@@ -11,8 +11,10 @@
 //   16    (mode_12=0)               : word passed through
 //   12    (mode_12=1, 3x16=0)       : 12-bit samples, 3 in -> 4 out, sample in
 //                                     the top 12 bits of every lane
-//   3x16  (mode_12=1, 3x16=1)       : same 3 -> 4 gearbox, chunk read as 16-bit
-//                                     lanes 0 .. 3*CH/4-1 (other lanes don't care)
+//   3x16  (mode_12=1, 3x16=1)       : streams 3/6/12.. channels: a 48-bit
+//                                     (4x12) slot holds 3 16-bit samples, so a
+//                                     1.5*CH byte chunk is one frame in 16-bit
+//                                     lanes 0 .. 3*CH/4-1 (other lanes unused)
 //
 // Assumptions:
 //   * rst asserted in the first cycle; configuration changes only in reset
@@ -21,8 +23,9 @@
 //   * s_in_lbcnt (index of the last valid byte) is only meaningful on a last
 //     beat; on other beats it is free (data_packeter_rb repeats the packet's
 //     final value on every beat)
-//   * packets hold whole samples: 16-bit -> even byte count, 12/3x16 -> byte
-//     count multiple of 3
+//   * packets hold whole samples: 16-bit -> even byte count, 12 -> byte
+//     count multiple of 3, 3x16 -> whole frames (multiple of 1.5*CH bytes, so
+//     the last word is always full and m_out_lccnt == CH-1)
 //   * s_in_tag is constant within a packet (it is the packet id in fe_ext_tx2)
 //
 // Reference model (byte stream): every accepted word appends its 2*CH bytes
@@ -134,22 +137,26 @@ wire f_out_hs = m_out_valid && m_out_ready;
 reg                 f_in_pkt;      // a packet is open (non-last word accepted)
 reg [TAG_WIDTH-1:0] f_in_tag;
 reg [1:0]           f_in_mod3;     // packet bytes accepted so far, mod 3
+reg [NB-1:0]        f_in_modf;     // ... mod 1.5*CH (3x16 frame)
 
 always @(posedge clk)
     if (rst) begin
         f_in_pkt  <= 1'b0;
         f_in_mod3 <= 0;
+        f_in_modf <= 0;
     end else if (f_in_hs) begin
         f_in_pkt  <= !s_in_last;
         f_in_tag  <= s_in_tag;
         f_in_mod3 <= s_in_last ? 2'd0 : (f_in_mod3 + WB) % 3;
+        f_in_modf <= s_in_last ? 0 : (f_in_modf + WB) % CB;
     end
 
 always @(*) if (!rst && s_in_valid) begin
     if (f_in_pkt)
         assume(s_in_tag == f_in_tag);
     if (s_in_last) begin
-        if (f_m12) assume((f_in_mod3 + s_in_lbcnt + 1) % 3 == 0);
+        if (f_m3)       assume((f_in_modf + s_in_lbcnt + 1) % CB == 0);
+        else if (f_m12) assume((f_in_mod3 + s_in_lbcnt + 1) % 3 == 0);
         else       assume(s_in_lbcnt[0]);
     end
 end
@@ -183,7 +190,7 @@ always @(*) begin
             f_chk[f_i]             = (f_i <= f_lccnt);
         end else begin
             f_word[16 * f_i +: 16] = f_q[16 * f_i +: 16];
-            f_chk[f_i]             = (f_i < L3) && (2 * f_i + 2 <= f_vbytes);
+            f_chk[f_i]             = (f_i < L3);
         end
     end
 end
@@ -241,8 +248,10 @@ always @(*) if (!f_init && !rst) begin
         assert(f_final || f_qn >= f_ob);           // no word out of thin air
         // P3
         assert(m_out_last == f_final);
-        if (m_out_last && !f_m3)
+        if (m_out_last)
             assert(m_out_lccnt == f_lccnt[C_WIDTH-1:0]);
+        if (m_out_last && f_m3)
+            assert(m_out_lccnt == CH_COUNT - 1);       // whole frame
         // P4
         assert(m_out_tag == f_tag);
         // P2
@@ -295,8 +304,8 @@ always @(posedge clk) if (f_past_valid && !rst && !f_init && !$past(rst)) begin
           $past(m_out_valid && m_out_ready && s_in_valid && !s_in_ready));
     // two packets in 12-bit mode
     cover(f_m12 && !f_m3 && f_pkts == 2);
-    // 3x16 packet
-    cover(f_m3 && f_out_hs && m_out_last);
+    // 3x16 packet of three frames (crosses the 3 -> 4 gearbox)
+    cover(f_m3 && f_out_hs && m_out_last && f_pkts == 0 && $past(f_out_hs) && $past(f_out_hs, 2));
     // 16-bit, back-pressure then accepted
     cover(!f_m12 && $past(m_out_valid && !m_out_ready) && f_out_hs);
 end

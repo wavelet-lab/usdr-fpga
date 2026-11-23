@@ -4,11 +4,12 @@
 #
 # Task names: chN = CH_COUNT. All unpacking modes (16 / 12 / 3x16) are
 # checked inside each task. prove_ch4 is the fe_ext_tx2 configuration
-# (RAW_CHANS = 4, COMPACT_3X16 = 1).
+# (RAW_CHANS = 4, COMPACT_3X16 = 1); ch16 covers 3x16 with 12 channels.
 
 [tasks]
 prove_ch4   prove
 prove_ch8   prove
+prove_ch16  prove
 bmc_ch4     bmc
 bmc_ch8     bmc
 cover_ch4   cover
@@ -33,6 +34,7 @@ prove_ch4: chparam -set CH_COUNT 4 -set TAG_WIDTH 2 fv_data_unpacker2
 bmc_ch4:   chparam -set CH_COUNT 4 -set TAG_WIDTH 2 fv_data_unpacker2
 cover_ch4: chparam -set CH_COUNT 4 -set TAG_WIDTH 2 fv_data_unpacker2
 prove_ch8: chparam -set CH_COUNT 8 -set TAG_WIDTH 2 fv_data_unpacker2
+prove_ch16: chparam -set CH_COUNT 16 -set TAG_WIDTH 2 fv_data_unpacker2
 bmc_ch8:   chparam -set CH_COUNT 8 -set TAG_WIDTH 2 fv_data_unpacker2
 cover_ch8: chparam -set CH_COUNT 8 -set TAG_WIDTH 2 fv_data_unpacker2
 prep -top fv_data_unpacker2
