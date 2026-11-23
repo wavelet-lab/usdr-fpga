@@ -203,7 +203,10 @@ always @(posedge clk) begin
         end
 
         m_out_valid <= m_out_nxt_valid;
-        m_out_tag   <= s_in_tag;
+        // flush / residual words keep the tag of the packet they belong to
+        if (s_in_valid && !stall) begin
+            m_out_tag   <= s_in_tag;
+        end
         m_out_lccnt <= m_out_nxt_lccnt;
 
         if (!cfg_mode_12) begin
