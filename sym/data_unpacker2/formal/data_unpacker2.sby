@@ -1,0 +1,42 @@
+# SymbiYosys flow for data_unpacker2
+#   sby -f data_unpacker2.sby              # all tasks
+#   sby -f data_unpacker2.sby prove_ch4
+#
+# Task names: chN = CH_COUNT. All unpacking modes (16 / 12 / 3x16) are
+# checked inside each task. prove_ch4 is the fe_ext_tx2 configuration
+# (RAW_CHANS = 4, COMPACT_3X16 = 1).
+
+[tasks]
+prove_ch4   prove
+prove_ch8   prove
+bmc_ch4     bmc
+bmc_ch8     bmc
+cover_ch4   cover
+cover_ch8   cover
+
+[options]
+prove: mode prove
+bmc: mode bmc
+bmc: depth 16
+cover: mode cover
+cover: depth 20
+
+[engines]
+prove: abc pdr
+bmc: smtbmc bitwuzla
+cover: smtbmc bitwuzla
+
+[script]
+read_verilog -formal data_unpacker2.v
+read_verilog -formal -sv fv_data_unpacker2.sv
+prove_ch4: chparam -set CH_COUNT 4 -set TAG_WIDTH 2 fv_data_unpacker2
+bmc_ch4:   chparam -set CH_COUNT 4 -set TAG_WIDTH 2 fv_data_unpacker2
+cover_ch4: chparam -set CH_COUNT 4 -set TAG_WIDTH 2 fv_data_unpacker2
+prove_ch8: chparam -set CH_COUNT 8 -set TAG_WIDTH 2 fv_data_unpacker2
+bmc_ch8:   chparam -set CH_COUNT 8 -set TAG_WIDTH 2 fv_data_unpacker2
+cover_ch8: chparam -set CH_COUNT 8 -set TAG_WIDTH 2 fv_data_unpacker2
+prep -top fv_data_unpacker2
+
+[files]
+../../../lib/fe/data_unpacker2.v
+fv_data_unpacker2.sv
