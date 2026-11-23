@@ -88,6 +88,10 @@ reg stall;
 
 assign s_in_ready = m_out_ready && (NO_BACKPRESSURE || !stall);
 
+// input word actually accepted; while the flush word is produced (stall)
+// a waiting input word must not leak into the output
+wire in_valid = s_in_valid && (NO_BACKPRESSURE || !stall);
+
 wire mode_12_stage_1_ns = !sel_packed_12_keep[CH_COUNT_1_2];
 wire mode_12_stage_2_ns = !sel_packed_12_keep[CH_COUNT];
 
@@ -103,7 +107,7 @@ always @(posedge clk) begin
             stall <= 1'b0;
         end
 
-        if (s_in_valid) begin
+        if (in_valid) begin
             state <= state + 1'b1;
 
             if (cfg_mode_12) begin
@@ -130,13 +134,14 @@ always @(posedge clk) begin
         if (!cfg_mode_12) begin
             m_out_data  <= packed_16;
             m_out_keep  <= packed_16_keep;
-            m_out_valid <= s_in_valid;
+            m_out_valid <= in_valid;
             m_out_last  <= s_in_last;
             m_out_tag   <= s_in_tag;
         end else begin
 
-            m_out_valid    <= (state == 2'b00) ? s_in_valid && s_in_last : s_in_valid;
-            m_out_tag      <= s_in_tag;
+            m_out_valid    <= (state == 2'b00) ? in_valid && s_in_last : in_valid;
+            if (in_valid)
+                m_out_tag  <= s_in_tag;
 
             if (m_out_valid && stall) begin
                 state       <= 0;
@@ -164,9 +169,9 @@ always @(posedge clk) begin
                 m_out_data[16 * CH_COUNT - 1:8 * CH_COUNT]  <= sel_packed_12[8 * CH_COUNT - 1:0];
 
                 m_out_keep[1 * CH_COUNT - 1:0]              <= res_12_keep;
-                m_out_keep[2 * CH_COUNT - 1: 1 * CH_COUNT]  <= s_in_valid ? sel_packed_12_keep[1 * CH_COUNT - 1:0] : 0;
+                m_out_keep[2 * CH_COUNT - 1: 1 * CH_COUNT]  <= in_valid ? sel_packed_12_keep[1 * CH_COUNT - 1:0] : 0;
 
-                if (s_in_valid) begin
+                if (in_valid) begin
                     //res_12[8 * CH_COUNT - 1:4 * CH_COUNT]       <= sel_packed_12[12 * CH_COUNT - 1:8 * CH_COUNT];
                     //res_12_keep[1 * CH_COUNT - 1:CH_COUNT_1_2]  <= sel_packed_12_keep[CH_COUNT_3_2 - 1:1 * CH_COUNT];
 
@@ -182,7 +187,7 @@ always @(posedge clk) begin
 
                 //m_out_keep[CH_COUNT_1_2 - 1:0]              <= res_12_keep[1 * CH_COUNT - 1:CH_COUNT_1_2];
                 m_out_keep[CH_COUNT_1_2 - 1:0]              <= res_12_keep[CH_COUNT_1_2 - 1:0];
-                m_out_keep[2 * CH_COUNT - 1:CH_COUNT_1_2]   <= s_in_valid ? sel_packed_12_keep : 0;
+                m_out_keep[2 * CH_COUNT - 1:CH_COUNT_1_2]   <= in_valid ? sel_packed_12_keep : 0;
             end
             endcase
 
