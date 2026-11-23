@@ -132,7 +132,11 @@ always @(posedge clk) begin
             end
         end
 
-        if (((s_in_valid == 0 && m_out_ready == 0) && next_transfer_last || (cfg_stages == 0))) begin
+        // s_in_ready is don't-care while idle: always re-evaluate stall for the
+        // upcoming beat (also covers cfg_expand changes with m_out stalled)
+        if (!s_in_valid) begin
+            stall       <= !(next_transfer_last || (cfg_stages == 0));
+        end else if (cfg_stages == 0) begin
             stall       <= 1'b0;
         end
     end
