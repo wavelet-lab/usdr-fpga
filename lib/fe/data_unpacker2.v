@@ -155,8 +155,8 @@ assign m_out_nxt_lccnt = (!stall && !s_in_last) ? (CH_COUNT - 1'b1) :
     (state == 2 && !stall) ? unpacked_12_lccnt_2 : unpacked_12_rem_cnt;
 
 assign m_out_nxt_last = (!cfg_mode_12) ? s_in_last :
-    (s_in_last && immediate_last_12) ? 1'b1 :
-    (stall) ? stall_last : 1'b0;
+    (stall) ? stall_last :
+    (s_in_last && immediate_last_12);
 
 assign m_out_nxt_valid = s_in_valid || stall;
 
