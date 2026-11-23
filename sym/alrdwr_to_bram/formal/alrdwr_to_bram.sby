@@ -1,0 +1,44 @@
+# SymbiYosys flow for alrdwr_to_bram
+#   sby -f alrdwr_to_bram.sby                 # all tasks
+#   sby -f alrdwr_to_bram.sby prove_s1_p0
+#
+# Task naming: s<BRAM_STAGES>_p<RD_PRIO>
+
+[tasks]
+prove_s0_p0 prove s0 p0
+prove_s0_p1 prove s0 p1
+prove_s1_p0 prove s1 p0
+prove_s1_p1 prove s1 p1
+prove_s2_p0 prove s2 p0
+prove_s2_p1 prove s2 p1
+cover_s0_p0 cover s0 p0
+cover_s0_p1 cover s0 p1
+cover_s1_p0 cover s1 p0
+cover_s1_p1 cover s1 p1
+cover_s2_p0 cover s2 p0
+cover_s2_p1 cover s2 p1
+
+[options]
+prove: mode prove
+cover: mode cover
+cover: depth 16
+
+[engines]
+prove: abc pdr
+cover: smtbmc bitwuzla
+
+[script]
+read_verilog -formal alrdwr_to_bram.v
+read_verilog -formal axis_pipeline_mover.v
+read_verilog -formal -sv fv_alrdwr_to_bram.sv
+s0: chparam -set BRAM_STAGES 0 fv_alrdwr_to_bram
+s1: chparam -set BRAM_STAGES 1 fv_alrdwr_to_bram
+s2: chparam -set BRAM_STAGES 2 fv_alrdwr_to_bram
+p0: chparam -set RD_PRIO 0 fv_alrdwr_to_bram
+p1: chparam -set RD_PRIO 1 fv_alrdwr_to_bram
+prep -top fv_alrdwr_to_bram
+
+[files]
+../../../lib/bus/alrdwr_to_bram.v
+../../../lib/bus/axis_pipeline_mover.v
+fv_alrdwr_to_bram.sv

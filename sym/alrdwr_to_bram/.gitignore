@@ -1,0 +1,3 @@
+formal/alrdwr_to_bram*/
+formal/run_formal*.log
+*.vcd
