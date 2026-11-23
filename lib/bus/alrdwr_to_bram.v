@@ -47,7 +47,19 @@ wire stall          = s_al_rvalid && !s_al_rready; //Data in pipeline
 wire read_pending   = s_al_arvalid;
 wire write_pending  = s_al_wvalid;
 
-wire read_op        = (read_pending && write_pending) ? RD_PRIO : !write_pending;
+// BRAM_STAGES == 0: the response is the request passed through combinationally,
+// so once it is presented (and stalled) the read must keep the port until
+// accepted, otherwise a late write would retract s_al_rvalid (AXI-S violation).
+reg  rd_lock;
+always @(posedge clk) begin
+    if (rst) begin
+        rd_lock <= 1'b0;
+    end else begin
+        rd_lock <= (BRAM_STAGES == 0) && stall;
+    end
+end
+
+wire read_op        = (read_pending && write_pending) ? (RD_PRIO || rd_lock) : !write_pending;
 
 wire read_valid     = s_al_arvalid && read_op;
 
