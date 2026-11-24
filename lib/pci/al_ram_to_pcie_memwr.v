@@ -2,6 +2,125 @@
 //
 // Copyright 2022-2024 Wavelet Lab
 //
+// RAM to PCIe Memory Write DMA mover.
+//
+// Takes memory move requests on s_tcq_*. For each one it reads a block of
+// words from local RAM over the AL read channels (m_al_ar* / m_al_r*) and
+// sends it to host memory as a single PCIe Memory Write TLP on m_axis_tx_*.
+// Each request is confirmed on s_tcq_c*. On 7-Series, m_axis_tx_* is the
+// TX AXI-Stream of the PCIe hard block. On UltraScale+ (ULTRA_SCALE = 1)
+// it is the Requester reQuest (RQ) interface in address-aligned mode.
+//
+// All s_tcq_*, s_tcq_c*, m_al_ar*, m_al_r* and m_axis_tx_* ports are
+// AXI-Stream style. A transfer happens on a clock where valid && ready.
+// The source holds valid and its payload stable until the transfer, and
+// valid is low while in reset.
+//
+// Request (s_tcq_*)
+// -----------------
+//   s_tcq_laddr   Local RAM word address of the first word. Bits
+//                 [LOCAL_ADDR_WIDTH-1:DATA_BITS] of the byte address.
+//   s_tcq_raddr   Host (PCIe) byte address. Bits
+//                 [REMOTE_ADDR_WIDTH-1:DATA_BITS], so the address is aligned
+//                 to the data bus width.
+//   s_tcq_length  Number of data beats minus 1. The TLP payload is
+//                 (s_tcq_length + 1) * DATA_WIDTH_/32 DWORDs.
+//   s_tcq_tag     Returned on s_tcq_ctag with the confirmation.
+// The request is not split. The caller must keep the payload within the
+// link's Max_Payload_Size and must not let it cross a 4 KB boundary of the
+// host address. The fields are used while the request is presented, before
+// s_tcq_ready. s_tcq_ready is a one-clock pulse, given once the request is
+// in the TLP: with the descriptor beat on US+, and with the beat that
+// carries the address on 7-Series.
+//
+// RAM side (m_al_*)
+// -----------------
+// The reads are s_tcq_length + 1 requests to consecutive word addresses
+// from s_tcq_laddr. They wrap within LOCAL_ADDR_WIDTH, so the RAM can be a
+// ring buffer. m_al_arid is 1 on the last read of the request. Reads are
+// issued ahead of the TX stream. Responses must come back in order with
+// m_al_rid equal to the m_al_arid of the read it answers, with any latency,
+// including a combinational bypass. alrdwr_to_bram meets this for any
+// BRAM_STAGES. m_al_rready does not depend on m_al_rvalid. It is
+// combinational from the state and m_axis_tx_tready / m_axis_tx_tvalid, so
+// RAM data moves to the TX register only when that register can take it.
+//
+// TLP format, 7-Series (DATA_BITS = 3, 64-bit TX interface only)
+// --------------------------------------------------------------
+// Header DW0 is in tdata[31:0] and DW1 in tdata[63:32]. Each 32-bit word of
+// RAM data is byte-swapped as the hard block expects. Fields: MemWr, TC 0,
+// TD 0, EP 0, Attr = cfg_pcie_attr, Requester ID = cfg_pcie_reqid, Tag 0,
+// First/Last BE = 0xF. m_axis_tx_tuser is not driven.
+//   3DW (MemWr32): used when EN64BIT = 0 or the address is below 4 GB.
+//     beat 0: {DW1, DW0}
+//     beat 1: {data DW0, address}
+//     then the payload shifted by one DW. The last beat holds the final
+//     DW with tkeep = 2'b01. That makes s_tcq_length + 3 beats.
+//   4DW (MemWr64): used when EN64BIT = 1 and address[63:32] != 0. This
+//   needs REMOTE_ADDR_WIDTH > 32.
+//     beat 0: {DW1, DW0}
+//     beat 1: {address[31:0], address[63:32]}. No RAM data is consumed.
+//     then one beat per RAM word, all with tkeep = 2'b11. That makes
+//     s_tcq_length + 3 beats.
+// With EN64BIT = 0, address bits above 31 are dropped.
+//
+// TLP format, UltraScale+ RQ (DATA_BITS = 4 or 5, address-aligned mode)
+// --------------------------------------------------------------------
+// Beat 0 is the 128-bit descriptor in tdata[127:0]: the 64-bit address,
+// DWORD count, MemWr, Requester ID = cfg_pcie_reqid, Tag 0, TC 0, Attr =
+// cfg_pcie_attr. The beat also carries tuser first/last BE = 0xF and addr
+// offset 0. The payload follows from the next beat, starting at lane 0,
+// one beat per RAM word. That makes s_tcq_length + 2 beats. tkeep is all
+// ones. The RQ interface must be configured for address-aligned mode.
+//
+// Flow control
+// ------------
+// With TX_BUF_CTRL = 1, a new request (the first RAM read) starts only when
+// the core has room for it:
+//   7-Series     pcie7s_tx_buf_av > S7_TX_BUF_AV
+//   UltraScale+  !pcieus_tx_busy
+// A TLP that has started is always sent to the end. With TX_BUF_CTRL = 0
+// the inputs are ignored and only m_axis_tx_tready throttles. Only one
+// request is processed at a time. The next one may start right after the
+// last data beat of the current TLP. A new TLP header is not sent while a
+// previous confirmation is still pending on s_tcq_c*.
+//
+// Confirmation (s_tcq_c*)
+// -----------------------
+// There is one confirmation per accepted request, in request order, and
+// s_tcq_ctag carries its tag.
+//   EARLY_CNF = 0  Raised when the last RAM word of the request has been
+//                  read (r-channel transfer). The RAM area can then be
+//                  reused. The tail of the TLP may still be in the TX
+//                  register.
+//   EARLY_CNF = 1  Raised once the last RAM read has been issued
+//                  (ar-channel transfer) and the request has been accepted.
+//                  This is earlier than with EARLY_CNF = 0. It is only safe
+//                  when the RAM returns the data as of the read request
+//                  time, even if the area is written afterwards
+//                  (alrdwr_to_bram does this).
+//
+// Parameters
+// ----------
+//   LOCAL_ADDR_WIDTH   Local RAM byte address width.
+//   REMOTE_ADDR_WIDTH  Host address width, up to 64.
+//   MEM_TAG            Width of s_tcq_tag / s_tcq_ctag.
+//   REQUEST_LEN_BITS   Width of s_tcq_length.
+//                      REQUEST_LEN_BITS + DATA_BITS - 2 must be <= 10
+//                      (1024 DWORDs).
+//   DATA_BITS          log2 of bytes per beat: 3 (7-Series), or 4 / 5 (US+).
+//   ULTRA_SCALE        0 = 7-Series TX, 1 = UltraScale+ RQ.
+//   EARLY_CNF          See Confirmation.
+//   TX_BUF_CTRL        Enable start gating by pcie7s_tx_buf_av /
+//                      pcieus_tx_busy.
+//   S7_TX_BUF_AV       7-Series start threshold for pcie7s_tx_buf_av.
+//   EN64BIT            7-Series: use 4DW MemWr64 for addresses >= 4 GB.
+//   BRAM_STAGES        Unused.
+//
+// Reset (rst) is synchronous, active high.
+//
+// Formal verification (7-Series 32/64-bit address, US+ 128/256, with and
+// without EARLY_CNF): sym/al_ram_to_pcie_memwr/formal.
 //
 module al_ram_to_pcie_memwr #(
     parameter LOCAL_ADDR_WIDTH = 17,
