@@ -68,8 +68,8 @@
 // --------------------------------------------------------------------
 // Beat 0 is the 128-bit descriptor in tdata[127:0]: the 64-bit address,
 // DWORD count, MemWr, Requester ID = cfg_pcie_reqid, Tag 0, TC 0, Attr =
-// cfg_pcie_attr. The beat also carries tuser first/last BE = 0xF and addr
-// offset 0. The payload follows from the next beat, starting at lane 0,
+// cfg_pcie_attr. On a 256-bit bus tdata[255:128] of this beat is 0. The
+// beat also carries tuser first/last BE = 0xF and addr offset 0. The payload follows from the next beat, starting at lane 0,
 // one beat per RAM word. That makes s_tcq_length + 2 beats. tkeep is all
 // ones. The RQ interface must be configured for address-aligned mode.
 //
@@ -296,6 +296,7 @@ always @(posedge clk) begin
         dma_state        <= DMA_FILL_PCIE_ADDR;
 
         if (ULTRA_SCALE) begin
+            m_axis_tx_tdata          <= 0;              // 256-bit: [255:128] unused, keep it 0
             m_axis_tx_tdata[63:0]    <= s_tcq_raddr_aligned;
             m_axis_tx_tdata[74:64]   <= pcie_lm_length;
             m_axis_tx_tdata[78:75]   <= 4'b0001;        // MemWR

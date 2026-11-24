@@ -499,6 +499,7 @@ always @(*) if (!rst) begin
             if (f_tx_beat == 0) begin
                 if (ULTRA_SCALE) begin
                     assert(m_axis_tx_tdata[127:0] == us_desc);
+                    assert((m_axis_tx_tdata >> 128) == 0);  // 256-bit: upper half unused, kept 0
                     assert(m_axis_tx_tuser == us_tuser);
                 end else begin
                     assert(m_axis_tx_tdata[31:0]  == s7_dw0);
