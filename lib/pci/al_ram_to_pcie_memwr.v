@@ -101,6 +101,12 @@ wire s7_addr_beat   = !ULTRA_SCALE && pcie_64bit_act && dma_state == DMA_FILL_PC
 assign m_al_rready = (dma_state == DMA_FILL_PCIE_ADDR && !s7_addr_beat || (dma_state == DMA_PCIE_TRANSFER && (ULTRA_SCALE || ~pcie_pkt_last))) && ((m_axis_tx_tready || ~m_axis_tx_tvalid)/*m_axis_tx_tready*/);
 wire r_take        = m_al_rvalid && m_al_rready;
 
+// EARLY_CNF: confirm once all RAM reads of the request are issued and the
+// request is accepted (s_tcq_ctag latched)
+reg  cnf_rd_done, cnf_acc;
+wire cnf_rd_now  = cnf_rd_done || m_al_arvalid && m_al_arready && pcie_burst_last;
+wire cnf_acc_now = cnf_acc || s_tcq_valid && s_tcq_ready;
+
 always @(posedge clk) begin
     if (ULTRA_SCALE) begin
         m_axis_tx_tkeep          <= {(1<<(DATA_BITS-2)){1'b1}};
@@ -115,6 +121,8 @@ always @(posedge clk) begin
     s_tcq_cvalid         <= 1'b0;
 
     m_al_arvalid         <= 1'b0;
+    cnf_rd_done          <= 1'b0;
+    cnf_acc              <= 1'b0;
   end else begin
 
     if (m_axis_tx_tready && m_axis_tx_tvalid) begin
@@ -127,9 +135,6 @@ always @(posedge clk) begin
         m_al_araddr          <= m_al_araddr + 1'b1;
         m_al_arid            <= pcie_burst_last_nxt;
 
-        if (EARLY_CNF && pcie_burst_last_nxt && !pcie_burst_last) begin
-            s_tcq_cvalid <= 1'b1;
-        end
     end
 
     if (s_tcq_ready && s_tcq_valid) begin
@@ -138,6 +143,17 @@ always @(posedge clk) begin
 
     if (s_tcq_cvalid && s_tcq_cready) begin
       s_tcq_cvalid <= 1'b0;
+    end
+
+    if (EARLY_CNF) begin
+      if (cnf_rd_now && cnf_acc_now) begin
+        s_tcq_cvalid <= 1'b1;
+        cnf_rd_done  <= 1'b0;
+        cnf_acc      <= 1'b0;
+      end else begin
+        cnf_rd_done  <= cnf_rd_now;
+        cnf_acc      <= cnf_acc_now;
+      end
     end
 
     case (dma_state)
