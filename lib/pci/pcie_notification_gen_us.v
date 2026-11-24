@@ -182,7 +182,8 @@ always @(posedge clk) begin
             rb_last <= addr_last;
             
             if (rb_widx == 0) begin
-                rb_data[31:0]   <= s_evd_sop ? { ovf_flag, s_evd_data[30:0] } : s_evd_data;
+                // clear the rest: words not sent by a short event read as 0
+                rb_data         <= { {(DATA_WIDTH_ - 32){1'b0}}, s_evd_sop ? { ovf_flag, s_evd_data[30:0] } : s_evd_data };
             end else if (rb_widx == 1) begin
                 rb_data[63:32]  <= s_evd_data;
             end else if (DATA_BITS >= 4 && rb_widx == 2) begin
