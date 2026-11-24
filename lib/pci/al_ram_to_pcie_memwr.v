@@ -95,9 +95,11 @@ localparam [1:0]
     DMA_PCIE_TRANSFER  = 3; // Filling PCIe data
 
 wire [63:0] s_tcq_raddr_aligned = { s_tcq_raddr, {DATA_BITS{1'b0}} };
-assign m_al_rready = (dma_state == DMA_FILL_PCIE_ADDR || (dma_state == DMA_PCIE_TRANSFER && (ULTRA_SCALE || ~pcie_pkt_last))) && ((m_axis_tx_tready || ~m_axis_tx_tvalid)/*m_axis_tx_tready*/);
-
 wire pcie_64bit_act = ULTRA_SCALE ? 1'b1 : EN64BIT && pcie_64bit;
+wire s7_addr_beat   = !ULTRA_SCALE && pcie_64bit_act && dma_state == DMA_FILL_PCIE_ADDR; // 7S 4DW: DW2/DW3, no payload
+
+assign m_al_rready = (dma_state == DMA_FILL_PCIE_ADDR && !s7_addr_beat || (dma_state == DMA_PCIE_TRANSFER && (ULTRA_SCALE || ~pcie_pkt_last))) && ((m_axis_tx_tready || ~m_axis_tx_tvalid)/*m_axis_tx_tready*/);
+wire r_take        = m_al_rvalid && m_al_rready;
 
 always @(posedge clk) begin
     if (ULTRA_SCALE) begin
@@ -190,7 +192,7 @@ always @(posedge clk) begin
      end
 
      DMA_FILL_PCIE_ADDR, DMA_PCIE_TRANSFER: begin
-      if ((m_axis_tx_tready || ~m_axis_tx_tvalid)/*m_axis_tx_tready*/ && (m_al_rvalid || !ULTRA_SCALE && pcie_pkt_last)) begin
+      if ((m_axis_tx_tready || ~m_axis_tx_tvalid)/*m_axis_tx_tready*/ && (m_al_rvalid || !ULTRA_SCALE && pcie_pkt_last || s7_addr_beat)) begin
         if (!ULTRA_SCALE && dma_state == DMA_FILL_PCIE_ADDR) begin
             s_tcq_ready       <= 1'b1;
             s_tcq_ctag         <= s_tcq_tag;
@@ -199,8 +201,8 @@ always @(posedge clk) begin
 
         m_axis_tx_tvalid   <= 1'b1;
         if (pcie_64bit_act) begin
-            m_axis_tx_tdata    <= (!ULTRA_SCALE && dma_state == DMA_PCIE_TRANSFER) ? { s_tcq_raddr_aligned[31:0], s_tcq_raddr_aligned[63:32] } : data_to_pcie;
-            m_axis_tx_tlast    <= m_al_rid;
+            m_axis_tx_tdata    <= s7_addr_beat ? { s_tcq_raddr_aligned[31:0], s_tcq_raddr_aligned[63:32] } : data_to_pcie;
+            m_axis_tx_tlast    <= !s7_addr_beat && m_al_rid;
         end else begin
             m_axis_tx_tkeep    <= (pcie_pkt_last) ? 2'b01 : 2'b11;
             m_axis_tx_tdata    <= { data_to_pcie[31:0], dma_state == DMA_PCIE_TRANSFER ? tmp_axis_data_wrap : s_tcq_raddr_aligned[31:0] };
@@ -210,11 +212,11 @@ always @(posedge clk) begin
             pcie_pkt_last      <= m_al_rid;
         end
 
-        if (!EARLY_CNF && (m_al_rid && (pcie_64bit_act || ~pcie_pkt_last))) begin
+        if (!EARLY_CNF && r_take && m_al_rid) begin
             s_tcq_cvalid     <= 1'b1;
         end
 
-        if (pcie_64bit_act && m_al_rid || (!pcie_64bit_act && pcie_pkt_last)) begin
+        if (pcie_64bit_act && r_take && m_al_rid || (!pcie_64bit_act && pcie_pkt_last)) begin
           if (s_tcq_valid && ~s_tcq_ready && can_send_fc) begin
             m_al_arvalid         <= 1'b1;
             m_al_araddr          <= s_tcq_laddr;
