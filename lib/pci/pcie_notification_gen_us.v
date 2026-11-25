@@ -14,6 +14,7 @@ module pcie_notification_gen_us #(
     parameter KEEP_WIDTH_ = DATA_WIDTH_/32,
     parameter USER_WIDTH_ = ULTRA_SCALE ? 62 : 1,
     parameter EN64BIT = 0, // for 7-Series
+    parameter LONG_EVENTS = 1, // 0: no logic for events longer than the record (they must fit)
     parameter RQ256_ALIGN = 0  // DATA_BITS = 5: 0 TLP in the low 128 bits, 1 placed in the 256-bit word
 )(
     input clk,
@@ -106,7 +107,7 @@ assign s_ack_ready = 1'b1;
 ram_sxp #(.DATA_WIDTH(ADDR_WIDTH + 1 - 4), .ADDR_WIDTH(BUCKET_BITS), .ULTRA_SCALE(ULTRA_SCALE), .MODE_SDP(1'b1)) dmacfg_ack (
     .wclk(clk),
     .we(s_ack_valid && s_ack_ready),
-    .waddr(s_ack_data[16+4:16]),
+    .waddr(s_ack_data[16 +: BUCKET_BITS]),
     .wdata(s_ack_data[9:1]),
     .raddr(evd_bucket_no),
     .rdata(confirmed_addr)
@@ -163,62 +164,112 @@ end
 // b11 .. b6   aux
 // b5  .. b0   eventno
 
-wire                     addr_valid;
-wire                     addr_last;
+// Header decode (valid while the header is presented)
+wire                      bus_sz      = (CORE_BITS == 3) && (s_evd_data[15:12] != 0);
+wire [INT_NUM_BITS - 1:0] bus_intno   = s_evd_data[INT_NUM_BITS - 1 + BUCKET_BITS + 6:BUCKET_BITS + 6];
 
+// Record assembly. Event words are packed into rb (one bus beat), which
+// memwr reads as its RAM. The record has 1 beat, or 2 on 7-Series when
+// eventsz != 0 (rec_2beat, as requested from memwr). The record length is
+// tracked here, independent of the event length:
+//   rec_drop  record complete before s_evd_last: drop the rest of the event
+//             (LONG_EVENTS only, else constant 0)
+//   rec_pad   s_evd_last before the record's last beat: send a zero beat
 reg [CORE_WIDTH-1:0]     rb_data;
 reg                      rb_valid;
-reg                      rb_id;
-reg [CORE_BITS-1-2:0]    rb_widx;
-reg                      rb_last;
+reg                      rb_last;       // last beat of the record (memwr rid)
+reg [CORE_BITS-3:0]      rb_widx;       // word in the beat
 wire                     rb_ready;
+reg                      rec_2beat;
+reg                      rec_beat;      // beat of the record being filled
+reg                      rec_drop_r;
+reg                      rec_pad;
+wire                     rec_drop = (LONG_EVENTS != 0) && rec_drop_r;
 
-assign s_evd_ready       =  !s_evd_req_valid && addr_valid && (!rb_valid || rb_ready);
+wire rb_free  = !rb_valid || rb_ready;
+// Words are taken only while rb is empty (not on rb_ready): no combinational
+// path from m_axis_tx_tready to s_evd_ready. Costs one cycle inside a 2-beat
+// 7-Series record only.
+assign s_evd_ready = !s_evd_req_valid && !rec_pad && (rec_drop || !rb_valid);
+
+wire evd_take = s_evd_valid && s_evd_ready && !rec_drop;
+wire beat_end = s_evd_last || &rb_widx;
+wire rec_end  = (CORE_BITS != 3) || rec_beat == rec_2beat;  // US+: 1 beat
 
 always @(posedge clk) begin
     if (rst) begin
         rb_valid <= 1'b0;
         rb_widx  <= 0;
+        rec_beat <= 1'b0;
+        rec_drop_r <= 1'b0;
+        rec_pad  <= 1'b0;
     end else begin
         if (rb_valid && rb_ready) begin
             rb_valid <= 1'b0;
         end
-        
-        if (s_evd_valid && s_evd_ready) begin
+
+        if (bus_valid && bus_ready) begin
+            rec_2beat <= bus_sz;
+            rec_beat  <= 1'b0;
+        end
+
+        if (evd_take) begin
             rb_widx <= rb_widx + 1'b1;
-            rb_last <= addr_last;
-            
-            if (rb_widx == 0) begin
-                // clear the rest: words not sent by a short event read as 0
-                rb_data         <= { {(CORE_WIDTH - 32){1'b0}}, s_evd_sop ? { ovf_flag, s_evd_data[30:0] } : s_evd_data };
-            end else if (rb_widx == 1) begin
-                rb_data[63:32]  <= s_evd_data;
-            end else if (CORE_BITS >= 4 && rb_widx == 2) begin
-                rb_data[95:64]  <= s_evd_data;
-            end else if (CORE_BITS >= 4) begin
-                rb_data[127:96] <= s_evd_data;
-            end
-            
-            if (s_evd_last || (CORE_BITS == 3 ? rb_widx == 1 : rb_widx == 3)) begin
+
+            if (beat_end) begin
                 rb_valid <= 1'b1;
+                rb_last  <= rec_end;
                 rb_widx  <= 0;
+                rec_beat <= 1'b1;
+                rec_drop_r <= rec_end && !s_evd_last;
+                rec_pad  <= !rec_end && s_evd_last;
             end
         end
-        
+
+        if (rec_drop && s_evd_valid && s_evd_ready && s_evd_last) begin
+            rec_drop_r <= 1'b0;
+        end
+
+        if (rec_pad && rb_free) begin
+            rb_valid <= 1'b1;
+            rb_last  <= 1'b1;
+            rec_pad  <= 1'b0;
+        end
     end
 end
 
-wire [4-CORE_BITS:0]      bus_sz      = (CORE_BITS >= 4) ? 0 : s_evd_data[13:12] < 2 ? 0 : 1;
-wire [INT_NUM_BITS - 1:0] bus_intno   = s_evd_data[INT_NUM_BITS - 1 + BUCKET_BITS + 6:BUCKET_BITS + 6];
+// rb_data: the first word of a beat loads lane 0 and clears the others
+// (words a short event does not send read as 0), word i loads lane i, a pad
+// beat clears all. Clears are synchronous resets of the lane registers.
+wire rb_clr = rec_pad && rb_free;
+wire rb_w0  = evd_take && rb_widx == 0;
+genvar ln;
+generate
+for (ln = 0; ln < CORE_KEEP; ln = ln + 1) begin: rb_lane
+    always @(posedge clk) begin
+        if (ln == 0) begin
+            if (rb_clr)
+                rb_data[31:0] <= 32'h0;
+            else if (rb_w0)
+                rb_data[31:0] <= s_evd_sop ? { ovf_flag, s_evd_data[30:0] } : s_evd_data;
+        end else begin
+            if (rb_clr || rb_w0)
+                rb_data[ln * 32 +: 32] <= 32'h0;
+            else if (evd_take && rb_widx == ln)
+                rb_data[ln * 32 +: 32] <= s_evd_data;
+        end
+    end
+end
+endgenerate
 
 wire                      req_valid;
 wire                      req_ready;
 wire [31:CORE_BITS]       req_bus_addr;
-wire [4-CORE_BITS:0]      req_sendsz;
+wire                      req_sendsz;
 wire [INT_NUM_BITS - 1:0] req_intno;
 
 axis_opt_pipeline #(
-  .WIDTH(32 - CORE_BITS + INT_NUM_BITS + 5 - CORE_BITS),
+  .WIDTH(32 - CORE_BITS + INT_NUM_BITS + 1),
   .PIPELINE(CORE_BITS < 4)
 ) addr_pipe (
   .clk(clk),
@@ -233,7 +284,7 @@ axis_opt_pipeline #(
   .m_tx_tready(req_ready)
 );
 
-wire valid_interrupt = (~m_int_data != 0);
+wire valid_interrupt = ~&m_int_data;   // all ones: no interrupt
 wire event_sent;
 assign m_int_valid = event_sent && valid_interrupt;
 
@@ -281,16 +332,16 @@ al_ram_to_pcie_memwr #(
     .m_axis_tx_tvalid(core_tvalid),
     .m_axis_tx_tuser(core_tuser),
 
-    // RAM request interface
+    // RAM: the record beat in rb. A read is answered by the next rb beat;
+    // rb_last tells memwr it is the last one of the record.
     .m_al_rdata(rb_data),
     .m_al_rvalid(rb_valid),
     .m_al_rid(rb_last),
     .m_al_rready(rb_ready),
 
-    // RAM address
     .m_al_araddr(),
-    .m_al_arvalid(addr_valid),
-    .m_al_arid(addr_last),
+    .m_al_arvalid(),
+    .m_al_arid(),
     .m_al_arready(rb_valid && rb_ready)
 );
 
