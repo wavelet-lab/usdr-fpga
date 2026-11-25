@@ -13,7 +13,8 @@ module pcie_notification_gen_us #(
     parameter ULTRA_SCALE = 0,
     parameter KEEP_WIDTH_ = DATA_WIDTH_/32,
     parameter USER_WIDTH_ = ULTRA_SCALE ? 62 : 1,
-    parameter EN64BIT = 0 // for 7-Series
+    parameter EN64BIT = 0, // for 7-Series
+    parameter RQ256_ALIGN = 0  // DATA_BITS = 5: 0 TLP in the low 128 bits, 1 placed in the 256-bit word
 )(
     input clk,
     input rst,
@@ -52,6 +53,12 @@ module pcie_notification_gen_us #(
     input                           s_evd_last,
     output                          s_evd_ready
 );
+// The record path and memwr run at 64 (7-Series) or 128 bits. A 256-bit RQ
+// gets the 128-bit TLP widened at the output.
+localparam CORE_BITS  = (DATA_BITS > 4) ? 4 : DATA_BITS;
+localparam CORE_WIDTH = 8 << CORE_BITS;
+localparam CORE_KEEP  = CORE_WIDTH / 32;
+
 // All records aligned to 128bit
 wire [31:2]         bus_addr;
 
@@ -159,10 +166,10 @@ end
 wire                     addr_valid;
 wire                     addr_last;
 
-reg [DATA_WIDTH_-1:0]    rb_data;
+reg [CORE_WIDTH-1:0]     rb_data;
 reg                      rb_valid;
 reg                      rb_id;
-reg [DATA_BITS-1-2:0]    rb_widx;
+reg [CORE_BITS-1-2:0]    rb_widx;
 reg                      rb_last;
 wire                     rb_ready;
 
@@ -183,16 +190,16 @@ always @(posedge clk) begin
             
             if (rb_widx == 0) begin
                 // clear the rest: words not sent by a short event read as 0
-                rb_data         <= { {(DATA_WIDTH_ - 32){1'b0}}, s_evd_sop ? { ovf_flag, s_evd_data[30:0] } : s_evd_data };
+                rb_data         <= { {(CORE_WIDTH - 32){1'b0}}, s_evd_sop ? { ovf_flag, s_evd_data[30:0] } : s_evd_data };
             end else if (rb_widx == 1) begin
                 rb_data[63:32]  <= s_evd_data;
-            end else if (DATA_BITS >= 4 && rb_widx == 2) begin
+            end else if (CORE_BITS >= 4 && rb_widx == 2) begin
                 rb_data[95:64]  <= s_evd_data;
-            end else if (DATA_BITS >= 4) begin
+            end else if (CORE_BITS >= 4) begin
                 rb_data[127:96] <= s_evd_data;
             end
             
-            if (s_evd_last || (DATA_BITS == 3 ? rb_widx == 1 : rb_widx == 3)) begin
+            if (s_evd_last || (CORE_BITS == 3 ? rb_widx == 1 : rb_widx == 3)) begin
                 rb_valid <= 1'b1;
                 rb_widx  <= 0;
             end
@@ -201,23 +208,23 @@ always @(posedge clk) begin
     end
 end
 
-wire [4-DATA_BITS:0]      bus_sz      = (DATA_BITS >= 4) ? 0 : s_evd_data[13:12] < 2 ? 0 : 1;
+wire [4-CORE_BITS:0]      bus_sz      = (CORE_BITS >= 4) ? 0 : s_evd_data[13:12] < 2 ? 0 : 1;
 wire [INT_NUM_BITS - 1:0] bus_intno   = s_evd_data[INT_NUM_BITS - 1 + BUCKET_BITS + 6:BUCKET_BITS + 6];
 
 wire                      req_valid;
 wire                      req_ready;
-wire [31:DATA_BITS]       req_bus_addr;
-wire [4-DATA_BITS:0]      req_sendsz;
+wire [31:CORE_BITS]       req_bus_addr;
+wire [4-CORE_BITS:0]      req_sendsz;
 wire [INT_NUM_BITS - 1:0] req_intno;
 
 axis_opt_pipeline #(
-  .WIDTH(32 - DATA_BITS + INT_NUM_BITS + 5 - DATA_BITS),
-  .PIPELINE(DATA_BITS < 4)
+  .WIDTH(32 - CORE_BITS + INT_NUM_BITS + 5 - CORE_BITS),
+  .PIPELINE(CORE_BITS < 4)
 ) addr_pipe (
   .clk(clk),
   .rst(rst),
 
-  .s_rx_tdata({bus_intno, bus_sz, bus_addr[31:DATA_BITS]}),
+  .s_rx_tdata({bus_intno, bus_sz, bus_addr[31:CORE_BITS]}),
   .s_rx_tvalid(bus_valid),
   .s_rx_tready(bus_ready),
 
@@ -230,12 +237,19 @@ wire valid_interrupt = (~m_int_data != 0);
 wire event_sent;
 assign m_int_valid = event_sent && valid_interrupt;
 
+wire [CORE_WIDTH-1:0]     core_tdata;
+wire [CORE_KEEP-1:0]      core_tkeep;
+wire                      core_tlast;
+wire                      core_tvalid;
+wire [USER_WIDTH_-1:0]    core_tuser;
+
 al_ram_to_pcie_memwr #(
-    .LOCAL_ADDR_WIDTH(DATA_BITS + 1),
+    .LOCAL_ADDR_WIDTH(CORE_BITS + 1),
     .MEM_TAG(INT_NUM_BITS),
     .REQUEST_LEN_BITS(1),
     .ULTRA_SCALE(ULTRA_SCALE),
-    .DATA_BITS(DATA_BITS),
+    .DATA_BITS(CORE_BITS),
+    .USER_WIDTH_(USER_WIDTH_),
     .EN64BIT(EN64BIT),
     .TX_BUF_CTRL(1),
     .S7_TX_BUF_AV(1)
@@ -246,7 +260,7 @@ al_ram_to_pcie_memwr #(
     .s_tcq_valid(req_valid),
     .s_tcq_ready(req_ready),
     .s_tcq_laddr(1'b0),
-    .s_tcq_raddr(req_bus_addr[31:DATA_BITS]),
+    .s_tcq_raddr(req_bus_addr),
     .s_tcq_length(req_sendsz),
     .s_tcq_tag(req_intno),
 
@@ -261,11 +275,11 @@ al_ram_to_pcie_memwr #(
 
     // AXIs PCIe TX
     .m_axis_tx_tready(m_axis_tx_tready),
-    .m_axis_tx_tdata(m_axis_tx_tdata),
-    .m_axis_tx_tkeep(m_axis_tx_tkeep),
-    .m_axis_tx_tlast(m_axis_tx_tlast),
-    .m_axis_tx_tvalid(m_axis_tx_tvalid),
-    .m_axis_tx_tuser(m_axis_tx_tuser),
+    .m_axis_tx_tdata(core_tdata),
+    .m_axis_tx_tkeep(core_tkeep),
+    .m_axis_tx_tlast(core_tlast),
+    .m_axis_tx_tvalid(core_tvalid),
+    .m_axis_tx_tuser(core_tuser),
 
     // RAM request interface
     .m_al_rdata(rb_data),
@@ -280,7 +294,40 @@ al_ram_to_pcie_memwr #(
     .m_al_arready(rb_valid && rb_ready)
 );
 
+assign m_axis_tx_tlast  = core_tlast;
+assign m_axis_tx_tvalid = core_tvalid;
 
+generate
+if (DATA_BITS > 4 && RQ256_ALIGN) begin: rq256
+    // 256-bit RQ, address-aligned mode (same scheme as FULLY_COMPATIBLE_256
+    // in usdr_app_generic_us): descriptor beat with the upper half 0, then
+    // the record in both halves; addr_offset = 4 * addr[4] selects the half,
+    // tkeep ends at the record's last DW.
+    reg  c_sop;
+    reg  c_a4;
+    wire a4 = c_sop ? core_tdata[4] : c_a4;
+
+    always @(posedge clk) begin
+        if (rst) begin
+            c_sop <= 1'b1;
+        end else if (core_tvalid && m_axis_tx_tready) begin
+            c_sop <= core_tlast;
+        end
+        if (core_tvalid && m_axis_tx_tready && c_sop) begin
+            c_a4  <= core_tdata[4];
+        end
+    end
+
+    assign m_axis_tx_tdata = c_sop ? { {(DATA_WIDTH_ - CORE_WIDTH){1'b0}}, core_tdata } : { core_tdata, core_tdata };
+    assign m_axis_tx_tkeep = (core_tlast && !a4) ? 8'h0f : 8'hff;
+    assign m_axis_tx_tuser = { core_tuser[USER_WIDTH_-1:11], a4, core_tuser[9:0] };
+end else begin: rq_direct
+    // 256-bit port with RQ256_ALIGN = 0: the 128-bit TLP is zero-extended to
+    // the low half, the upper module places it
+    assign m_axis_tx_tdata = core_tdata;
+    assign m_axis_tx_tkeep = core_tkeep;
+    assign m_axis_tx_tuser = core_tuser;
+end
+endgenerate
 
 endmodule
-
