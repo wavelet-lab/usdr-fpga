@@ -2,6 +2,59 @@
 //
 // Copyright 2022-2024 Wavelet Lab
 //
+// Event notification writer. Each event from s_evd_* is written as a 16-byte
+// record into a ring in host memory with a PCIe Memory Write
+// (al_ram_to_pcie_memwr), then an interrupt may be raised on m_int_*.
+//
+// There are 2^BUCKET_BITS rings (buckets). Each ring is one 4 KiB host page
+// of 256 records. All s_* and m_* ports are AXI-Stream style.
+//
+// Configuration (s_cfg_*): [31:12] page address, [BUCKET_BITS-1:0] bucket.
+// It also resets the bucket's write pointer to 0. Accepted only while no
+// event word is presented (s_cfg_ready = !s_evd_valid).
+//
+// Ack (s_ack_*): [16 +: BUCKET_BITS] bucket, [9:1] ack pointer AP (9 bits,
+// wraps at 512): the host has consumed all records with index < AP. Record
+// k (counted from 0 since configuration) goes to slot k mod 256 and is only
+// written when k - AP < 256, so an unread record is never overwritten. The
+// host does not have to ack every record, but the ring stalls once 256
+// records are unread.
+//
+// Event (s_evd_*): a header word, then data words, s_evd_last on the last.
+//   header [31:16] seqno, [15:12] eventsz, [11:6] aux, [5:0] eventno
+//   aux    [BUCKET_BITS-1:0] bucket, then INT_NUM_BITS interrupt number
+//          (all ones: no interrupt)
+// The record is the first 4 words of the event. Bit 31 of its DW0 is
+// replaced by the ring phase (bit 8 of k), so the host can tell new
+// records from old ones. Record DWs the event does not fill are 0, words
+// after the 4th are dropped. On the 7-Series 64-bit bus a record with
+// eventsz == 0 is sent as one beat (DW0, DW1 only), else as two beats.
+// eventsz only selects the record size.
+//
+// LONG_EVENTS = 1: events of any length are accepted, words that do not fit
+// the record are dropped. LONG_EVENTS = 0 saves that logic: every event must
+// fit its record (at most 4 words; on 7-Series at most 2 when eventsz == 0).
+// A longer event is not allowed, it corrupts the following records.
+//
+// Interrupt (m_int_*): the event's interrupt number, in event order, once
+// the whole record has been taken by memwr (its confirmation): the TLP
+// header is out, and on US+ the last beat is in the TX register. On
+// 7-Series the 1-DW tail beat of the 3DW MemWr follows one beat later.
+//
+// TLP: 7-Series (ULTRA_SCALE = 0, DATA_BITS = 3) 3DW MemWr on the 64-bit TX
+// interface. UltraScale+ RQ, address-aligned mode: 128-bit (DATA_BITS = 4)
+// descriptor beat + one payload beat. 256-bit (DATA_BITS = 5): the TLP is
+// built at 128 bits, then
+//   RQ256_ALIGN = 0  passed as is in the low half (upper half and tkeep[7:4]
+//                    0, tuser as for 128-bit). The upper module places it in
+//                    the 256-bit word (as FULLY_COMPATIBLE_256 in
+//                    usdr_app_generic_us does).
+//   RQ256_ALIGN = 1  placed here: descriptor in the low half, record in both
+//                    halves of the payload beat, tuser addr_offset =
+//                    4 * addr[4] picks the half and tkeep ends at the
+//                    record's last DW.
+//
+// Formal verification (7-Series 64, US+ 128/256): sym/pcie_notification_gen_us/formal.
 //
 module pcie_notification_gen_us #(
     parameter EVENT_WIDTH = 32,
