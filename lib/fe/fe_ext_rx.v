@@ -465,6 +465,11 @@ wire brst_cur_wcnt_rbit =
 
 wire s_mlowmrk = brst_cur_wcnt_rbit ^ wmrk_prev;
 
+// brst_skip is latched at the previous burst's last word, before that burst's
+// wptr increment is visible; the FIFO may have become full since. A word is
+// skipped when either says so (full cannot rise in the middle of a burst).
+wire brst_skip_cur = brst_skip || rxclk_fifo_burst_full;
+
 
 
 always @(posedge clk) begin
@@ -487,11 +492,11 @@ always @(posedge clk) begin
 
       if (iq_bword_last) begin
         brst_skip     <= rxclk_fifo_burst_full;
-        sig_brst_skip <= sig_brst_skip ^ (brst_skip);
+        sig_brst_skip <= sig_brst_skip ^ (brst_skip_cur);
 
         brst_cur_wcnt <= 0;
         wmrk_prev     <= s_mlowmrk;
-        if (~brst_skip) begin
+        if (~brst_skip_cur) begin
           ram_baddr <= ram_baddr + cfg_brst_words_z + 1'b1;
         end
       end
@@ -502,7 +507,7 @@ end
 ////////////////////////////////////////////////////////////////////////
 // Stream packer
 
-wire symbol_valid = ~(brst_skip) && (iq_bword_valid);
+wire symbol_valid = ~(brst_skip_cur) && (iq_bword_valid);
 wire symbol_last  = iq_bword_last;
 
 assign rxclk_wrbuffer_done =  symbol_valid && symbol_last;
