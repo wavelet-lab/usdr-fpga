@@ -708,7 +708,8 @@ always @(posedge phy_clk) begin
         end else if (usb_out_valid && !usb_out_flush_active || usb_out_chirp_valid) begin
           // LPM TOKEN TRANSMIT in usb_out_chirp_valid mode
           phy_do[7:6] <= CMD_H_TRANSMIT;
-          phy_do[5:0] <= (usb_out_chirp_valid) ? 6'h00 : usb_out_data[5:0];
+          // TXCMD Transmit: 01b, 00b (reserved), PID[3:0]
+          phy_do[5:0] <= (usb_out_chirp_valid) ? 6'h00 : { 2'b00, usb_out_data[3:0] };
 
           if (usb_out_chirp_valid) begin
             state <= ST_TX_DATA_CHIRP;
