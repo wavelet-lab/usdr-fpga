@@ -364,8 +364,16 @@ always @(posedge phy_clk) begin
       usb2_reset      <= 1'b1;
 
       if (utmi_linestate != LS_SE0) begin
-        phyctrl_state     <= STCHIRP_FS_IDLE;
-        usb2_reset        <= 1'b0;
+        // Reset over without a chirp (cfg_usb2_en = 0 or SE0 glitch): back
+        // to FS. Rewrite Function Control: coming from STCHIRP_SUSPENDED it
+        // still holds ULPI_PERPH_FS_RESUME (OpMode 10, no NRZI / bit stuffing)
+        if (phy_ctrl_valid == 0) begin
+          phy_ctrl_reg_data <= ULPI_PERPH_FS;
+          phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
+          phy_ctrl_valid    <= 1'b1;
+          phyctrl_state     <= STCHIRP_FS_IDLE;
+          usb2_reset        <= 1'b0;
+        end
       end else if (cfg_usb2_en && (phy_ctrl_valid == 0)) begin
         phy_ctrl_reg_data <= ULPI_PERPH_CHIRP;
         phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
