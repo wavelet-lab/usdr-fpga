@@ -1,0 +1,5 @@
+build/
+formal/usb2_phy_chirp_*/
+formal/run_formal*.log
+*.vcd
+formal/usb2_phy_chirp/
