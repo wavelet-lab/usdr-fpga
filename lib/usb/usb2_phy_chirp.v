@@ -633,6 +633,9 @@ assign host_disconnected = utmi_hostdisconnect;
 reg       phy_usb_out_txerror;
 reg       tx_acc;     // PHY accepted the TXCMD of the current transfer (nxt seen)
 reg       tx_reg;     // current transfer is a register write
+reg       tx_hs;      // packet started in HS: the PHY mode cannot change before
+                      // its end (that needs a register write), so the error
+                      // signalling (CRC inversion / FFh abort) uses this
 
 // To force a Hi-Speed transmit error, the Link must transmit an inverted CRC at the end of the packet.
 //  The Link considers a packet to be completed when the RX CMD byte shows RxActive is set to 0b, or dir is deasserted, whichever occurs first. 
@@ -710,6 +713,7 @@ always @(posedge phy_clk) begin
       dt_state            <= DT_NONDATA;
       tx_acc              <= 1'b0;
       tx_reg              <= 1'b0;
+      tx_hs               <= stat_usb_hs;
 
       // Idle state we can start transmition or rx can idicate input packet
       if (phy_dir) begin
@@ -840,7 +844,7 @@ always @(posedge phy_clk) begin
               end
             end else if (state == ST_TX_STOP) begin
               //Bit stuffing only if Low/Full speed
-              if (phy_usb_out_txerror && !stat_usb_hs) begin
+              if (phy_usb_out_txerror && !tx_hs) begin
                 phy_do  <= 8'hff;
               end else begin
                 phy_do  <= 8'h00;
@@ -869,7 +873,7 @@ always @(posedge phy_clk) begin
                 phy_do              <= usb_out_data;
                 phy_usb_out_txerror <= usb_out_txerror;
                 if (usb_out_last) begin
-                  if ((dt_state == DT_DATA) && (stat_usb_hs || ~usb_out_txerror)) begin
+                  if ((dt_state == DT_DATA) && (tx_hs || ~usb_out_txerror)) begin
                     state               <= ST_TX_DATA_CRC;
                   end else begin
                     state               <= ST_TX_STOP;
@@ -881,11 +885,11 @@ always @(posedge phy_clk) begin
                 usb_out_flush_active <= 1'b1; 
 
                 //Data underrun, end packet with error
-                if ((dt_state == DT_DATA) && (stat_usb_hs)) begin
+                if ((dt_state == DT_DATA) && (tx_hs)) begin
                   phy_do  <= ~out_crc16_data[7:0];
                   state   <= ST_TX_DATA_CRC;
                 end else begin
-                  phy_do  <= (stat_usb_hs) ? 8'h00 : 8'hff;  //Bit stuffing only if Low/Full speed
+                  phy_do  <= (tx_hs) ? 8'h00 : 8'hff;  //Bit stuffing only if Low/Full speed
                   phy_stp <= 1'b1;
                   state   <= ST_IDLE;
                 end
@@ -938,7 +942,7 @@ assign usb_in_c3 = usb_in_data_3;
 reg [1:0] bytepos;
 
 reg       utmi_rxactive_prev;
-reg       utmi_rxerror_prev;
+reg       rx_err_seen;        // RxError reported during the current packet
 
 // utmi_rxactive, utmi_rxerror to AXI-S
 // usb_in_valid , usb_in_data
@@ -973,7 +977,7 @@ always @(posedge phy_clk) begin
   if (reset) begin
     axis_usb_rx_valid  <= 1'b0;
     utmi_rxactive_prev <= 1'b0;
-    utmi_rxerror_prev  <= 1'b0;
+    rx_err_seen        <= 1'b0;
     rx_ps              <= PS_NONE;
     bytepos            <= 2'b00;
     valid_transaction  <= 1'b0;
@@ -982,11 +986,12 @@ always @(posedge phy_clk) begin
     axis_usb_rx_valid  <= 1'b0;
 
     utmi_rxactive_prev <= utmi_rxactive;
-    utmi_rxerror_prev  <= utmi_rxerror;
+    rx_err_seen        <= rx_err_seen | utmi_rxerror;
 
     if (utmi_rxactive_prev == 1'b0 && utmi_rxactive == 1'b1) begin
       //Start of pcket
-      rx_ps <= PS_PID;
+      rx_ps       <= PS_PID;
+      rx_err_seen <= utmi_rxerror;
     end
 
     // Changing utmi_rxactive and usb_in_valid == 1'b1 can't be in the same cycle
@@ -1103,7 +1108,7 @@ always @(posedge phy_clk) begin
           axis_usb_rx_data  <= {(bytepos == 2'b10) ? 4'h0 : usb_in_c3[7:4], usb_in_c3[3:0]};
           axis_usb_rx_valid <= 1'b1; 
           axis_usb_rx_last  <= 1'b1;
-          axis_usb_rx_error <= utmi_rxerror_prev | crc16_nok;
+          axis_usb_rx_error <= rx_err_seen | crc16_nok;
         end
       end
 
