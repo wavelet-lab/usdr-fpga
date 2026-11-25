@@ -301,7 +301,9 @@ always @(posedge phy_clk) begin
     end
 
     STCHIRP_RESET_WAIT: begin
-      if (phy_dir_prev == 1'b1 && phy_dir == 1'b0) begin
+      // PHY holds dir high while it resets; ignore dir bursts (RXCMDs) that
+      // happen before the reset write itself has completed
+      if (phy_ctrl_valid == 0 && phy_dir_prev == 1'b1 && phy_dir == 1'b0) begin
         phyctrl_state     <= STCHIRP_OTG_CLEAR;
         T1_reset          <= 1'b1;
         T1_active         <= 1'b1;
@@ -345,7 +347,7 @@ always @(posedge phy_clk) begin
           T0_active         <= 1'b0;
 
           phyctrl_state     <= STCHIRP_USB_RESET;
-        end else if (!T0_state && T0_to_idle3ms) begin
+        end else if (!T0_state && T0_to_idle3ms && !phy_ctrl_valid) begin
           //Suspend sequence detected
           T0_reset          <= 1'b1;
           T0_active         <= 1'b0;
@@ -398,15 +400,16 @@ always @(posedge phy_clk) begin
 
     STCHIRP_FS_WAIT_K: begin
       if (T0_to_wtfs) begin
-        phy_ctrl_reg_data <= ULPI_PERPH_FS;
-        phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
-        phy_ctrl_valid    <= 1'b1;
-        phyctrl_state     <= STCHIRP_ROLLBACK_FS;
-        T0_reset          <= 1'b1;
-        T0_active         <= 1'b1;
-      end
-
-      if (utmi_linestate == LS_K) begin
+        // No downstream chirp within T_WTFS: revert to full speed
+        if (!phy_ctrl_valid) begin
+          phy_ctrl_reg_data <= ULPI_PERPH_FS;
+          phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
+          phy_ctrl_valid    <= 1'b1;
+          phyctrl_state     <= STCHIRP_ROLLBACK_FS;
+          T0_reset          <= 1'b1;
+          T0_active         <= 1'b1;
+        end
+      end else if (utmi_linestate == LS_K) begin
         if (!T1_active) begin
           T1_reset          <= 1'b1;
           T1_active         <= 1'b1;
@@ -424,19 +427,19 @@ always @(posedge phy_clk) begin
 
     STCHIRP_FS_WAIT_J: begin
       if (T0_to_wtfs) begin
-        phy_ctrl_reg_data <= ULPI_PERPH_FS;
-        phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
-        phy_ctrl_valid    <= 1'b1;
-        phyctrl_state     <= STCHIRP_ROLLBACK_FS;
-        T0_reset          <= 1'b1;
-        T0_active         <= 1'b1;
-      end
-
-      if (utmi_linestate == LS_J) begin
+        if (!phy_ctrl_valid) begin
+          phy_ctrl_reg_data <= ULPI_PERPH_FS;
+          phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
+          phy_ctrl_valid    <= 1'b1;
+          phyctrl_state     <= STCHIRP_ROLLBACK_FS;
+          T0_reset          <= 1'b1;
+          T0_active         <= 1'b1;
+        end
+      end else if (utmi_linestate == LS_J) begin
         if (!T1_active) begin
           T1_reset          <= 1'b1;
           T1_active         <= 1'b1;
-        end else if (T1_to_filt) begin
+        end else if (T1_to_filt && !(chirp_kj_cnt == 2'd2 && phy_ctrl_valid)) begin
           T1_reset          <= 1'b1;
           T1_active         <= 1'b0;
 
@@ -479,7 +482,7 @@ always @(posedge phy_clk) begin
 `ifdef SYM
                0 &&
 `endif
-                    T0_to_wtrev) begin
+                    T0_to_wtrev && !phy_ctrl_valid) begin
           T0_reset          <= 1'b1;
           T0_active         <= 1'b1;
 
@@ -496,7 +499,7 @@ always @(posedge phy_clk) begin
     end
 
     STCHIRP_HS_CHECK_SUSP: begin
-      if (T0_to_wtrsths) begin
+      if (T0_to_wtrsths && !phy_ctrl_valid) begin
         T0_reset          <= 1'b1;
         T0_active         <= 1'b0;
       
@@ -546,7 +549,7 @@ always @(posedge phy_clk) begin
     end
 
     STCHIRP_RESUME: begin
-      if (utmi_linestate == LS_SE0) begin
+      if (utmi_linestate == LS_SE0 && !phy_ctrl_valid) begin
           phyctrl_state     <= (usb2_highspeed) ? STCHIRP_HS_IDLE : STCHIRP_FS_IDLE;
 
           phy_ctrl_reg_data <= (usb2_highspeed) ? ULPI_PERPH_HS : ULPI_PERPH_FS;
