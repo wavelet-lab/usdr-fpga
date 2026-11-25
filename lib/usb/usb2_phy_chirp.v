@@ -400,7 +400,10 @@ always @(posedge phy_clk) begin
 
     STCHIRP_FS_WAIT_K: begin
       if (T0_to_wtfs) begin
-        // No downstream chirp within T_WTFS: revert to full speed
+        // No downstream chirp within T_WTFS: revert to full speed. The K / J
+        // filter stops (no stale T1 if the write has to wait)
+        T1_reset          <= 1'b1;
+        T1_active         <= 1'b0;
         if (!phy_ctrl_valid) begin
           phy_ctrl_reg_data <= ULPI_PERPH_FS;
           phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
@@ -427,6 +430,8 @@ always @(posedge phy_clk) begin
 
     STCHIRP_FS_WAIT_J: begin
       if (T0_to_wtfs) begin
+        T1_reset          <= 1'b1;
+        T1_active         <= 1'b0;
         if (!phy_ctrl_valid) begin
           phy_ctrl_reg_data <= ULPI_PERPH_FS;
           phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
