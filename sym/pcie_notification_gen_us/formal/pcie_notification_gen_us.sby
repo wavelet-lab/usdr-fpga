@@ -1,0 +1,196 @@
+# SymbiYosys flow for pcie_notification_gen_us
+#   ./run_formal.sh                                     # default task set
+#   sby -f pcie_notification_gen_us.sby bmc_usp_128     # one task
+#
+# Modes: s7_64   7-Series 64-bit TX AXI-S, 3DW MemWr
+#        usp_128 UltraScale+ RQ 128-bit, address-aligned
+#        usp_256 UltraScale+ RQ 256-bit, address-aligned (RQ256_ALIGN = 1)
+#        usp_256lo 256-bit port, RQ256_ALIGN = 0: 128-bit TLP in the low half
+# Tasks: bmc_<mode>          bounded check (smtbmc), depth 20
+#        cover_<mode>        reachability: events of 1..6 words, padded and
+#                            truncated 7-Series records, all 4 rings, header
+#                            held on a full ring then released by an ack,
+#                            interrupt / no interrupt, events after a dropped
+#                            tail, both 256-bit halves
+#        prove_<mode>_live   G, no deadlock (rIC3)
+#        prove_<mode>_<g>    one property group, unbounded:
+#                              a  A  AXI-S rules (rIC3)
+#                              b  B  flow control (k-induction, assumes H,
+#                                    helper invariants on DUT internals)
+#                              cd C, D TLP header / framing (rIC3, assumes H)
+#                              e  E  record data (rIC3, assumes H and B,
+#                                    helpers)
+#                              f  F  interrupts (rIC3)
+#                              h  H  in-flight bounds (rIC3)
+#        *_<mode>_short_*    the same with LONG_EVENTS = 0: every event fits
+#                            its record (no 5+ word events, no truncation)
+#        prove_<mode>_safe, prove_<mode>, prove_<mode>_b1
+#                            all groups at once (_b1: 2 rings); these did not
+#                            finish in 1-2 h, kept for reference only
+# See fv_pcie_notification_gen_us.sv for the environment, the properties and
+# the proof strategy (assume-guarantee between groups is acyclic: H assumes
+# nothing, B assumes H, E assumes H and B, C+D assumes H).
+#
+# Status of lib/pci/pcie_notification_gen_us.v as of 2026-11-25: all default
+# tasks pass, LONG_EVENTS = 1 and 0, RQ256_ALIGN = 1 and 0 (7 bmc, 7 cover,
+# 49 prove). Longest
+# proofs: s7_64 cd / e ~30-40 min, s7_64_short live ~22 min, s7_64 f ~10 min,
+# US+ < 10 min. Before the fixes
+# of 2026-11-24 the module failed: interrupts for "no interrupt" events, a
+# deadlock / corrupted next record for events of 5+ words, a 1-beat
+# 7-Series record for eventsz = 1 (3-word events deadlocked), and a broken
+# 256-bit TLP (address bit 4 lost, interrupt number truncated).
+
+[tasks]
+bmc_s7_64     bmc   s7_64
+bmc_usp_128   bmc   usp_128
+bmc_usp_256   bmc   usp_256
+bmc_usp_256lo bmc   usp_256lo
+prove_s7_64_safe   prove s7_64   safe probe ic3 probe7
+prove_usp_128_safe prove usp_128 safe probe ic3
+prove_usp_256_safe prove usp_256 safe probe ic3
+prove_s7_64_live   prove s7_64   live ic3
+prove_usp_128_live prove usp_128 live ic3
+prove_usp_256_live prove usp_256 live ic3
+prove_s7_64_a       prove s7_64   ck_a ic3
+prove_s7_64_b       prove s7_64   ck_b probe kind probe7
+prove_s7_64_h       prove s7_64   ck_h ic3
+prove_s7_64_cd      prove s7_64   ck_cd ic3
+prove_s7_64_e       prove s7_64   ck_e probe ic3 probe7
+prove_s7_64_f       prove s7_64   ck_f ic3
+prove_usp_128_a     prove usp_128 ck_a ic3
+prove_usp_128_b     prove usp_128 ck_b probe kind
+prove_usp_128_h     prove usp_128 ck_h ic3
+prove_usp_128_cd    prove usp_128 ck_cd ic3
+prove_usp_128_e     prove usp_128 ck_e probe ic3
+prove_usp_128_f     prove usp_128 ck_f ic3
+prove_usp_256_a     prove usp_256 ck_a ic3
+prove_usp_256_b     prove usp_256 ck_b probe kind
+prove_usp_256_h     prove usp_256 ck_h ic3
+prove_usp_256_cd    prove usp_256 ck_cd ic3
+prove_usp_256_e     prove usp_256 ck_e probe ic3
+prove_usp_256_f     prove usp_256 ck_f ic3
+prove_usp_256lo_live prove usp_256lo live ic3
+prove_usp_256lo_a    prove usp_256lo ck_a ic3
+prove_usp_256lo_b    prove usp_256lo ck_b probe kind
+prove_usp_256lo_h    prove usp_256lo ck_h ic3
+prove_usp_256lo_cd   prove usp_256lo ck_cd ic3
+prove_usp_256lo_e    prove usp_256lo ck_e probe ic3
+prove_usp_256lo_f    prove usp_256lo ck_f ic3
+prove_s7_64        prove s7_64 ic3
+prove_usp_128      prove usp_128 ic3
+prove_usp_256      prove usp_256 ic3
+prove_s7_64_b1     prove s7_64   small ic3
+prove_usp_128_b1   prove usp_128 small ic3
+prove_usp_256_b1   prove usp_256 small ic3
+cover_s7_64   cover s7_64
+cover_usp_128 cover usp_128
+cover_usp_256 cover usp_256
+cover_usp_256lo cover usp_256lo
+# LONG_EVENTS = 0 (events never exceed the record)
+bmc_s7_64_short   bmc   s7_64 short
+bmc_usp_128_short bmc   usp_128 short
+bmc_usp_256_short bmc   usp_256 short
+cover_s7_64_short   cover s7_64 short
+cover_usp_128_short cover usp_128 short
+cover_usp_256_short cover usp_256 short
+prove_s7_64_short_live  prove s7_64 short live ic3
+prove_s7_64_short_a     prove s7_64 short ck_a ic3
+prove_s7_64_short_b     prove s7_64 short ck_b probe kind probe7
+prove_s7_64_short_h     prove s7_64 short ck_h ic3
+prove_s7_64_short_cd    prove s7_64 short ck_cd ic3
+prove_s7_64_short_e     prove s7_64 short ck_e probe ic3 probe7
+prove_s7_64_short_f     prove s7_64 short ck_f ic3
+prove_usp_128_short_live prove usp_128 short live ic3
+prove_usp_128_short_a   prove usp_128 short ck_a ic3
+prove_usp_128_short_b   prove usp_128 short ck_b probe kind
+prove_usp_128_short_h   prove usp_128 short ck_h ic3
+prove_usp_128_short_cd  prove usp_128 short ck_cd ic3
+prove_usp_128_short_e   prove usp_128 short ck_e probe ic3
+prove_usp_128_short_f   prove usp_128 short ck_f ic3
+prove_usp_256_short_live prove usp_256 short live ic3
+prove_usp_256_short_a   prove usp_256 short ck_a ic3
+prove_usp_256_short_b   prove usp_256 short ck_b probe kind
+prove_usp_256_short_h   prove usp_256 short ck_h ic3
+prove_usp_256_short_cd  prove usp_256 short ck_cd ic3
+prove_usp_256_short_e   prove usp_256 short ck_e probe ic3
+prove_usp_256_short_f   prove usp_256 short ck_f ic3
+
+[options]
+bmc:   mode bmc
+bmc:   depth 20
+prove: mode prove
+kind:  depth 6
+cover: mode cover
+cover: depth 45
+
+[engines]
+bmc:   smtbmc bitwuzla
+cover: smtbmc bitwuzla
+# rIC3 (portfolio, ~17 processes per task)
+ic3:   aiger rIC3
+# k-induction: prove_*_b has helper invariants (FV_PROBES) and assumes H
+kind:  smtbmc bitwuzla
+
+[script]
+read_verilog -DSYM -formal ram_sxp.v ram_sxp_sym.v axis_opt_pipeline.v
+read_verilog -formal al_ram_to_pcie_memwr.v pcie_notification_gen_us.v
+~probe: read_verilog -formal -sv fv_pcie_notification_gen_us.sv
+probe:  read_verilog -DFV_PROBES -formal -sv fv_pcie_notification_gen_us.sv
+s7_64:   chparam -set ULTRA_SCALE 0 -set DATA_BITS 3 fv_pcie_notification_gen_us
+usp_128: chparam -set ULTRA_SCALE 1 -set DATA_BITS 4 fv_pcie_notification_gen_us
+usp_256: chparam -set ULTRA_SCALE 1 -set DATA_BITS 5 fv_pcie_notification_gen_us
+usp_256lo: chparam -set ULTRA_SCALE 1 -set DATA_BITS 4 -set DUT_256_LOW 1 fv_pcie_notification_gen_us
+safe:    chparam -set CHECK 95 fv_pcie_notification_gen_us
+live:    chparam -set CHECK 32 fv_pcie_notification_gen_us
+ck_a:    chparam -set CHECK 1 fv_pcie_notification_gen_us
+ck_b:    chparam -set CHECK 130 fv_pcie_notification_gen_us
+ck_h:    chparam -set CHECK 64 fv_pcie_notification_gen_us
+ck_cd:   chparam -set CHECK 132 fv_pcie_notification_gen_us
+ck_e:    chparam -set CHECK 392 fv_pcie_notification_gen_us
+ck_f:    chparam -set CHECK 16 fv_pcie_notification_gen_us
+small:   chparam -set BUCKET_BITS 1 -set INT_NUM_BITS 2 fv_pcie_notification_gen_us
+short:   chparam -set LONG_EVENTS 0 fv_pcie_notification_gen_us
+prep -top fv_pcie_notification_gen_us
+# internal probes for the helper invariants (fv_*.sv, FV_PROBES)
+probe:  flatten
+probe:  connect -nounset -set p_wptr[8:0] dut.dmacfg_w.ram_sxp_sym.genblk1.addr_4.r0
+probe:  connect -nounset -set p_wptr[17:9] dut.dmacfg_w.ram_sxp_sym.genblk1.addr_4.r1
+probe:  connect -nounset -set p_wptr[26:18] dut.dmacfg_w.ram_sxp_sym.genblk1.addr_4.r2
+probe:  connect -nounset -set p_wptr[35:27] dut.dmacfg_w.ram_sxp_sym.genblk1.addr_4.r3
+probe:  connect -nounset -set p_ack[8:0] dut.dmacfg_ack.ram_sxp_sym.genblk1.addr_4.r0
+probe:  connect -nounset -set p_ack[17:9] dut.dmacfg_ack.ram_sxp_sym.genblk1.addr_4.r1
+probe:  connect -nounset -set p_ack[26:18] dut.dmacfg_ack.ram_sxp_sym.genblk1.addr_4.r2
+probe:  connect -nounset -set p_ack[35:27] dut.dmacfg_ack.ram_sxp_sym.genblk1.addr_4.r3
+probe:  connect -nounset -set p_page[19:0] dut.dmacfg_c.ram_sxp_sym.genblk1.addr_4.r0
+probe:  connect -nounset -set p_page[39:20] dut.dmacfg_c.ram_sxp_sym.genblk1.addr_4.r1
+probe:  connect -nounset -set p_page[59:40] dut.dmacfg_c.ram_sxp_sym.genblk1.addr_4.r2
+probe:  connect -nounset -set p_page[79:60] dut.dmacfg_c.ram_sxp_sym.genblk1.addr_4.r3
+probe:  connect -nounset -set p_req_valid dut.s_evd_req_valid
+probe:  connect -nounset -set p_slots_full dut.ntfy_slots_full
+probe:  connect -nounset -set p_sop dut.s_evd_sop
+probe:  connect -nounset -set p_rb_data dut.rb_data
+probe:  connect -nounset -set p_rb_valid dut.rb_valid
+probe:  connect -nounset -set p_rb_last dut.rb_last
+probe:  connect -nounset -set p_rb_widx dut.rb_widx
+probe7: connect -nounset -set p_rec_beat dut.rec_beat
+probe7: connect -nounset -set p_rec_2beat dut.rec_2beat
+probe:  connect -nounset -set p_rec_pad dut.rec_pad
+probe:  connect -nounset -set p_rec_drop dut.rec_drop
+probe:  connect -nounset -set p_ovf dut.ovf_flag
+probe:  connect -nounset -set p_inpkt dut.inpacket
+probe7: connect -nounset -set p_wrap dut.memwr.tmp_axis_data_wrap
+probe7: connect -nounset -set p_mstate dut.memwr.dma_state
+probe7: connect -nounset -set p_pkt_last dut.memwr.pcie_pkt_last
+# variable part-selects: out-of-range fill is x, which the AIGER flow (prove)
+# rejects -> make it a free value (sound over-approximation)
+techmap -map +/techmap.v t:$shiftx
+setundef -anyseq
+
+[files]
+../../../lib/pci/pcie_notification_gen_us.v
+../../../lib/pci/al_ram_to_pcie_memwr.v
+../../../lib/mem/ram_sxp.v
+../../lib/ram_sxp_sym.v
+../../../lib/bus/axis_opt_pipeline.v
+fv_pcie_notification_gen_us.sv

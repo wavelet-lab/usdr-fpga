@@ -1,0 +1,3 @@
+formal/pcie_notification_gen_us*/
+formal/run_formal*.log
+*.vcd
