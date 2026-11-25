@@ -606,7 +606,18 @@ localparam [1:0]
     DT_CRC16_1 = 3;
 
 reg    usb_out_flush_active;
-assign usb_out_ready = usb_out_flush_active || ((stat_phy_ready) && (state == ST_IDLE || (state == ST_TX_DATA) && (phy_nxt)) && ~phy_dir);
+
+// Transfer start arbitration in ST_IDLE (register write > chirp > packet).
+// usb_out_ready may only be asserted when the byte is really taken: a packet
+// starts only from ST_IDLE with the bus owned by the link, not in the stp
+// cycle, with no register write / chirp pending and the link ready.
+wire   tx_idle_ok   = (state == ST_IDLE) && ~phy_dir && ~phy_stp;
+wire   tx_start_reg = tx_idle_ok && phy_ctrl_valid && ~phy_ctrl_ready;
+wire   tx_start_chp = tx_idle_ok && ~tx_start_reg && usb_out_chirp_valid;
+wire   tx_pkt_ok    = tx_idle_ok && ~tx_start_reg && ~usb_out_chirp_valid && stat_phy_ready && ~usb_out_flush_active;
+wire   tx_take      = (state == ST_TX_DATA) && phy_nxt && ~phy_dir;
+
+assign usb_out_ready = usb_out_flush_active || tx_pkt_ok || tx_take;
 
 reg       utmi_rxactive;
 reg       utmi_rxerror;
@@ -698,31 +709,27 @@ always @(posedge phy_clk) begin
         // Indication of active RX event (data transfer)
         utmi_rxactive <= phy_nxt;
         state         <= ST_RX_CMD;
-      end else if (~phy_stp) begin
-        // Data access
+      end else if (tx_start_reg) begin
         // Register access
-        if (phy_ctrl_valid && ~phy_ctrl_ready) begin
-          phy_do[7:6] <= CMD_H_REG_WR;
-          phy_do[5:0] <= phy_ctrl_reg_addr;
-          state       <= ST_TX_CMD_REG_WR;
-        end else if (usb_out_valid && !usb_out_flush_active || usb_out_chirp_valid) begin
-          // LPM TOKEN TRANSMIT in usb_out_chirp_valid mode
-          phy_do[7:6] <= CMD_H_TRANSMIT;
-          // TXCMD Transmit: 01b, 00b (reserved), PID[3:0]
-          phy_do[5:0] <= (usb_out_chirp_valid) ? 6'h00 : { 2'b00, usb_out_data[3:0] };
+        phy_do[7:6] <= CMD_H_REG_WR;
+        phy_do[5:0] <= phy_ctrl_reg_addr;
+        state       <= ST_TX_CMD_REG_WR;
+      end else if (tx_start_chp) begin
+        // Chirp: NOPID transmit in OpMode = 10 (Chirp), data 00h
+        phy_do      <= { CMD_H_TRANSMIT, 6'h00 };
+        state       <= ST_TX_DATA_CHIRP;
+      end else if (tx_pkt_ok && usb_out_valid) begin
+        // TXCMD Transmit: 01b, 00b, PID[3:0]
+        phy_do      <= { CMD_H_TRANSMIT, 2'b00, usb_out_data[3:0] };
 
-          if (usb_out_chirp_valid) begin
-            state <= ST_TX_DATA_CHIRP;
-          end else if (usb_out_data[3:0] == R_PID_DATA0 ||
-                       usb_out_data[3:0] == R_PID_DATA1 ||
-                       usb_out_data[3:0] == R_PID_DATA2 ||
-                       usb_out_data[3:0] == R_PID_MDATA) begin
-            state    <= (usb_out_last) ? ST_TX_DATA_CRC : ST_TX_DATA;
-            dt_state <= DT_DATA;
-          end else begin
-            state    <= (usb_out_last) ? ST_TX_STOP : ST_TX_DATA;
-          end
-
+        if (usb_out_data[3:0] == R_PID_DATA0 ||
+            usb_out_data[3:0] == R_PID_DATA1 ||
+            usb_out_data[3:0] == R_PID_DATA2 ||
+            usb_out_data[3:0] == R_PID_MDATA) begin
+          state    <= (usb_out_last) ? ST_TX_DATA_CRC : ST_TX_DATA;
+          dt_state <= DT_DATA;
+        end else begin
+          state    <= (usb_out_last) ? ST_TX_STOP : ST_TX_DATA;
         end
       end
     end
