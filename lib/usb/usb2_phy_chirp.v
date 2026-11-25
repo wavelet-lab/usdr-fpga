@@ -607,6 +607,9 @@ localparam [1:0]
 
 reg    usb_out_flush_active;
 
+// Turnaround: the bus carries no data in the cycle in which dir changes
+wire   phy_turnaround = (phy_dir != phy_dir_prev);
+
 // Transfer start arbitration in ST_IDLE (register write > chirp > packet).
 // usb_out_ready may only be asserted when the byte is really taken: a packet
 // starts only from ST_IDLE with the bus owned by the link, not in the stp
@@ -708,6 +711,7 @@ always @(posedge phy_clk) begin
         // DIR asserted -- turnaround cycle
         // Indication of active RX event (data transfer)
         utmi_rxactive <= phy_nxt;
+        utmi_rxerror  <= 1'b0;
         state         <= ST_RX_CMD;
       end else if (tx_start_reg) begin
         // Register access
@@ -740,46 +744,55 @@ always @(posedge phy_clk) begin
           // Bus turnover happend in active trnsmition, drop the transaction
           usb_out_flush_active <= 1'b1;
         end
-        if (~phy_nxt) begin
-          // NXT == 0 means RXCMD on the bus
-
-          alt_int <= phy_di[7];
-          // phy_di[6] -- 0 - A DEVICE; 1 - B DEVICE
-          case (phy_di[5:4])
-          2'b00: begin
-            utmi_rxactive       <= 1'b0;
-            utmi_rxerror        <= 1'b0;
-            utmi_hostdisconnect <= 1'b0;
-          end
-          2'b01: begin
-            utmi_rxactive       <= 1'b1;
-            utmi_rxerror        <= 1'b0;
-            utmi_hostdisconnect <= 1'b0;
-          end
-          2'b11: begin
-            utmi_rxactive       <= 1'b1;
-            utmi_rxerror        <= 1'b1;
-            utmi_hostdisconnect <= 1'b0;
-          end
-          2'b10: begin
-            utmi_rxactive       <= 1'b0; // X by spec, set 0 to ease
-            utmi_rxerror        <= 1'b0; // X by spec, set 0 to ease
-            utmi_hostdisconnect <= 1'b1;
-          end
-          endcase
-          // phy_di[3:2] VBUS encode
-          utmi_linestate <=  phy_di[1:0];
-          utmi_changed   <=  1'b1;
-        end else begin
-          // DATA PHASE
-          if (state == ST_RX_CMD) begin
-            usb_in_valid_p   <= 1'b1;
-            usb_in_data_p    <= phy_di;
-          end else begin
-            // Data abortion, turnaround cycle
-            // Register write will restart right after the RX
+        if (phy_turnaround) begin
+          // Turnaround cycle: the bus carries no RXCMD / data. RxActive at
+          // the turnaround aborts the transfer, an RX packet follows
+          if (phy_nxt && state != ST_RX_CMD) begin
             state         <= ST_RX_CMD;
             utmi_rxactive <= 1'b1;
+            utmi_rxerror  <= 1'b0;
+          end
+        end else begin
+          if (~phy_nxt) begin
+            // NXT == 0 means RXCMD on the bus
+
+            alt_int <= phy_di[7];
+            // phy_di[6] -- 0 - A DEVICE; 1 - B DEVICE
+            case (phy_di[5:4])
+            2'b00: begin
+              utmi_rxactive       <= 1'b0;
+              utmi_rxerror        <= 1'b0;
+              utmi_hostdisconnect <= 1'b0;
+            end
+            2'b01: begin
+              utmi_rxactive       <= 1'b1;
+              utmi_rxerror        <= 1'b0;
+              utmi_hostdisconnect <= 1'b0;
+            end
+            2'b11: begin
+              utmi_rxactive       <= 1'b1;
+              utmi_rxerror        <= 1'b1;
+              utmi_hostdisconnect <= 1'b0;
+            end
+            2'b10: begin
+              utmi_rxactive       <= 1'b0; // X by spec, set 0 to ease
+              utmi_rxerror        <= 1'b0; // X by spec, set 0 to ease
+              utmi_hostdisconnect <= 1'b1;
+            end
+            endcase
+            // phy_di[3:2] VBUS encode
+            utmi_linestate <=  phy_di[1:0];
+            utmi_changed   <=  1'b1;
+          end else begin
+            // DATA PHASE
+            usb_in_valid_p   <= 1'b1;
+            usb_in_data_p    <= phy_di;
+            if (state != ST_RX_CMD) begin
+              // USB data after an RXCMD in a burst over a pending transfer:
+              // the transfer is aborted, this is the first byte of the packet
+              state         <= ST_RX_CMD;
+              utmi_rxactive <= 1'b1;
+            end
           end
         end
       end else begin
@@ -787,10 +800,16 @@ always @(posedge phy_clk) begin
           // DIR deasserted -- turnaround cycle
           state         <= ST_IDLE;
           utmi_rxactive <= 1'b0;
+          utmi_rxerror  <= 1'b0;
           // mark packet LAST, turnaround kills the stream
         end else begin
+          if (phy_turnaround) begin
+            // dir fell after an RXCMD-only burst over a pending TXCMD
+            utmi_rxactive <= 1'b0;
+            utmi_rxerror  <= 1'b0;
+          end
           // register access accepted
-          if (phy_nxt) begin
+          if (phy_nxt && !phy_turnaround) begin
             if (state == ST_TX_CMD_REG_WR) begin
               phy_do         <= phy_ctrl_reg_data;
               phy_ctrl_ready <= 1'b1;
