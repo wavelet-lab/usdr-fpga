@@ -1,30 +1,105 @@
-// USB2 ULPI PHY with embedded Chirp & wakeup fsm
-// crc5 and crc16 is checked here
-
-
-// OUT, IN, SETUP, and PING token packets
-// PID 	ADDR 	ENDP 	CRC5
-//   8     7       4       5 	
+// SPDX-License-Identifier: CERN-OHL-P
 //
-// SOF
-// PID 	Frame number 	CRC5
-//   8            11       5
+// Copyright 2022-2024 Wavelet Lab
 //
-// DATA
-// PID 	DATA 	CRC16 
-//   8  0–8192     16
+// USDR PROJECT
+// CLEAN
 //
-// ACK, NACK, STALL, NYET
-// PID  
-//   8
-
+// USB 2.0 device link layer for a ULPI PHY: ULPI link protocol, PHY
+// initialization, USB bus reset / high-speed detection handshake (chirp),
+// suspend / resume, and the packet layer (PID check, token CRC5 and address
+// filter, DATA CRC16 check and generation).
 //
+// Clock and reset: everything runs on phy_clk, the 60 MHz ULPI clock (all
+// USB timings below are counted in phy_clk cycles). reset is synchronous,
+// active high.
 //
-//  first pcket
-//  [7:4]  active endpoint
-//  [3:0]  PID
+// ULPI (phy_*): 8-bit SDR interface, phy_doe = ~phy_dir drives the bus
+// buffer. Used commands: TXCMD Transmit { 01b, 00b, PID[3:0] }, NOPID
+// transmit 40h for the chirp, register write { 10b, addr }; register reads
+// are not used. Line state, RxActive / RxError and HostDisconnect come only
+// from RXCMDs. The link follows the ULPI 1.1 bus rules:
+//  - turnaround cycles (dir change) are ignored;
+//  - the PHY may take the bus (dir) before it accepts a TXCMD (nxt): the
+//    TXCMD stays on the bus and is retried once dir falls;
+//  - if the PHY takes the bus after it accepted a TXCMD, or an RX packet
+//    starts, the transfer is aborted. Register writes and the chirp are
+//    retried, an OUT packet is dropped (see usb_out_* below).
 //
-// 
+// PHY initialization (after reset), Function Control (04h) values:
+//   60h  Reset | SuspendM, wait until the PHY releases dir
+//   OTG Control (0Ah) = 00h
+//   45h  FS: XcvrSelect FS, TermSelect, OpMode normal  -> FS idle
+//
+// Bus reset and HS detection handshake, timers in phy_clk cycles:
+//   FS idle: SE0 for 4.3 us (256 cycles) is a bus reset (stat_usb_reset).
+//   cfg_usb2_en = 0: stay FS; when SE0 ends write 45h, back to FS idle.
+//   cfg_usb2_en = 1:
+//     54h  XcvrSelect HS, TermSelect, OpMode 10 (chirp); the device chirp K
+//          (NOPID transmit of 00h) lasts 1.09 ms (T_UCH >= 1 ms)
+//     wait for the host chirp K-J-K-J-K-J, each K / J at least 4.3 us
+//          (T_FILT), all within 1.09 ms after the device chirp (T_WTFS)
+//     40h  HS, OpMode normal, after the third J; HS idle when the PHY
+//          reports squelch (stat_usb_hs)
+//     no / bad host chirp: 45h, wait 4.3 us and for J, back to FS idle.
+//   HS idle: squelch for 3.0 ms (T_WTREV) -> 45h, after 273 us (T_WTRSTHS)
+//     SE0 is a new bus reset (chirp again), J is suspend. Disabled when SYM
+//     is defined (simulation without an idle bus model).
+//   FS idle: J for 3.0 ms is suspend.
+//   Suspend: 55h (FS, OpMode 10). SuspendM stays 1, the PHY is not put in
+//     low power mode. SE0 for 4.3 us is a bus reset. K (resume) followed by
+//     SE0 (EOP) writes 40h / 45h and returns to HS / FS idle as before
+//     suspend. Remote wakeup is not supported.
+//
+// Configuration:
+//   cfg_usb2_en   allow high speed: sampled at each bus reset
+//   cfg_usb_addr  device address for the token filter (NO_ADDR_CHECK = 1:
+//                 tokens for any address are delivered)
+//
+// Status:
+//   stat_phy_ready     in HS or FS idle: packets can be sent
+//   stat_usb_hs        in HS idle
+//   stat_usb_reset     1 from reset until the end of the first bus reset,
+//                      then during every bus reset until the speed is settled
+//                      (the upper layer clears its address / configuration)
+//   host_disconnected  HostDisconnect from the last RXCMD (1 after reset)
+//   debug_state        { rx_ps[2:0], state[2:0] (link), phyctrl_state[3:0] }
+//
+// RX (axis_usb_rx_*): valid / last / error only, no ready: every beat must
+// be taken. Packets from the host:
+//   OUT, IN, SETUP, PING  one beat { ENDP[3:0], PID[3:0] }, only with a good
+//                         CRC5 and for cfg_usb_addr. Others are dropped and
+//                         also block the DATA / handshake that follows.
+//   DATA0/1/2, MDATA      { 4'h0, PID[3:0] }, then the payload bytes, without
+//                         the CRC16; error on the last beat: bad CRC16 or
+//                         RxError during the packet. Only after a token that
+//                         passed the filter. Zero-length: just the PID beat.
+//   ACK, NAK, STALL, NYET one beat { 4'h0, PID[3:0] }, after a token that
+//                         passed the filter
+//   SOF, PID check error, SPLIT / PRE / ERR: dropped
+//
+// TX (usb_out_*): AXI-Stream, one packet from the PID byte to usb_out_last.
+// Only PID[3:0] of the first byte is used, the PHY builds the PID byte. For
+// DATA PIDs send PID + payload only: the CRC16 is appended here. A packet
+// starts only when stat_phy_ready, no register write or chirp is pending.
+//   usb_out_txerror  (on the last byte) the packet ends with an error:
+//                    HS DATA: inverted CRC16; FS: FFh abort (stp + FFh,
+//                    bit stuffing error), no CRC. HS non-DATA packets cannot
+//                    signal an error, they end normally.
+//   underrun         usb_out_valid low while the PHY takes a byte: the packet
+//                    ends at once with an error as above, the rest is flushed
+//   PHY abort        dir after the TXCMD was accepted: the packet is dropped
+//                    and the rest is flushed
+// Flushing: usb_out_ready = 1 and the bytes are discarded up to usb_out_last.
+// The HS / FS error signalling follows the mode at the start of the packet.
+//
+// USB packets (bits):
+//   OUT, IN, SETUP, PING  PID 8, ADDR 7, ENDP 4, CRC5 5
+//   SOF                   PID 8, frame number 11, CRC5 5
+//   DATA                  PID 8, DATA 0-1024 bytes, CRC16 16
+//   ACK, NAK, STALL, NYET PID 8
+//
+// Verification: testbench and formal harness in sym/usb2_phy_chirp.
 
 module usb2_phy_chirp #(
   parameter NO_ADDR_CHECK = 1'b0
