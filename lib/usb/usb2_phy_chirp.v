@@ -632,6 +632,7 @@ assign host_disconnected = utmi_hostdisconnect;
 
 reg       phy_usb_out_txerror;
 reg       tx_acc;     // PHY accepted the TXCMD of the current transfer (nxt seen)
+reg       tx_reg;     // current transfer is a register write
 
 // To force a Hi-Speed transmit error, the Link must transmit an inverted CRC at the end of the packet.
 //  The Link considers a packet to be completed when the RX CMD byte shows RxActive is set to 0b, or dir is deasserted, whichever occurs first. 
@@ -676,6 +677,7 @@ always @(posedge phy_clk) begin
     phy_ctrl_ready       <= 0;
     usb_out_flush_active <= 0;
     tx_acc               <= 0;
+    tx_reg               <= 0;
 
   end else begin
     utmi_changed   <= 0;
@@ -707,6 +709,7 @@ always @(posedge phy_clk) begin
       out_crc16_data      <= 16'h0000;
       dt_state            <= DT_NONDATA;
       tx_acc              <= 1'b0;
+      tx_reg              <= 1'b0;
 
       // Idle state we can start transmition or rx can idicate input packet
       if (phy_dir) begin
@@ -719,6 +722,7 @@ always @(posedge phy_clk) begin
         // Register access
         phy_do[7:6] <= CMD_H_REG_WR;
         phy_do[5:0] <= phy_ctrl_reg_addr;
+        tx_reg      <= 1'b1;
         state       <= ST_TX_CMD_REG_WR;
       end else if (tx_start_chp) begin
         // Chirp: NOPID transmit in OpMode = 10 (Chirp), data 00h
@@ -747,7 +751,8 @@ always @(posedge phy_clk) begin
           //  - after the TXCMD was accepted (abort), or
           //  - before it, with an RX packet starting (RxActive at the
           //    turnaround, or USB data after an RXCMD in the same burst).
-          // The transfer is dropped. A chirp is retried from ST_IDLE (the
+          // The transfer is dropped. Register writes and chirps are retried
+          // from ST_IDLE (phy_ctrl_ready is only given at stp, the chirp
           // request is still pending); the rest of a packet is flushed.
           // Nothing stale may stay on the bus: after dir falls the PHY would
           // decode it as a TXCMD.
@@ -823,7 +828,6 @@ always @(posedge phy_clk) begin
             tx_acc <= 1'b1;
             if (state == ST_TX_CMD_REG_WR) begin
               phy_do         <= phy_ctrl_reg_data;
-              phy_ctrl_ready <= 1'b1;
               state          <= ST_TX_STOP;
             end /*else if (state == ST_TX_CMD_REG_RD) begin
                 phy_do <= { CMD_H_IDLE, 6'b000_000 };
@@ -841,7 +845,11 @@ always @(posedge phy_clk) begin
               end else begin
                 phy_do  <= 8'h00;
               end
-              //phy_ctrl_ready <= 1'b1;
+              // register write is complete only when stp is sent: an abort
+              // by dir before this point makes ST_IDLE retry it
+              if (tx_reg) begin
+                phy_ctrl_ready <= 1'b1;
+              end
               phy_stp        <= 1'b1;
               state          <= ST_IDLE;
             end else if (state == ST_TX_DATA_CRC) begin
