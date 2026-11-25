@@ -5,16 +5,65 @@
 // USDR PROJECT
 // CLEAN
 //
-// Bus width 256 / 128 for ULTRA_SCALE and 64 bit for 7-series
+// PCIe target (BAR) memory requests to AL bus translator.
 //
-// Multiple CplD to a single MemRd isn't supported, so we assume all MemRd <= MaxPayload
+// Takes memory requests from the PCIe core RX stream, performs them on the
+// 32-bit AL bus and returns read data as a completion on the TX stream.
+//
+//   s_axis_rx_*  PCIe requests in      7-series: TLP stream (PG054), 64-bit
+//                                      US+:      Completer reQuest, CQ (PG213), 128/256-bit
+//   m_axis_tx_*  PCIe completions out  7-series: TLP stream, 64-bit
+//                                      US+:      Completer Completion, CC, 128/256-bit
+//   m_al_w*      AL write (address + data in one channel), 1 DW per transfer
+//   m_al_ar*     AL read address, 1 DW per transfer
+//   m_al_r*      AL read data, 1 DW per transfer
+// All five channels follow AXI-S valid/ready rules.
+//
+// MemWr: every payload DW becomes one m_al_w* transfer, at the TLP address
+//   plus 1 for each following DW.  The burst is split on the AL bus only;
+//   nothing is sent back to PCIe.
+// MemRd: a Length-DW request becomes Length m_al_ar* transfers at
+//   incrementing addresses.  The m_al_r* replies are packed, in order, into a
+//   single CplD (Successful Completion) carrying all Length DWs.
+//
+// TLP formats
+//   7-series:  3DW MemRd / MemWr; 4DW (64-bit address) ones only with
+//              EN64BIT=1.  Header DW n is in tdata[32*(n%2) +: 32] of beat n/2,
+//              byte 0 of each header DW in bits [31:24].  The reply is a 3DW
+//              CplD with Completer ID = cfg_completer_id and Lower Address =
+//              request address [6:2].
+//   US+:       DWORD-aligned CQ / CC.  CQ: 4DW descriptor, payload from DW4;
+//              First/Last BE from tuser[7:0].  CC: 3DW descriptor, payload
+//              from DW3; Requester ID, Tag, Target Function, TC and Attr are
+//              copied from the request, Completer ID is filled in by the
+//              PCIe core (cfg_completer_id is not used).
+//   Only address bits [ADDR_WIDTH-1:2] reach the AL bus (offset in the BAR).
+//
+// Limitations
+//   - Only one completion per MemRd (no split completions), so every MemRd
+//     must be <= Max Payload Size and <= 255 DW (8-bit length counter).
+//   - First DW BE must be 4'hF; Last DW BE is ignored (whole DWs only).
+//   - Requests with First DW BE != 4'hF or poisoned (EP, 7-series) are
+//     dropped, as are all other TLP types (IO, Cfg, Msg, Cpl, Atomic, ...,
+//     and 64-bit requests on 7-series with EN64BIT=0).  A dropped MemRd gets
+//     no completion (no UR), so the requester times out.
+//   - One MemRd is processed at a time; the next request waits until the
+//     read path is free.
 //
 // Parameters
-//  RELAX_TIMING: 1 - Adds bubbly cycles in AL bus but relaxes timing in PCIe AXI-S, 0 - no extra bubbles
-//  ULTRA_SCALE:  1 - UltraScale+, 0 - 7-series 
-//  EN64BIT:      1 - Enable MemRd64 & MemWr64 on 7-seeries, no effect on UltraScale
+//  ADDR_WIDTH:      Byte address width of the AL bus (BAR size)
+//  BUS_WIDTH:       256 / 128 for ULTRA_SCALE, 64 for 7-series
+//  ULTRA_SCALE:     1 - UltraScale+, 0 - 7-series
+//  SYNC_READ_WRITE: 1 - A new TLP is taken only once the previous write has
+//                       been accepted and the previous read has been fully
+//                       completed, so AL reads and writes are strictly ordered
+//                   0 - Write and read paths run independently; a MemWr may
+//                       reach the AL bus while an earlier MemRd is in progress
+//  RELAX_TIMING:    1 - Adds bubble cycles in AL bus but relaxes timing in PCIe AXI-S, 0 - no extra bubbles
+//  EN64BIT:         1 - Enable MemRd64 & MemWr64 on 7-series, no effect on UltraScale
+//  DWISBE:          Byte order of DWs on the AL bus vs PCIe payload (see swap_bdw)
 //
-// Note: cfg_completer_id isn't used in US+ mode, PCIE4 core will fill it automatically in TLP
+// Formal verification: sym/axis_pcie_to_al_us/formal
 //
 module axis_pcie_to_al_us #(
     parameter ADDR_WIDTH = 10,
