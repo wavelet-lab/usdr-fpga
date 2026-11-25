@@ -19,8 +19,8 @@
 //            Descriptor beat, then one payload beat with the 4 record DWs at
 //            lanes 4*addr[4] .. 4*addr[4]+3 (tuser addr_offset = 4*addr[4]).
 //   All modes: BUCKET_BITS=2 (4 rings), INT_NUM_BITS=3.
-//   LONG_EVENTS (DUT parameter, same name): 1 events of any length (default),
-//            0 (tasks *_short) every event fits its record, N <= CAP.
+//   LONG_EVENTS (DUT parameter, same name, DUT default 0): 1 events of any
+//            length, 0 (tasks *_short) every event fits its record, N <= CAP.
 //
 // Host interface model (what the properties mean):
 //   s_cfg_data   [BB-1:0] bucket, [31:12] 4 KiB ring page. Resets the ring

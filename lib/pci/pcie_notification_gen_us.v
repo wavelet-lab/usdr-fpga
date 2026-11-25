@@ -31,10 +31,11 @@
 // eventsz == 0 is sent as one beat (DW0, DW1 only), else as two beats.
 // eventsz only selects the record size.
 //
-// LONG_EVENTS = 1: events of any length are accepted, words that do not fit
-// the record are dropped. LONG_EVENTS = 0 saves that logic: every event must
-// fit its record (at most 4 words; on 7-Series at most 2 when eventsz == 0).
-// A longer event is not allowed, it corrupts the following records.
+// LONG_EVENTS = 0 (default): every event must fit its record (at most 4
+// words; on 7-Series at most 2 when eventsz == 0). A longer event is not
+// allowed, it corrupts the following records. LONG_EVENTS = 1 adds the logic
+// to accept events of any length; words that do not fit the record are
+// dropped.
 //
 // Interrupt (m_int_*): the event's interrupt number, in event order, once
 // the whole record has been taken by memwr (its confirmation): the TLP
@@ -67,7 +68,7 @@ module pcie_notification_gen_us #(
     parameter KEEP_WIDTH_ = DATA_WIDTH_/32,
     parameter USER_WIDTH_ = ULTRA_SCALE ? 62 : 1,
     parameter EN64BIT = 0, // for 7-Series
-    parameter LONG_EVENTS = 1, // 0: no logic for events longer than the record (they must fit)
+    parameter LONG_EVENTS = 0, // 1: accept events longer than the record (extra words dropped)
     parameter RQ256_ALIGN = 0  // DATA_BITS = 5: 0 TLP in the low 128 bits, 1 placed in the 256-bit word
 )(
     input clk,
