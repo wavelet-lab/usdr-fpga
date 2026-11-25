@@ -630,8 +630,8 @@ reg       alt_int;
 
 assign host_disconnected = utmi_hostdisconnect;
 
-reg       reg_ctrl_wr_active;
 reg       phy_usb_out_txerror;
+reg       tx_acc;     // PHY accepted the TXCMD of the current transfer (nxt seen)
 
 // To force a Hi-Speed transmit error, the Link must transmit an inverted CRC at the end of the packet.
 //  The Link considers a packet to be completed when the RX CMD byte shows RxActive is set to 0b, or dir is deasserted, whichever occurs first. 
@@ -675,6 +675,7 @@ always @(posedge phy_clk) begin
     usb_in_valid_p        <= 0;
     phy_ctrl_ready       <= 0;
     usb_out_flush_active <= 0;
+    tx_acc               <= 0;
 
   end else begin
     utmi_changed   <= 0;
@@ -705,6 +706,7 @@ always @(posedge phy_clk) begin
       phy_usb_out_txerror <= 0;
       out_crc16_data      <= 16'h0000;
       dt_state            <= DT_NONDATA;
+      tx_acc              <= 1'b0;
 
       // Idle state we can start transmition or rx can idicate input packet
       if (phy_dir) begin
@@ -740,19 +742,32 @@ always @(posedge phy_clk) begin
 
     ST_TX_CMD_REG_WR, ST_TX_STOP, ST_TX_DATA_CHIRP, ST_RX_CMD, ST_TX_DATA, ST_TX_DATA_CRC: begin
       if (phy_dir) begin
-        if (state == ST_TX_DATA) begin
-          // Bus turnover happend in active trnsmition, drop the transaction
-          usb_out_flush_active <= 1'b1;
-        end
-        if (phy_turnaround) begin
-          // Turnaround cycle: the bus carries no RXCMD / data. RxActive at
-          // the turnaround aborts the transfer, an RX packet follows
-          if (phy_nxt && state != ST_RX_CMD) begin
-            state         <= ST_RX_CMD;
-            utmi_rxactive <= 1'b1;
-            utmi_rxerror  <= 1'b0;
+        if (state != ST_RX_CMD && (tx_acc || phy_nxt)) begin
+          // The PHY took the bus during a transfer:
+          //  - after the TXCMD was accepted (abort), or
+          //  - before it, with an RX packet starting (RxActive at the
+          //    turnaround, or USB data after an RXCMD in the same burst).
+          // The transfer is dropped. A chirp is retried from ST_IDLE (the
+          // request is still pending); the rest of a packet is flushed.
+          // Nothing stale may stay on the bus: after dir falls the PHY would
+          // decode it as a TXCMD.
+          phy_do <= { CMD_H_IDLE, 6'b000_000 };
+          state  <= ST_RX_CMD;
+          if (state == ST_TX_DATA) begin
+            usb_out_flush_active <= 1'b1;
           end
-        end else begin
+          if (phy_turnaround) begin
+            utmi_rxactive <= phy_nxt;
+            utmi_rxerror  <= 1'b0;
+          end else if (phy_nxt) begin
+            // USB data byte (nxt) in the same burst
+            utmi_rxactive  <= 1'b1;
+            usb_in_valid_p <= 1'b1;
+            usb_in_data_p  <= phy_di;
+          end
+        end else if (!phy_turnaround) begin
+          // TXCMD not accepted yet: phy_do keeps the TXCMD, it is retried
+          // when dir falls. RXCMD / data are decoded as in ST_RX_CMD.
           if (~phy_nxt) begin
             // NXT == 0 means RXCMD on the bus
 
@@ -784,17 +799,12 @@ always @(posedge phy_clk) begin
             utmi_linestate <=  phy_di[1:0];
             utmi_changed   <=  1'b1;
           end else begin
-            // DATA PHASE
+            // DATA PHASE (state == ST_RX_CMD here)
             usb_in_valid_p   <= 1'b1;
             usb_in_data_p    <= phy_di;
-            if (state != ST_RX_CMD) begin
-              // USB data after an RXCMD in a burst over a pending transfer:
-              // the transfer is aborted, this is the first byte of the packet
-              state         <= ST_RX_CMD;
-              utmi_rxactive <= 1'b1;
-            end
           end
         end
+        // dir rising without RxActive: turnaround, bus ignored
       end else begin
         if (state == ST_RX_CMD) begin
           // DIR deasserted -- turnaround cycle
@@ -810,6 +820,7 @@ always @(posedge phy_clk) begin
           end
           // register access accepted
           if (phy_nxt && !phy_turnaround) begin
+            tx_acc <= 1'b1;
             if (state == ST_TX_CMD_REG_WR) begin
               phy_do         <= phy_ctrl_reg_data;
               phy_ctrl_ready <= 1'b1;
