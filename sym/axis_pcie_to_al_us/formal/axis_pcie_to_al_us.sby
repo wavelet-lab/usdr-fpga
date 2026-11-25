@@ -1,0 +1,114 @@
+# SymbiYosys flow for axis_pcie_to_al_us
+#   sby -f axis_pcie_to_al_us.sby                       # all tasks
+#   sby -f axis_pcie_to_al_us.sby bmc_usp_128_s1r0
+#
+# Task naming: <kind>_<mode>_s<SYNC_READ_WRITE>r<RELAX_TIMING>
+#   kind  bmc   bounded check, smtbmc (fast counterexamples)
+#         prove unbounded proof, rIC3
+#         live  bounded liveness (no deadlock, reads completed) with a fair
+#               AL slave / TX sink, unbounded proof, rIC3
+#         cover reachability
+#   mode  s7_32   7-Series 64-bit AXI-S, 3DW MemRd/MemWr (EN64BIT=0)
+#         s7_64   7-Series 64-bit AXI-S, 3DW/4DW MemRd/MemWr (EN64BIT=1)
+#         usp_128 UltraScale+ CQ/CC 128-bit, DWORD-aligned
+#         usp_256 UltraScale+ CQ/CC 256-bit, DWORD-aligned
+#
+# Status (2026-11-25): all 48 tasks PASS.  Wall clock on a loaded host:
+#   bmc   s7 15-37 min, usp_128 22-43 min, usp_256 23-95 min
+#   prove s7 1-6 min, usp_128 5-18 min, usp_256 69-141 min
+#   live  s7 3-6 min, usp_128 19-23 min, usp_256 ~98 min
+#   cover < 1 min
+# usp_256 prove/live need TIMEOUT > 3 h (run_formal.sh default) under load.
+
+[tasks]
+bmc_s7_32_s1r0        bmc s7_32 s1r0
+bmc_s7_32_s0r0        bmc s7_32 s0r0
+bmc_s7_32_s1r1        bmc s7_32 s1r1
+bmc_s7_32_s0r1        bmc s7_32 s0r1
+bmc_s7_64_s1r0        bmc s7_64 s1r0
+bmc_s7_64_s0r0        bmc s7_64 s0r0
+bmc_s7_64_s1r1        bmc s7_64 s1r1
+bmc_s7_64_s0r1        bmc s7_64 s0r1
+bmc_usp_128_s1r0      bmc usp_128 s1r0
+bmc_usp_128_s0r0      bmc usp_128 s0r0
+bmc_usp_128_s1r1      bmc usp_128 s1r1
+bmc_usp_128_s0r1      bmc usp_128 s0r1
+bmc_usp_256_s1r0      bmc usp_256 s1r0
+bmc_usp_256_s0r0      bmc usp_256 s0r0
+bmc_usp_256_s1r1      bmc usp_256 s1r1
+bmc_usp_256_s0r1      bmc usp_256 s0r1
+prove_s7_32_s1r0      prove s7_32 s1r0
+prove_s7_32_s0r0      prove s7_32 s0r0
+prove_s7_32_s1r1      prove s7_32 s1r1
+prove_s7_32_s0r1      prove s7_32 s0r1
+prove_s7_64_s1r0      prove s7_64 s1r0
+prove_s7_64_s0r0      prove s7_64 s0r0
+prove_s7_64_s1r1      prove s7_64 s1r1
+prove_s7_64_s0r1      prove s7_64 s0r1
+prove_usp_128_s1r0    prove usp_128 s1r0
+prove_usp_128_s0r0    prove usp_128 s0r0
+prove_usp_128_s1r1    prove usp_128 s1r1
+prove_usp_128_s0r1    prove usp_128 s0r1
+prove_usp_256_s1r0    prove usp_256 s1r0
+prove_usp_256_s0r0    prove usp_256 s0r0
+prove_usp_256_s1r1    prove usp_256 s1r1
+prove_usp_256_s0r1    prove usp_256 s0r1
+live_s7_32_s1r0       live s7_32 s1r0
+live_s7_32_s0r0       live s7_32 s0r0
+live_s7_64_s1r0       live s7_64 s1r0
+live_s7_64_s0r0       live s7_64 s0r0
+live_usp_128_s1r0     live usp_128 s1r0
+live_usp_128_s0r0     live usp_128 s0r0
+live_usp_256_s1r0     live usp_256 s1r0
+live_usp_256_s0r0     live usp_256 s0r0
+cover_s7_32_s1r0      cover s7_32 s1r0
+cover_s7_32_s0r0      cover s7_32 s0r0
+cover_s7_64_s1r0      cover s7_64 s1r0
+cover_s7_64_s0r0      cover s7_64 s0r0
+cover_usp_128_s1r0    cover usp_128 s1r0
+cover_usp_128_s0r0    cover usp_128 s0r0
+cover_usp_256_s1r0    cover usp_256 s1r0
+cover_usp_256_s0r0    cover usp_256 s0r0
+
+[options]
+bmc:   mode bmc
+bmc:   depth 20
+prove: mode prove
+live:  mode prove
+cover: mode cover
+cover: depth 40
+
+[engines]
+bmc:   smtbmc bitwuzla
+prove: aiger rIC3
+live:  aiger rIC3
+cover: smtbmc bitwuzla
+
+[script]
+read_verilog -formal axis_pcie_to_al_us.v
+read_verilog -formal -sv fv_axis_pcie_to_al_us.sv
+s7_32:   chparam -set ULTRA_SCALE 0 -set BUS_WIDTH 64  -set EN64BIT 0 -set LEN_MAX 4 fv_axis_pcie_to_al_us
+s7_64:   chparam -set ULTRA_SCALE 0 -set BUS_WIDTH 64  -set EN64BIT 1 -set LEN_MAX 4 fv_axis_pcie_to_al_us
+usp_128: chparam -set ULTRA_SCALE 1 -set BUS_WIDTH 128 -set LEN_MAX 6 fv_axis_pcie_to_al_us
+usp_256: chparam -set ULTRA_SCALE 1 -set BUS_WIDTH 256 -set LEN_MAX 10 fv_axis_pcie_to_al_us
+s1r0: chparam -set SYNC_READ_WRITE 1 -set RELAX_TIMING 0 fv_axis_pcie_to_al_us
+s0r0: chparam -set SYNC_READ_WRITE 0 -set RELAX_TIMING 0 fv_axis_pcie_to_al_us
+s1r1: chparam -set SYNC_READ_WRITE 1 -set RELAX_TIMING 1 fv_axis_pcie_to_al_us
+s0r1: chparam -set SYNC_READ_WRITE 0 -set RELAX_TIMING 1 fv_axis_pcie_to_al_us
+live: chparam -set LIVE 1 fv_axis_pcie_to_al_us
+prep -top fv_axis_pcie_to_al_us
+# DUT: tkeep[] indices beyond the bus width (out-of-range $shiftx) and the
+# undriven 7-Series tlp_trg_func are only used where they do not matter ->
+# free inputs. The AIG flow (rIC3) rejects 'x', so map $shiftx first there.
+prove: flatten
+prove: techmap
+prove: opt -fast
+live: flatten
+live: techmap
+live: opt -fast
+setundef -undriven -anyseq
+setundef -anyseq
+
+[files]
+../../../lib/pci/axis_pcie_to_al_us.v
+fv_axis_pcie_to_al_us.sv

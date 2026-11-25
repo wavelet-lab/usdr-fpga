@@ -1,0 +1,3 @@
+formal/axis_pcie_to_al_us*/
+formal/run_formal*.log
+*.vcd
