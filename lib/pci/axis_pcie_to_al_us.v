@@ -326,7 +326,7 @@ always @( posedge clk ) begin
     TX_HDR2_RX32, TX_HDR2_RX64: begin
         if (s_axis_rx_tready && s_axis_rx_tvalid && !ULTRA_SCALE) begin
             pcie_req_valid <= 1'b1;
-            pcie_req_addr  <= tlp_addr[ADDR_WIDTH - 1:2];
+            pcie_req_addr  <= tlp_addr[REQA_WIDTH - 1:2];
             state          <= TX_RESET;
         end
     end
