@@ -230,14 +230,18 @@ wire pcie_core_ready =
         (tlp_common_type == MEM_WR) ? pcie_core_tx_ready :
         (tlp_common_type == MEM_RD) ? pcie_core_rx_ready : 1'b1;
         
+wire valid32bit_tlp_req = (tlp_ep == 1'b0 && tlp_fdwbe == 4'hF);
 wire pcie_b256_single_dw = s_axis_rx_tlast && !s_axis_rx_tkeep[5];
-assign s_axis_rx_tready = (state == TX_RESET && ((BUS_WIDTH == 256 ? pcie_b256_single_dw : 1'b1) && pcie_core_ready)) ||
+// 256-bit: keep the first beat only when its payload DWs are walked lane by
+// lane (valid MemWr with more than one DW in it); a dropped / non-MemWr TLP
+// must be taken here, otherwise a single-beat one is never consumed
+wire pcie_b256_hold_beat = !pcie_b256_single_dw && tlp_common_type == MEM_WR && valid32bit_tlp_req;
+assign s_axis_rx_tready = (state == TX_RESET && ((BUS_WIDTH == 256 ? !pcie_b256_hold_beat : 1'b1) && pcie_core_ready)) ||
                           (state == TX_SKIP)   ||
                           (state == TX_HDR2_TX32 || state == TX_HDR2_TX64)   ||
                           (state == TX_HDR2_RX32 || state == TX_HDR2_RX64)   ||
                           ((state >= TX_DW0) && (last_dw_in_transfer) && (!m_al_wvalid || m_al_wready));
 
-wire valid32bit_tlp_req = (tlp_ep == 1'b0 && tlp_fdwbe == 4'hF);
 reg tx_inc_addr;
 
 generate 
