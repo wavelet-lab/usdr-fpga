@@ -268,13 +268,8 @@ always @(posedge clk) begin
 
         case (srx_state)
         SRX_IDLE: begin
-            if (idx_selected_valid && (!cnffifo_valid || cnffifo_ready) && !transferred_upd && !ep_stat_idata_upd) begin
-                rx_active_ep       <= {1'b1, cnv_idx_to_ep};
-                idx_selected_latch <= idx_selected;
-                transferred        <= ~0;
-
-                srx_state          <= SRX_SAVE_POS;
-            end else if (idx_ep_stall_update_valid && (!cnffifo_valid || cnffifo_ready)) begin
+            // halt changes first: a stream that always has data would hold them back forever
+            if (idx_ep_stall_update_valid && (!cnffifo_valid || cnffifo_ready)) begin
                 cnffifo_valid                                           <= 1'b1;
                 rx_active_ep                                            <= {1'b1, cnv_idx_ep_stall_update_to_ep};
                 transferred[MAX_EPSZ_WIDTH - 1:MAX_EPSZ_WIDTH - 3]      <= (sn_axis_endpoint_rx_stall[idx_ep_stall_update]) ? 3'b101 : 3'b100;
@@ -282,6 +277,12 @@ always @(posedge clk) begin
                 srx_state                                               <= SRX_IDLE;
 
                 ep_stall_state[idx_ep_stall_update]                     <= sn_axis_endpoint_rx_stall[idx_ep_stall_update];
+            end else if (idx_selected_valid && (!cnffifo_valid || cnffifo_ready) && !transferred_upd && !ep_stat_idata_upd) begin
+                rx_active_ep       <= {1'b1, cnv_idx_to_ep};
+                idx_selected_latch <= idx_selected;
+                transferred        <= ~0;
+
+                srx_state          <= SRX_SAVE_POS;
             end
         end
 
