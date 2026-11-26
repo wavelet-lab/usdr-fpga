@@ -421,6 +421,7 @@ reg [7:0]                        enum_in_data;
 reg                              setup_update_addr;
 reg                              setup_req_stall;
 reg                              setup_configuration;
+reg                              setup_len_ok;       // SETUP data had 8 bytes
 reg [6:0]                        setup_curpkt_sz;
 reg [RAM_WIDTH-2:RAM_FIFO_ALIGH] setup_offptr;
 reg [RAM_WIDTH-2:RAM_FIFO_ALIGH] setup_offptr_cur;
@@ -616,7 +617,12 @@ always @(posedge clk) begin
                 setup_offptr_cur_low <= 2'b00;
                 iter_ep              <= 5'h1;
 
-                if (setup_bmRequestType[7]) begin
+                if (!setup_len_ok) begin
+                    // SETUP data not 8 bytes: request error, STALL
+                    ctrlstat           <= CTRLSTAT_LOAD_COMMIT;
+                    setup_req_stall    <= 1'b1;
+                    setup_ep0upd_valid <= 1'b1;
+                end else if (setup_bmRequestType[7]) begin
                     // IN Requests
                     // SETUP -> IN .... -> OUT (zero)
 
@@ -1026,6 +1032,7 @@ always @(posedge clk) begin
                 tran_state         <= FSM_TRAN_NONE;
                 if (tran_state == FSM_TRAN_SETUP) begin
                     ctrlstat       <= CTRLSTAT_CHECK_REQUEST;
+                    setup_len_ok   <= (bcnt == 11'd7);
                 end
             end
         end
