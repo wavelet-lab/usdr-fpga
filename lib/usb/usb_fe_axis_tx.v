@@ -79,8 +79,17 @@ wire [RAM_WIDTH - 1:RAM_FIFO_ALIGH] ep_stat_idata =
 
 
 reg  [EP_WIDTH - 1:0] tx_active_ep;
+localparam [1:0]
+    STX_IDLE     = 0,
+    STX_LENGTH   = 1,
+    STX_DATA     = 3,
+    STX_LEN_DATA = 2;
+
+reg [1:0]             stx_state;
 wire [EP_WIDTH - 1:0] ep_stat_addr = (transferred_upd) ? tx_active_ep : updfifo_ep;
-assign updfifo_ready = !transferred_upd;
+// An endpoint reset message re-targets the ep_off_stat port (read pointer) to
+// updfifo_ep and restarts the state machine: take it only between packets
+assign updfifo_ready = !transferred_upd && !(updfifo_reset_fifo && stx_state != STX_IDLE);
 
 // Available fifo length
 ram_sxp #(
@@ -90,7 +99,7 @@ ram_sxp #(
     .MODE_SDP(1)
 ) ep_fifo_stat (
   .wclk(clk),
-  .we(transferred_upd || updfifo_valid),
+  .we(transferred_upd || updfifo_valid && updfifo_ready),
   .waddr(ep_stat_addr),
   .wdata(ep_stat_idata),
   .raddr(ep_stat_addr),
@@ -126,13 +135,6 @@ ram_sxp #(
 reg [AUX_BUS_TX-1:0] tx_fifo_avil; //at least some data is avilable in this FIFO
 //
 
-localparam [1:0]
-    STX_IDLE     = 0,
-    STX_LENGTH   = 1,
-    STX_DATA     = 3,
-    STX_LEN_DATA = 2;
-
-reg [1:0]                       stx_state;
 reg [MAX_EPSZ_WIDTH-1:0]        stx_length;
 
 wire       idx_selected_valid;
@@ -262,6 +264,8 @@ always @(posedge clk) begin
 
         endcase
 
+        // endpoint reset (taken in STX_IDLE only): cancels a packet start
+        // selected in the same cycle, its ep_off_stat port is busy
         if (updfifo_valid && updfifo_ready && updfifo_reset_fifo) begin
             tx_fifo_avil[cnv_ep_to_idx] <= 1'b0;
             stx_state                   <= STX_IDLE;
