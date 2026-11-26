@@ -924,7 +924,8 @@ always @(posedge clk) begin
                 mmfifo_wr          <= 1'b1;
                 mmfifo_tag         <= 1'b0;
                 dataout_state      <= (ep_stall)                      ? SENDOUT_STALL    :
-                                      (token_toggle_bit != ep_toggle) ? SENDOUT_REPEAT   :
+                                      (token_toggle_bit != ep_toggle &&
+                                       tran_state != FSM_TRAN_SETUP)  ? SENDOUT_REPEAT   :
                                       (ep_no_avail)                   ? SENDOUT_OVERFLOW :
                                       (axis_usb_rx_error)             ? SENDOUT_CORRUPTED : SENDOUT_OK;
 
