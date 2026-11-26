@@ -715,7 +715,11 @@ always @(posedge clk) begin
             dbg_type  <= axis_usb_rx_data[3:0];
 
             case (axis_usb_rx_data[3:0])
-            R_PID_SETUP, R_PID_OUT, R_PID_IN, R_PID_PING: begin
+            R_PID_SETUP, R_PID_OUT, R_PID_IN, R_PID_PING: if (axis_usb_rx_data[3:0] == R_PID_SETUP && axis_usb_rx_data[7:4] != 4'h0) begin
+                // SETUP is defined for the control endpoint only: no response,
+                // endpoint state untouched (the host times out)
+                tran_state     <= FSM_TRAN_NONE;
+            end else begin
                 active_ep[3:0] <= axis_usb_rx_data[7:4];
                 active_ep[4]   <= (axis_usb_rx_data[3:0] == R_PID_IN) ? 1'b1 : 1'b0;
                 cur_ep[3:0]    <= axis_usb_rx_data[7:4];
