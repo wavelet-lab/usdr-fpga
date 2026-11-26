@@ -68,13 +68,20 @@ wire [RAM_WIDTH - 1 : RAM_FIFO_ALIGH]    ep_sta_length;
 reg [MAX_EPSZ_WIDTH - 1:RAM_FIFO_ALIGH]  transferred;     // count from in integer form
 reg                                      transferred_upd;
 
-// TODO: FIXME!! not in z-format
+// ep_fifo_stat: DW queued in the ring by usb2_tran_if and not read yet, in
+// z-format (count - 1, all ones = empty). A packet message adds payload DW +
+// header = updfifo_length + 2. updfifo_length is z-format too: a zero length
+// packet has 9'h1ff (-1) and adds just its header. A signed value is sign
+// extended (or truncated) to the width of the wire it is assigned to.
+wire [RAM_WIDTH - 1:RAM_FIFO_ALIGH] updfifo_length_sx = $signed(updfifo_length);
+
+// after a packet: header + transferred payload DW read; negative: ring empty
 wire  [RAM_WIDTH:RAM_FIFO_ALIGH] updated_len_trans      = {1'b0, ep_sta_length } - {2'b0, transferred } - 1'b1;
 wire                             updated_len_trans_zero = updated_len_trans[RAM_WIDTH];
 
 wire [RAM_WIDTH - 1:RAM_FIFO_ALIGH] ep_stat_idata =
     (updfifo_valid && updfifo_ready && updfifo_reset_fifo) ? {(RAM_WIDTH - RAM_FIFO_ALIGH){1'b1}} :
-    (updfifo_valid && updfifo_ready)                       ? ep_sta_length + updfifo_length + 2'b10 :
+    (updfifo_valid && updfifo_ready)                       ? ep_sta_length + updfifo_length_sx + 2'b10 :
                                                              updated_len_trans[RAM_WIDTH - 1:RAM_FIFO_ALIGH];
 
 
