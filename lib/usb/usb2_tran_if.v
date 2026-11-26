@@ -659,6 +659,7 @@ always @(posedge clk) begin
 //        tran_status <= ST_IDLE;
 
         act_state   <= ACT_NONE;
+        tran_state  <= FSM_TRAN_NONE;
 
         ep_cur_strobe     <= 1'b0;
         ep_cur_strobe_we  <= 1'b0;
