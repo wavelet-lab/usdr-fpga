@@ -1,0 +1,74 @@
+# SymbiYosys flow for usb2_tran_if (USB 2.0 transaction layer + EP0 enumerator)
+#   ./run_formal.sh                    # default task set
+#   sby -f usb2_tran_if.sby bmc_out    # one task
+#
+# Tasks (property groups: see fv_usb2_tran_if.sv):
+#   bmc_out    A B C D, tracked endpoint EP1 OUT, host with single errors (FUZZ)
+#   bmc_in     A B C D, tracked endpoint EP1 IN
+#   bmc_out3   A B C D, EP3 OUT (larger ring)
+#   bmc_ctrl   A B D, deeper, any host (FUZZ)
+#   bmc_enum   A B C D, deep: SETUP data = real enumeration requests (REQ_SET),
+#              PHY / frontends always ready (EASY)
+#   bmc_iso    B C, host may also send DATA2 / MDATA
+#   bmc_stall  C, frontend stall / unstall messages (cnffifo 10x...)
+#   bmc_stall_out  B C, same for EP1 OUT / PING
+#   bmc_stall_ep0  B C, stall / unstall messages also for EP0 OUT / IN
+#   cover_stall_*  reachability of the STALL responses (bulk, EP0, SETUP to halted EP0)
+#   cover_out  reachability, EP1 OUT + enumeration (REQ_SET, EASY, no FUZZ)
+#   cover_in   reachability, EP1 IN + enumeration
+
+[tasks]
+bmc_out    bmc fe01 d24
+bmc_in     bmc fe11 d24
+bmc_out3   bmc fe03 d24
+bmc_ctrl   bmc fe01 d30 ctrl
+bmc_enum   bmc fe01 d80 enum
+bmc_iso    bmc fe01 d24 iso
+bmc_stall  bmc fe11 d24 stall
+bmc_stall_out bmc fe01 d24 stallo
+bmc_stall_ep0 bmc fe01 d24 stall0
+cover_stall_out cover fe01 d24 covst
+cover_stall_in  cover fe11 d24 covst
+cover_out  cover fe01 d80 cov
+cover_in   cover fe11 d80 cov
+
+[options]
+bmc:   mode bmc
+cover: mode cover
+d24:   depth 24
+d30:   depth 30
+d80:   depth 80
+
+[engines]
+# yices is ~10x faster than bitwuzla on this model
+smtbmc yices
+
+[script]
+read_verilog -DSYM -formal ram_sxp.v ram_sxp_sym.v
+read_verilog -formal usb_rom_descriptors.v usb2_tran_if.v
+read_verilog -formal -sv fv_usb2_tran_if.sv
+fe01:  chparam -set FE 5'h01 fv_usb2_tran_if
+fe03:  chparam -set FE 5'h03 fv_usb2_tran_if
+fe11:  chparam -set FE 5'h11 fv_usb2_tran_if
+ctrl:  chparam -set CHECK 16'h000b fv_usb2_tran_if
+iso:   chparam -set ISO 1 -set CHECK 16'h0006 fv_usb2_tran_if
+stall: chparam -set STALL_MSG 1 -set CHECK 16'h0004 fv_usb2_tran_if
+stallo: chparam -set STALL_MSG 1 -set CHECK 16'h0006 fv_usb2_tran_if
+stall0: chparam -set STALL_MSG 1 -set STALL_EP0 1 -set CHECK 16'h0006 fv_usb2_tran_if
+covst: chparam -set STALL_MSG 1 -set STALL_EP0 1 -set CHECK 16'h0100 fv_usb2_tran_if
+enum:  chparam -set REQ_SET 1 -set EASY 1 fv_usb2_tran_if
+cov:   chparam -set CHECK 16'h0080 -set REQ_SET 1 -set EASY 1 -set FUZZ 0 -set SETUP_ANY 0 fv_usb2_tran_if
+prep -top fv_usb2_tran_if
+flatten
+script probes.ys
+opt_clean
+setundef -anyseq
+
+[files]
+../../../lib/usb/usb2_tran_if.v
+../../../lib/usb/usb_rom_descriptors.v
+../../../lib/usb/usb_enums.vh
+../../../lib/mem/ram_sxp.v
+../../lib/ram_sxp_sym.v
+fv_usb2_tran_if.sv
+probes.ys
