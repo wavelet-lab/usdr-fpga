@@ -540,7 +540,6 @@ wire [6:0]setup_new_dev_addr = setup_wValue[6:0];
 reg [7:0]                        enum_in_data;
 reg                              setup_update_addr;
 reg                              setup_req_stall;
-reg                              setup_configuration;
 reg                              setup_len_ok;       // SETUP data had 8 bytes
 reg [6:0]                        setup_curpkt_sz;
 reg [RAM_WIDTH-2:RAM_FIFO_ALIGH] setup_offptr;
@@ -673,7 +672,6 @@ always @(posedge clk) begin
 
         ctrlstat      <= CTRLSTAT_NONE;
 
-        setup_configuration <= 1'b0;
         usbrom_req_valid    <= 1'b0;
         setup_ep0upd_valid  <= 1'b0;
 
@@ -733,8 +731,8 @@ always @(posedge clk) begin
             CTRLSTAT_CHECK_REQUEST: begin
                 setup_update_addr <= 1'b0;
                 setup_req_stall   <= 1'b0;
-                setup_data_rom    <= 1'b1;
-                setup_req_len     <= {1'b0, setup_wLength};
+                setup_data_rom    <= 1'b0;                          // set by CTRLSTAT_WAIT_DESCR
+                setup_req_len     <= {1'b0, setup_wLength} - 1'b1;  // z-format
                 setup_extra_data  <= 1'b0;
                 setup_extra_zerodp<= 1'b0;
                 setup_offptr_cur_low <= 2'b00;
@@ -757,7 +755,7 @@ always @(posedge clk) begin
                         enum_in_data <= 8'h0;
                         seen_reg[1]  <= 1'b1;
                     end else if (setup_bmRequestType[6:0] == 7'h0 && setup_bRequest == GET_CONFIGURATION) begin
-                        enum_in_data <= { 7'h0, setup_configuration };
+                        enum_in_data <= { 7'h0, cfg_usb_configured };
                         seen_reg[2]  <= 1'b1;
                     end else if (setup_bmRequestType[6:0] == 7'h0 && setup_bRequest == GET_DESCRIPTOR) begin
                         ctrlstat         <= CTRLSTAT_WAIT_DESCR;
@@ -820,7 +818,6 @@ always @(posedge clk) begin
                 if (usbrom_out_valid) begin
                     ctrlstat         <= CTRLSTAT_LOAD_DATA;
                     setup_data_rom   <= 1'b1;
-                    setup_req_len    <= setup_req_len_nxt; //Reqlen isn't in Z format
                     seen_reg[8] <= 1'b1;
                 end
                 if (usbrom_out_nomatch) begin
@@ -1010,6 +1007,10 @@ always @(posedge clk) begin
                             ctrlstat       <= CTRLSTAT_LOAD_LEN;
                         end
                     end
+                end else if (ctrlstat == CTRLSTAT_LOAD_DATA && setup_req_len[16]) begin
+                    // wLength == 0: no data
+                    ctrlstat             <= CTRLSTAT_LOAD_LEN;
+                    setup_offptr_cur_low <= 2'b10;
                 end else if (ctrlstat == CTRLSTAT_LOAD_DATA && (setup_remaining[RAM_WIDTH-2] == 0)) begin
                     mmfifo_addr        <= { 1'b0, setup_offptr_cur, setup_offptr_cur_low };
 
@@ -1080,6 +1081,9 @@ always @(posedge clk) begin
                 setup_remaining  <= { cfg_ep_fifozsz, {(RAM_PARAGRAPH_WIDTH - RAM_FIFO_ALIGH){1'b1}}};
 
                 setup_ep0upd_valid <= 0;
+                // a SETUP aborts the control transfer in progress
+                ctrlstat          <= CTRLSTAT_NONE;
+                setup_update_addr <= 1'b0;
             end
 
             ep_cur_rst_fifo_len <= 1'b1;
