@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: CERN-OHL-P
+#
+# Copyright 2026 Wavelet Lab
+#
+# USDR PROJECT
+#
+# SymbiYosys flow for usb_fe_axis_tx (usb2_tran_if OUT rings -> AXI-S streams)
+#   ./run_formal.sh                    # all tasks
+#   sby -f usb_fe_axis_tx.sby kind_s   # one task
+#
+# Geometries: small = RAM_WIDTH 8, 16 B paragraphs (rings 4..32 DW, max packet
+# <= 4 DW); dflt = RAM_WIDTH 12, 64 B paragraphs as in usb2_ulpi_usbeps
+# (rings 16..512 DW, max packet <= 8 DW). Ring base / size / max packet of
+# every endpoint are symbolic constants. 2 streams (EP1, EP2) unless n1 / n3.
+# BRAM read port: up to 2 reads in flight, in order.
+#
+# Tasks (property groups: see fv_usb_fe_axis_tx.sv)
+#   kind_*     A B C + helper invariants H, unbounded (k-induction)
+#              s / d = geometry, pz0 = PUSH_ZERO_DP 0, n1 = 1 stream (as in
+#              usb2_ulpi_usbeps), n3 = 3 streams, q3 = 3 packets queued per
+#              EP, rr = RR_PRIO 1 (others: fixed priority, the RTL default)
+#   bmc_*      A B C black-box only (no helpers), depth 20
+#   live_*, lbmc_*: RR_PRIO 1
+#   live_s     D bounded liveness (TL 64), fair environment, abc pdr
+#   live_e     D with memory / consumers / cnffifo always ready, no busy (TL 24)
+#              (live_*: abc pdr gives no result within 25 min; the bounded
+#              check is lbmc_e)
+#   lbmc_e     same as live_e, BMC depth 40
+#   lbmc_fix   lbmc_e with fixed priority: expected FAIL (stream starvation)
+#   cover      E reachability
+
+[tasks]
+kind_s      kind small
+kind_s_pz0  kind small pz0
+kind_s1     kind small n1
+kind_s3     kind small n3
+kind_s_q3   kind small q3
+kind_d      kind dflt
+kind_d_pz0  kind dflt pz0
+kind_s_rr   kind small rr
+kind_s3_rr  kind small n3 rr
+bmc_s       bmc  small
+bmc_s_pz0   bmc  small pz0
+bmc_d       bmc  dflt
+bmc_d_pz0   bmc  dflt pz0
+live_s      live small
+live_e      live small easy
+lbmc_e      lbmc small easy
+lbmc_fix    lbmc small easy fix
+cover       cov  small
+
+[options]
+kind:  mode prove
+kind:  depth 4
+bmc:   mode bmc
+bmc:   depth 20
+live:  mode prove
+lbmc:  mode bmc
+lbmc:  depth 40
+fix:   expect fail
+cov:   mode cover
+cov:   depth 30
+
+[engines]
+kind: smtbmc yices
+bmc:  smtbmc yices
+cov:  smtbmc yices
+live: abc pdr
+lbmc: smtbmc yices
+
+[script]
+read_verilog -DSYM -formal ram_sxp.v ram_sxp_sym.v
+read_verilog -formal usb_fe_axis_tx.v
+read_verilog -formal -sv fv_usb_fe_axis_tx.sv
+small: chparam -set RW 8 -set PW 4 -set MAXDW 4 fv_usb_fe_axis_tx
+dflt:  chparam -set RW 12 -set PW 6 -set MAXDW 8 fv_usb_fe_axis_tx
+pz0:   chparam -set PZ 0 fv_usb_fe_axis_tx
+n1:    chparam -set N 1 fv_usb_fe_axis_tx
+n3:    chparam -set N 3 fv_usb_fe_axis_tx
+q3:    chparam -set Q 3 fv_usb_fe_axis_tx
+rr:    chparam -set RR 1 fv_usb_fe_axis_tx
+live:  chparam -set LIVE 1 -set TL 64 -set RR 1 -set CHECK 16'h0008 fv_usb_fe_axis_tx
+lbmc:  chparam -set LIVE 1 -set RR 1 -set CHECK 16'h0008 fv_usb_fe_axis_tx
+easy:  chparam -set EASY 1 -set TL 24 fv_usb_fe_axis_tx
+fix:   chparam -set RR 0 fv_usb_fe_axis_tx
+bmc:   chparam -set CHECK 16'h0007 fv_usb_fe_axis_tx
+cov:   chparam -set CHECK 16'h0080 fv_usb_fe_axis_tx
+kind:  chparam -set CHECK 16'h0017 fv_usb_fe_axis_tx
+prep -top fv_usb_fe_axis_tx
+flatten
+kind:  script probes.ys
+live:  techmap -map +/techmap.v t:$shiftx
+opt_clean
+setundef -anyseq
+
+[files]
+../../../lib/usb/usb_fe_axis_tx.v
+../../../lib/mem/ram_sxp.v
+../../lib/ram_sxp_sym.v
+fv_usb_fe_axis_tx.sv
+probes.ys

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: CERN-OHL-P
+#
+# Copyright 2026 Wavelet Lab
+#
+# USDR PROJECT
+#
+# DUT internals -> harness probes (connected after flatten)
+connect -nounset -set pr_off0 dut.ep_off_stat.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r1
+connect -nounset -set pr_len0 dut.ep_fifo_stat.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r1
+connect -nounset -set pr_off1 dut.ep_off_stat.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r2
+connect -nounset -set pr_len1 dut.ep_fifo_stat.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r2
+connect -nounset -set pr_off2 dut.ep_off_stat.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r3
+connect -nounset -set pr_len2 dut.ep_fifo_stat.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r3
+connect -nounset -set pr_stx_state dut.stx_state
+connect -nounset -set pr_stx_length dut.stx_length
+connect -nounset -set pr_transferred dut.transferred
+connect -nounset -set pr_transferred_upd dut.transferred_upd
+connect -nounset -set pr_tx_fifo_avil dut.tx_fifo_avil
+connect -nounset -set pr_idx_selected_latch dut.idx_selected_latch
+connect -nounset -set pr_tx_active_ep dut.tx_active_ep
+connect -nounset -set pr_mmfifo_req_nstop dut.mmfifo_req_nstop
