@@ -7,7 +7,12 @@ module usb_fe_axis_rx #(
     parameter MAX_EPSZ_WIDTH = 11,
     parameter AUX_BUS_RX = 1,
     parameter RAM_PARAGRAPH_WIDTH = 6,
-    parameter PUSH_ZERO_DP = 0, //Push zero data packets, with keep == 0
+    // PUSH_ZERO_DP = 1: a last beat with keep == 0 carries no bytes (frame end
+    // only); a frame that is only such a beat is queued as a zero length packet
+    // (header only, len = 0x7ff). Use it to end a transfer that is a multiple
+    // of the max packet size. PUSH_ZERO_DP = 0: keep == 0 is not supported (the
+    // beat counts as 4 bytes).
+    parameter PUSH_ZERO_DP = 0,
     parameter [63:0] AUX_BUS_IDX_TO_EP = 64'h0_f_e_d_c_b_a_9_8_7_6_5_4_3_2_1,
     parameter [63:0] AUX_BUS_EP_TO_IDX = 64'he_d_c_b_a_9_8_7_6_5_4_3_2_1_0_f
 ) (
@@ -155,7 +160,7 @@ ram_sxp #(
   .wclk(clk),
   .we(ep_cur_strobe_we || updfifo_valid && updfifo_ready && updfifo_reset_fifo),
   .waddr(ep_stat_addr2),
-  .wdata((updfifo_valid && updfifo_ready && updfifo_reset_fifo) ? 1'b0 : ep_nxt_offptr),
+  .wdata((updfifo_valid && updfifo_ready && updfifo_reset_fifo) ? {(RAM_WIDTH - RAM_FIFO_ALIGH - 1){1'b0}} : ep_nxt_offptr),
   .raddr(rx_active_ep),
   .rdata(ep_sta_offptr)
 );
@@ -189,7 +194,8 @@ assign {idx_selected_valid, idx_selected} =
      valid_msk_ext[3]  ? 5'h13 : valid_msk_ext[2]  ? 5'h12 : valid_msk_ext[1]  ? 5'h11 : valid_msk_ext[0]  ? 5'h10 : 5'h00);
 
 
-reg                             srx_push_packet;
+// last beat without bytes (PUSH_ZERO_DP only): accepted, not written
+wire  rx_beat_empty = PUSH_ZERO_DP && s_axis_endpoint_rx_last && (s_axis_endpoint_rx_keep == 4'b0000);
 
 assign mmfifo_addr                       = (srx_state == SRX_LEN_FILL) ? ep_rampos_pktlen : ep_rampos;
 
@@ -197,8 +203,8 @@ assign mmfifo_data[31:24]  = (srx_state == SRX_LEN_FILL) ? ({transferred[7:2], t
 assign mmfifo_data[23:16]  = (srx_state == SRX_LEN_FILL) ? ({5'b00000, transferred[MAX_EPSZ_WIDTH - 1:8]}) : s_axis_endpoint_rx_data[23:16];
 assign mmfifo_data[15:0]   = s_axis_endpoint_rx_data[15:0];
 
-assign mmfifo_valid                      = (srx_state == SRX_DATA) && s_axis_endpoint_rx_valid || (srx_state == SRX_LEN_FILL);
-assign s_axis_endpoint_rx_ready          = (srx_state == SRX_DATA) && mmfifo_ready;
+assign mmfifo_valid                      = (srx_state == SRX_DATA) && s_axis_endpoint_rx_valid && !rx_beat_empty || (srx_state == SRX_LEN_FILL);
+assign s_axis_endpoint_rx_ready          = (srx_state == SRX_DATA) && (mmfifo_ready || rx_beat_empty);
 
 assign ep_cur_strobe_we         =  (srx_state == SRX_SAVE_POS) ||
     (srx_state == SRX_DATA && mmfifo_valid && mmfifo_ready);
@@ -285,11 +291,15 @@ always @(posedge clk) begin
         end
 
         SRX_DATA: begin
-            if (mmfifo_valid && mmfifo_ready) begin
-                transferred <= transferred_nxt;
-                if (s_axis_endpoint_rx_last || (transferred_nxt == cfg_ep_size)) begin
-                    srx_push_packet <= s_axis_endpoint_rx_last && (transferred_nxt == cfg_ep_size);
-                    transferred_low <= (s_axis_endpoint_rx_keep == 4'b0111) ? 2'b10 :
+            if (s_axis_endpoint_rx_valid && s_axis_endpoint_rx_ready) begin
+                if (!rx_beat_empty) begin
+                    transferred <= transferred_nxt;
+                end
+                if (rx_beat_empty || s_axis_endpoint_rx_last || (transferred_nxt == cfg_ep_size)) begin
+                    // len[1:0] = bytes in the last DW - 1 (an empty beat ends
+                    // the packet after a full DW, or a zero length packet)
+                    transferred_low <= (rx_beat_empty)                       ? 2'b11 :
+                                       (s_axis_endpoint_rx_keep == 4'b0111) ? 2'b10 :
                                        (s_axis_endpoint_rx_keep == 4'b0011) ? 2'b01 :
                                        (s_axis_endpoint_rx_keep == 4'b0001) ? 2'b00 : 2'b11;
 
@@ -298,7 +308,6 @@ always @(posedge clk) begin
             end
         end
 
-        // TODO fill zero packet right after
         // FIFO length decreased here
         SRX_LEN_FILL: begin
             if (mmfifo_valid && mmfifo_ready) begin
