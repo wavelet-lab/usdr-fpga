@@ -1,3 +1,100 @@
+// SPDX-License-Identifier: CERN-OHL-P
+//
+// Copyright 2025-2026 Wavelet Lab
+//
+// USDR PROJECT
+//
+// USB OUT endpoint frontend: reads the packets the host sent to the OUT
+// endpoint ring buffers of usb2_tran_if (memory-mapped BRAM, mmfifo read
+// port) and sends them out as up to 15 AXI-S streams (host -> device); keeps
+// the ring accounting in sync with usb2_tran_if over the updfifo / cnffifo
+// message queues.
+//
+// Clock and reset: everything runs on clk; reset is synchronous, active
+// high. The endpoint state RAMs (ram_sxp) are not reset: an endpoint ring is
+// valid only after its reset message from usb2_tran_if (SET_CONFIGURATION,
+// CLEAR_FEATURE(ENDPOINT_HALT)); packet messages must not come before it.
+//
+// Streams (mn_axis_endpoint_tx_*, shared last / data / keep, one valid /
+// ready / busy per stream): OUT endpoint ep feeds stream
+// AUX_BUS_EP_TO_IDX[4ep+3:4ep] (AUX_BUS_IDX_TO_EP is the inverse map;
+// default EP k+1 -> stream k, EP0 -> 15 = none). One USB packet is one
+// frame: 32-bit beats, little endian, keep = 4'hf on every beat except the
+// last one (`last`), where keep is 4'h1 / 4'h3 / 4'h7 / 4'hf. A zero length
+// packet is dropped (PUSH_ZERO_DP = 0) or sent as one beat with last = 1,
+// keep = 4'h0 (PUSH_ZERO_DP = 1; the data of that beat is meaningless).
+// A packet is started only for a stream with data in its ring and busy low
+// in the cycle it is selected; busy is not looked at after that, the whole
+// packet then goes out at the pace of ready. One packet is moved at a
+// time. Arbitration between ready streams: fixed priority, highest index
+// first.
+//
+// Ring packet (written by usb2_tran_if, read here): a header DW followed by
+// the payload DWs, wrapping inside the ring of the endpoint
+// (cfg_ep_ramoffset / cfg_ep_fifozsz, in 2^RAM_PARAGRAPH_WIDTH byte units):
+//   header byte 2  {setup, 4'b0, len[10:8]}   setup is ignored here
+//   header byte 3  len[7:0]       len = payload bytes - 1 (0x7ff: zero length)
+//
+// Ring read port (mmfifo_*, e.g. alrdwr_to_bram): AXI-S like request
+// channel (mmfifo_addr / mmfifo_tag, valid held until ready) and response
+// channel (mmfifo_rb_*). Responses must come back in request order with the
+// tag of their request (any latency, any number in flight); mmfifo_tag marks
+// the read of the last payload DW and becomes m_axis_endpoint_tx_last. The
+// header is read first, then the payload DWs are requested back to back,
+// ahead of the stream ready; a payload response is accepted only together
+// with its stream beat (the header response without one, except a ZLP
+// header with PUSH_ZERO_DP = 1).
+//
+// Messages; lengths in DW, z-format (count - 1), sign extended:
+//   updfifo (usb2_tran_if -> here), {len[8:0], ep[4:0]}, OUT endpoints only
+//   (ep[4] = 0; usb2_ulpi_usbeps routes IN messages to usb_fe_axis_rx):
+//     {len[10:2] of the header, ep}: new packet in the ring (ZLP: 9'h1ff)
+//     {2'b10, 7'h7f, ep}: endpoint reset, empty ring at offset 0; taken only
+//     between packets
+//   cnffifo (here -> usb2_tran_if), {len[8:0], ep[4:0]}:
+//     {DW freed - 1 (header included), ep}: packet consumed, sent after its
+//     last beat; the next packet starts only once it is accepted
+// cfg_ep_* (ep_addr): endpoint configuration ROM lookup (combinational).
+//
+// Formal verification: sym/usb_fe_axis_tx/formal (SymbiYosys).
+//
+// TODO / known limitations:
+//   - stale cnffifo messages: when usb2_tran_if resets an endpoint, a
+//     length message for a packet this frontend read before it saw the
+//     reset (pending here or in the clock crossing queue) is added to the
+//     fresh ring by usb2_tran_if and the ring accounting of both sides
+//     diverges. Needs a handshake (e.g. the frontend echoes the reset and
+//     usb2_tran_if drops length messages for the endpoint until the echo).
+//     Same for a packet the frontend is still reading: usb2_tran_if may
+//     already reuse its ring space, the rest of that packet is then
+//     garbage (its framing is kept).
+//   - head-of-line blocking: a stream whose ready stays low in the middle
+//     of a packet holds the frontend, no other stream is served. With
+//     alrdwr_to_bram the held read response also stalls the shared BRAM
+//     port, i.e. the usb_fe_axis_rx writes (IN data) too. busy is sampled
+//     only when a packet is selected: a consumer must take a whole packet
+//     (up to the max packet size) once it drops busy.
+//   - a pending reset message waits for the end of the packet in progress
+//     and holds the updfifo queue (packet messages of other endpoints
+//     behind it) meanwhile. A reset taken in STX_IDLE cancels the packet
+//     start selected in the same cycle: back to back reset messages would
+//     postpone packet starts (not an issue with usb2_tran_if, which sends
+//     them only on SET_CONFIGURATION / CLEAR_FEATURE).
+//   - PUSH_ZERO_DP = 0 (default): zero length packets are dropped, the
+//     consumer cannot see the end of a transfer that is a multiple of the
+//     max packet size.
+//   - fixed priority arbitration: a stream that always has data and is
+//     never busy starves the lower index streams.
+//   - packet messages for OUT endpoints without a stream (or with a
+//     stream index >= AUX_BUS_TX) are counted but never read: that ring
+//     fills up and usb2_tran_if NAKs the endpoint.
+//   - no halt (functional STALL) of OUT endpoints from the stream side
+//     (usb_fe_axis_rx has sn_axis_endpoint_rx_stall for IN endpoints).
+//   - cfg_ep_size is not used (the packet length comes from the header).
+//   - DATA_WIDTH other than 32 is not supported (header byte lanes fixed).
+//   - EP0 / MCU control path not implemented (OUT bulk endpoints only;
+//     the setup flag of the header is ignored).
+//
 module usb_fe_axis_tx #(
     parameter ULTRA_SCALE = 1,
     parameter RAM_WIDTH = 12,
@@ -26,37 +123,30 @@ module usb_fe_axis_tx #(
     input [DATA_WIDTH-1:0]       mmfifo_rb_data,
     input                        mmfifo_rb_tag,
 
-    //Update interface format [ext][size][epaddr]
+    // usb2_tran_if -> frontend messages: {len[8:0], ep[4:0]} (see above)
     input                                                          updfifo_valid,
     input [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]       updfifo_data,
     output                                                         updfifo_ready,
 
-    // NON-Z format for now!!!! [size][epaddr]
+    // frontend -> usb2_tran_if messages: {DW freed - 1, ep[4:0]}
     output reg                                                     cnffifo_valid,
     output     [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]  cnffifo_data,
     input                                                          cnffifo_ready,
 
-    // TODO EP0 control IF for MCU handling
+    // endpoint configuration of ep_addr ({dir = 0, ep[3:0]})
     output [EP_WIDTH - 1:0]                   ep_addr,
-    input  [RAM_WIDTH-1:RAM_PARAGRAPH_WIDTH]  cfg_ep_ramoffset,
-    input  [RAM_WIDTH-2:RAM_PARAGRAPH_WIDTH]  cfg_ep_fifozsz,     // FIFO size
-    input  [MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH]  cfg_ep_size,        // EP maxsz
+    input  [RAM_WIDTH-1:RAM_PARAGRAPH_WIDTH]  cfg_ep_ramoffset,   // ring offset, paragraphs
+    input  [RAM_WIDTH-2:RAM_PARAGRAPH_WIDTH]  cfg_ep_fifozsz,     // ring size - 1, paragraphs
+    input  [MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH]  cfg_ep_size,        // max packet DW - 1 (unused)
 
-    // AXIS_M
-    input  [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_busy, //(busy flag -- do not try to push data)
+    // AXI-S master per stream (last / data / keep shared)
+    input  [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_busy,  // do not start a packet
     output [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_valid,
     input  [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_ready,
     output                                    m_axis_endpoint_tx_last,
     output [DATA_WIDTH-1:0]                   m_axis_endpoint_tx_data,
     output [4-1:0]                            m_axis_endpoint_tx_keep
-
-    // AXIS stall interface
 );
-// RAM packet header
-// b0 - x
-// b1 - x
-// b2 - sb, 0000, cnt[10:8]
-// b3 - cnt[7:0]
 
 localparam MAX_ENDPOINT_SZ_WIDTH = MAX_EPSZ_WIDTH - 1;
 localparam EP_UPD_WIDTH = EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH;
@@ -67,7 +157,7 @@ wire                                     updfifo_reset_fifo = (updfifo_data[EP_U
 
 
 wire [RAM_WIDTH - 1 : RAM_FIFO_ALIGH]    ep_sta_length;
-reg [MAX_EPSZ_WIDTH - 1:RAM_FIFO_ALIGH]  transferred;     // count from in integer form
+reg [MAX_EPSZ_WIDTH - 1:RAM_FIFO_ALIGH]  transferred;     // payload DW read = DW freed - 1
 reg                                      transferred_upd;
 
 // ep_fifo_stat: DW queued in the ring by usb2_tran_if and not read yet, in
