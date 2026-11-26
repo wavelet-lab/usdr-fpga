@@ -1,3 +1,125 @@
+// SPDX-License-Identifier: CERN-OHL-P
+//
+// Copyright 2022-2024 Wavelet Lab
+//
+// USDR PROJECT
+// CLEAN
+//
+// USB 2.0 device transaction layer: handles the token / data / handshake
+// protocol of bulk and control transfers on top of usb2_phy_chirp and moves
+// the payload to / from per-endpoint ring buffers in a memory-mapped BRAM, so
+// the frontends see plain packet FIFOs (no ACK / NAK, data toggles or
+// retransmissions). With HWENUMERATOR = 1 it also runs the default control
+// pipe (EP0): the standard requests are answered in hardware, descriptors
+// come from a precompiled ROM (usb_rom_descriptors). Isochronous and
+// interrupt-specific features are not supported.
+//
+// Clock and reset: everything runs on clk (the PHY clock); reset is
+// synchronous, active high. The endpoint state RAMs (ram_sxp) are not reset:
+// they are initialized by SET_CONFIGURATION (bulk endpoints) and SETUP (EP0).
+//
+// RX stream (axis_usb_rx_*, from usb2_phy_chirp, no backpressure); the PHY
+// only passes tokens with a good CRC5 addressed to this device:
+//   token      1 beat {EP, PID}, last           (OUT, IN, SETUP, PING; SOF ignored)
+//   handshake  1 beat {4'h0, PID}, last         (ACK, NAK, STALL, NYET)
+//   DATA       {4'h0, PID}, payload..., last; error on the last beat = bad
+//              CRC16 / PHY error (for a zero-length packet on the PID beat)
+// TX stream (axis_usb_tx_*): one packet, PID byte first, CRC16 added by the
+// PHY; tx_error aborts the packet (memory underrun).
+//
+// Transactions (bulk endpoints EP1..15 and the control endpoint EP0):
+//   SETUP (EP0 only)  DATA0 of 8 bytes -> always ACK, resets EP0 IN / OUT
+//                     (toggles, FIFOs, protocol STALL); SETUP to EP != 0 is
+//                     ignored, SETUP data of another length -> request STALL
+//   OUT               DATAx good, new toggle   -> written to the ring, ACK
+//                     DATAx good, old toggle   -> dropped, ACK (our ACK lost)
+//                     endpoint halted          -> STALL
+//                     no room for the packet   -> NAK (frontend message pending,
+//                                                 memory congestion: NAK too)
+//                     bad CRC / PHY error      -> no handshake, no change
+//   PING              STALL halted / NAK no room / ACK
+//   IN                STALL halted / NAK nothing queued / DATAx from the ring;
+//                     the ring and toggle advance only on the host ACK, without
+//                     ACK the same packet is sent again
+//   anything else (DATA without OUT / SETUP, DATA2 / MDATA, host handshakes)
+//   is ignored and ends the transaction. The response starts within a few
+//   clocks after the end of the host packet.
+//
+// Endpoint configuration (cfg_ep_*): for the endpoint addressed by
+// cfg_ep_addr ({dir, ep[3:0]}, dir = 1 IN) the parent returns (combinational,
+// usually a distributed ROM) the ring offset in 64-byte paragraphs
+// (cfg_ep_ramoffset) and the ring size in paragraphs - 1 (cfg_ep_fifozsz).
+// EP0 max packet size is 64 bytes.
+//
+// Ring buffer (mmfifo_* write / read port, BRAM with one read result in
+// flight, mmfifo_rb_*): a packet is a 4-byte header followed by the payload,
+// DW aligned, wrapping inside the ring:
+//   header byte 2  {setup, 4'b0, len[10:8]}   setup = 1: SETUP data (EP0)
+//   header byte 3  len[7:0]                   len = payload bytes - 1
+//                                             (len[10] = 1: zero length)
+// The device writes OUT packets and reads IN packets (written by the
+// frontend in the same format; mmfifo_tag marks the last byte read).
+//
+// Frontend interface; length fields are in DW, z-format (count - 1):
+//   updfifo (device -> frontend), {len[8:0], ep[4:0]}:
+//     OUT ep : new packet in the ring, len = payload DW - 1
+//     IN ep  : packet ACKed by the host, its ring space is free
+//     {2'b10, 7'h7f, ep}: endpoint reset (SET_CONFIGURATION, CLEAR_FEATURE),
+//     the frontend restarts its ring pointer
+//     No messages for EP0 while the HW enumerator owns it.
+//   cnffifo (frontend -> device), {len[8:0], ep[4:0]}:
+//     OUT ep : packet consumed, len = DW freed - 1 (header included)
+//     IN ep  : packet queued,   len = DW written - 1 (header included)
+//     {2'b10, s, 6'bx, ep}: set (s = 1) / clear (s = 0) the endpoint halt
+//     (functional STALL); the length is not changed. For EP0 only these
+//     stall / unstall messages are allowed (HWENUMERATOR = 1).
+//
+// HW enumerator (HWENUMERATOR = 1), EP0 requests:
+//   GET_DESCRIPTOR (device / config / string / ... from the ROM),
+//   vendor 0xFE (MS OS descriptors) and 0xFC (WebUSB) from the ROM,
+//   GET_STATUS (device / endpoint, always 0), GET_CONFIGURATION,
+//   SET_ADDRESS (effective after the status stage), SET_CONFIGURATION 0 / 1
+//   (resets all bulk endpoints: DATA0, empty rings, halt cleared),
+//   CLEAR_FEATURE(ENDPOINT_HALT) (same for one endpoint),
+//   CLEAR_FEATURE / SET_FEATURE (device): accepted, no effect.
+//   Anything else -> protocol STALL in the data / status stage. IN data is
+//   limited to wLength; a new SETUP aborts the request in progress.
+//
+// TODO: NYET (USB 2.0 high speed only, cfg_usb_highspeed = 1)
+//   NYET is never sent; a full endpoint answers OUT / PING with NAK, which is
+//   legal at both speeds but costs bus time. For proper USB 2.0 flow control:
+//   - the max packet size of the endpoint is needed (cfg_ep_maxsize port, or
+//     the HS constants 512 bytes bulk / 64 bytes EP0);
+//   - OUT accepted (would be ACK) but less than header + max packet room left
+//     -> NYET instead of ACK, in HS only (FS / LS: always ACK, never NYET);
+//     SETUP is always ACKed;
+//   - PING -> ACK only with room for header + max packet, else NAK (today PING
+//     is ACKed with any free DW, so the host may send a packet that is NAKed);
+//     PING also NAK while a frontend message is pending (upd_busy, as OUT);
+//   - ep_nyetflag (stored, unused) can keep the NYET state per endpoint
+//     until cnffifo frees enough room.
+//
+// TODO: STALL / endpoint halt (USB 2.0 chapter 9, required by USB-IF tests)
+//   Functional STALL from cnffifo, protocol STALL of EP0, CLEAR_FEATURE and
+//   SET_CONFIGURATION clearing work. Missing:
+//   - SET_FEATURE(ENDPOINT_HALT): set the halt bit of the wIndex endpoint
+//     (today STALLed as unsupported) and tell the frontend (updfifo message);
+//   - GET_STATUS(ENDPOINT): return the halt bit of the wIndex endpoint in
+//     bit 0 (needs a read of the endpoint state RAM; today always 0);
+//   - GET_STATUS(INTERFACE): two zero bytes (today STALL);
+//   - validate wIndex of the endpoint requests: an endpoint that does not
+//     exist (no ring in the configuration) -> request STALL;
+//   - block cnffifo length messages for EP0 when HWENUMERATOR = 1 (they
+//     corrupt the enumerator's FIFO accounting);
+//   - optional: STALL the data stage of an unsupported control write (today
+//     the OUT data is ACKed and the STALL comes in the status stage, legal).
+//
+// Other known limitations:
+//   - EP0 IN responses longer than 64 bytes (multi-packet) are not handled
+//     (header / data overlap, no ring wrap); all ROM descriptors are <= 64 B;
+//   - tokens to endpoints without a ring use configuration entry 0;
+//   - bulk endpoints respond before SET_CONFIGURATION.
+//
 module usb2_tran_if #(
     parameter ROM_WIDTH = 8,
     parameter RAM_WIDTH = 12,
@@ -58,16 +180,12 @@ module usb2_tran_if #(
     output [31:0]   debug2
 );
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// TODO NYET isn't handled right,
-// check it and make it work properly when cfg_usb_highspeed is set!!!
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// NYET and STALL / halt TODOs: see the header
 
 // Asuming EP0 is 64b always
 
 // TODOs:
 // - active_ep / cur_ep
-// - NYET disable in USB1.1
 // - hold EP0 push for autoenumeration
 
 `include "usb_enums.vh"
