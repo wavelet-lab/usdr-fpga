@@ -779,7 +779,9 @@ always @(posedge clk) begin
                 tran_state         <= FSM_TRAN_NONE;
             end
 
-            R_PID_DATA0, R_PID_DATA1: begin
+            R_PID_DATA0, R_PID_DATA1: if (tran_state == FSM_TRAN_OUT || tran_state == FSM_TRAN_SETUP) begin
+                // DATA only as the data packet of an OUT / SETUP transaction,
+                // otherwise (lost token) ignored without a handshake
                 length_remaining   <= ep_sta_length;
                 ep_cur_offptr      <= ep_sta_offptr;
                 ep_cur_offptr_low  <= {RAM_FIFO_ALIGH{1'b1}};
