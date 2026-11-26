@@ -813,6 +813,13 @@ always @(posedge clk) begin
                 end
             end
 
+            default: begin
+                // DATA2 / MDATA, NAK / STALL / NYET from the host: not part of a
+                // bulk / control transaction, the transaction is dropped (its
+                // payload is not taken as OUT data)
+                tran_state         <= FSM_TRAN_NONE;
+            end
+
             endcase
         end else if (axis_usb_rx_valid && axis_usb_rx_error && !token_skipped) begin
             // first beat with error = damaged ZLP DATA: no handshake, and the
