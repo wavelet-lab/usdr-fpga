@@ -1,3 +1,77 @@
+// SPDX-License-Identifier: CERN-OHL-P
+//
+// Copyright 2025-2026 Wavelet Lab
+//
+// USDR PROJECT
+//
+// USB IN endpoint frontend: moves up to 15 AXI-S streams (device -> host)
+// into the IN endpoint ring buffers of usb2_tran_if (memory-mapped BRAM,
+// mmfifo write port) and keeps the ring accounting in sync with
+// usb2_tran_if over the updfifo / cnffifo message queues.
+//
+// Clock and reset: everything runs on clk; reset is synchronous, active
+// high. The endpoint state RAMs (ram_sxp) are not reset: an endpoint ring is
+// valid only after its reset message from usb2_tran_if (SET_CONFIGURATION,
+// CLEAR_FEATURE(ENDPOINT_HALT)); until then its stream is not accepted.
+//
+// Streams (sn_axis_endpoint_rx_*): stream k feeds IN endpoint
+// AUX_BUS_IDX_TO_EP[4k+3:4k] (AUX_BUS_EP_TO_IDX is the inverse map; default
+// stream k -> EP k+1). 32-bit beats, little endian, keep = 4'hf on every
+// beat except the last one, where keep is 4'h1 / 4'h3 / 4'h7 / 4'hf (and
+// 4'h0 with PUSH_ZERO_DP = 1, see below). A frame (up to `last`) is cut into
+// USB packets of the endpoint max packet size (cfg_ep_size); the remainder
+// goes out as a short packet. PUSH_ZERO_DP = 1: a last beat with keep = 0
+// carries no bytes; alone it becomes a zero length packet, which ends a
+// transfer that is a multiple of the max packet size.
+// One packet is moved at a time; a stream is taken only when its ring has
+// room for a max size packet + 2 DW, so a started packet always fits. A
+// stream whose ring is full does not hold back the others. Arbitration
+// between ready streams: RR_PRIO = 0 fixed priority (highest index first),
+// RR_PRIO = 1 round robin.
+//
+// Ring packet (written here, read by usb2_tran_if): a header DW followed by
+// the payload DWs, wrapping inside the ring of the endpoint
+// (cfg_ep_ramoffset / cfg_ep_fifozsz, in 2^RAM_PARAGRAPH_WIDTH byte units):
+//   header byte 2  {setup = 0, 4'b0, len[10:8]}
+//   header byte 3  len[7:0]       len = payload bytes - 1 (0x7ff: zero length)
+// The header slot is reserved first, the header is written after the last
+// payload DW.
+//
+// Messages; lengths in DW, z-format (count - 1), sign extended:
+//   updfifo (usb2_tran_if -> here), {len[8:0], ep[4:0]}:
+//     {len[10:2] of the header, ep}: packet ACKed by the host, its ring
+//     space (len[10:2] + 2 DW) is free again (may let a waiting stream in)
+//     {2'b10, 7'h7f, ep}: endpoint reset, empty ring at offset 0; taken only
+//     between packets
+//   cnffifo (here -> usb2_tran_if):
+//     {DW written - 1 (header included), ep}: packet queued
+//     {2'b10, s, 6'h3f, ep}: halt (s = 1) / un-halt (s = 0) of the endpoint,
+//     sent on every change of sn_axis_endpoint_rx_stall, before new data
+// cfg_ep_* (ep_addr) and cfg_ep_size2 (ep_addr2): endpoint configuration
+// ROM lookups (combinational).
+//
+// Formal verification: sym/usb_fe_axis_rx/formal (SymbiYosys).
+//
+// TODO / known limitations:
+//   - stale cnffifo messages: when usb2_tran_if resets an endpoint, length
+//     messages this frontend sent before it saw the reset (still in the
+//     clock crossing queue) are added to the fresh ring by usb2_tran_if and
+//     the ring accounting of both sides diverges. Needs a handshake (e.g.
+//     the frontend echoes the reset and usb2_tran_if drops length messages
+//     for the endpoint until the echo).
+//   - head-of-line blocking: a stream that stops in the middle of a packet
+//     (valid low before last / max size) holds the frontend, no other
+//     stream is served until it continues.
+//   - no automatic zero length packet after a frame that is a multiple of
+//     the max packet size: the source has to send the keep = 0 last beat
+//     (PUSH_ZERO_DP = 1), otherwise the host sees no end of transfer.
+//   - keep must be contiguous from bit 0; other patterns (e.g. 4'b1110)
+//     count as 4 bytes. keep = 0 counts as 4 bytes with PUSH_ZERO_DP = 0.
+//   - RR_PRIO = 0 (default): a stream with continuous data and a fast host
+//     starves the lower index streams.
+//   - DATA_WIDTH other than 32 is not supported (header byte lanes fixed).
+//   - EP0 / MCU control path not implemented (IN bulk endpoints only).
+//
 module usb_fe_axis_rx #(
     parameter ULTRA_SCALE = 0,
     parameter RAM_WIDTH = 12,
