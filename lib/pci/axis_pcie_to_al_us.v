@@ -11,9 +11,9 @@
 // 32-bit AL bus and returns read data as a completion on the TX stream.
 //
 //   s_axis_rx_*  PCIe requests in      7-series: TLP stream (PG054), 64-bit
-//                                      US+:      Completer reQuest, CQ (PG213), 128/256-bit
+//                                      US+:      Completer reQuest, CQ (PG213), 128/256/512-bit
 //   m_axis_tx_*  PCIe completions out  7-series: TLP stream, 64-bit
-//                                      US+:      Completer Completion, CC, 128/256-bit
+//                                      US+:      Completer Completion, CC, 128/256/512-bit
 //   m_al_w*      AL write (address + data in one channel), 1 DW per transfer
 //   m_al_ar*     AL read address, 1 DW per transfer
 //   m_al_r*      AL read data, 1 DW per transfer
@@ -37,6 +37,20 @@
 //              from DW3; Requester ID, Tag, Target Function, TC and Attr are
 //              copied from the request, Completer ID is filled in by the
 //              PCIe core (cfg_completer_id is not used).
+//   US+ 512:   PCIE4 / PCIE4C 512-bit CQ, with or without CQ straddle: a beat
+//              may hold the end of one TLP and the start of the next one, or
+//              two whole TLPs.  TLPs start at DW0 or DW8 only.  Framing comes
+//              from tuser only (tkeep / tlast are not used):
+//                tuser[7:0]    first_be  [3:0] first TLP starting in the beat,
+//                                        [7:4] second one
+//                tuser[81:80]  is_sop    tuser[83:82] is_sop0_ptr (0 or 2)
+//                                        tuser[85:84] is_sop1_ptr (2)
+//                tuser[87:86]  is_eop    tuser[91:88] is_eop0_ptr (last DW)
+//                                        tuser[95:92] is_eop1_ptr
+//              The TLPs of a beat are processed one after another, the beat
+//              is accepted once the last of them is done.  CC: one TLP per
+//              beat (CC straddle not used), tuser[1:0] is_sop, [7:6] is_eop,
+//              [11:8] is_eop0_ptr, all other tuser bits 0; tlast is driven too.
 //   Only address bits [ADDR_WIDTH-1:2] reach the AL bus (offset in the BAR).
 //
 // Limitations
@@ -52,7 +66,9 @@
 //
 // Parameters
 //  ADDR_WIDTH:      Byte address width of the AL bus (BAR size)
-//  BUS_WIDTH:       256 / 128 for ULTRA_SCALE, 64 for 7-series
+//  BUS_WIDTH:       512 / 256 / 128 for ULTRA_SCALE, 64 for 7-series
+//  CQ_TUSER_WIDTH / CC_TUSER_WIDTH: s_axis_rx_tuser / m_axis_tx_tuser widths,
+//                   183 / 81 for 512-bit (PG213), 88 / 33 otherwise
 //  ULTRA_SCALE:     1 - UltraScale+, 0 - 7-series
 //  SYNC_READ_WRITE: 1 - A new TLP is taken only once the previous write has
 //                       been accepted and the previous read has been fully
@@ -73,7 +89,9 @@ module axis_pcie_to_al_us #(
     parameter SYNC_READ_WRITE = 1,
     parameter RELAX_TIMING = 0,
     parameter EN64BIT = 0,
-    parameter DWISBE = 1'b1
+    parameter DWISBE = 1'b1,
+    parameter CQ_TUSER_WIDTH = (BUS_WIDTH == 512) ? 183 : 88,
+    parameter CC_TUSER_WIDTH = (BUS_WIDTH == 512) ? 81 : 33
 )(
     input             clk,
     input             rst_n,
@@ -86,7 +104,7 @@ module axis_pcie_to_al_us #(
     input  [TKEEP_WIDTH-1:0]            s_axis_rx_tkeep,
     input                               s_axis_rx_tlast,
     input                               s_axis_rx_tvalid,
-    input  [87:0]                       s_axis_rx_tuser,
+    input  [CQ_TUSER_WIDTH-1:0]         s_axis_rx_tuser,
     output                              s_axis_rx_tready,
 
     // AXI-S PCIe TX
@@ -95,7 +113,7 @@ module axis_pcie_to_al_us #(
     output  reg [TKEEP_WIDTH-1:0]       m_axis_tx_tkeep,
     output  reg                         m_axis_tx_tlast,
     output  reg                         m_axis_tx_tvalid,
-    output      [32:0]                  m_axis_tx_tuser,
+    output      [CC_TUSER_WIDTH-1:0]    m_axis_tx_tuser,
 
     // AL Write channel
     output reg [ADDR_WIDTH - 1:2]       m_al_waddr,
@@ -122,7 +140,61 @@ function automatic [31:0] swap_bdw;
     end
 endfunction
 
-assign m_axis_tx_tuser = 0;
+localparam US512 = ULTRA_SCALE && BUS_WIDTH == 512;
+
+// 512-bit CC: is_sop[0] on the first beat, is_eop[0] / is_eop0_ptr on the last
+reg       cc_sop;
+reg [3:0] cc_eop_ptr;
+generate
+if (US512) begin
+    assign m_axis_tx_tuser = { {(CC_TUSER_WIDTH-12){1'b0}}, cc_eop_ptr,
+                               1'b0, m_axis_tx_tlast, 4'b0000, 1'b0, cc_sop };
+end else begin
+    assign m_axis_tx_tuser = 0;
+end
+endgenerate
+
+// US+ CQ descriptor being decoded and its First / Last DW BE
+wire [127:0] cq_desc;
+wire [3:0]   cq_first_be;
+wire [3:0]   cq_last_be;
+
+// 512-bit CQ framing (PG213), see the 512-bit request walker below
+wire [1:0] cq_is_sop;
+wire [1:0] cq_sop0_ptr;
+wire [1:0] cq_is_eop;
+wire [3:0] cq_eop0_ptr;
+wire [3:0] cq_eop1_ptr;
+wire       cq_sop_lo   = cq_is_sop[0] && !cq_sop0_ptr[1];                 // a TLP starts at DW0
+wire       cq_sop_hi   = cq_is_sop[1] || cq_is_sop[0] && cq_sop0_ptr[1];  // a TLP starts at DW8
+wire       cq_hdr_hi;   // the descriptor being decoded is the one at DW8
+
+generate
+if (US512) begin
+    assign cq_is_sop   = s_axis_rx_tuser[81:80];
+    assign cq_sop0_ptr = s_axis_rx_tuser[83:82];
+    assign cq_is_eop   = s_axis_rx_tuser[87:86];
+    assign cq_eop0_ptr = s_axis_rx_tuser[91:88];
+    assign cq_eop1_ptr = s_axis_rx_tuser[95:92];
+    // the DW8 TLP is the second one starting in the beat if one starts at DW0
+    assign cq_desc     = cq_hdr_hi ? s_axis_rx_tdata[383:256] : s_axis_rx_tdata[127:0];
+    assign cq_first_be = (cq_hdr_hi && cq_sop_lo) ? s_axis_rx_tuser[7:4]   : s_axis_rx_tuser[3:0];
+    assign cq_last_be  = (cq_hdr_hi && cq_sop_lo) ? s_axis_rx_tuser[15:12] : s_axis_rx_tuser[11:8];
+end else begin
+    assign cq_is_sop   = 2'b00;
+    assign cq_sop0_ptr = 2'b00;
+    assign cq_is_eop   = 2'b00;
+    assign cq_eop0_ptr = 4'h0;
+    assign cq_eop1_ptr = 4'h0;
+    if (ULTRA_SCALE) begin
+        assign cq_desc = s_axis_rx_tdata[127:0];
+    end else begin
+        assign cq_desc = 128'h0;    // 7-series: not used
+    end
+    assign cq_first_be = s_axis_rx_tuser[3:0];
+    assign cq_last_be  = s_axis_rx_tuser[7:4];
+end
+endgenerate
 
 //UltraScale TLP types
 localparam [3:0]
@@ -179,28 +251,28 @@ wire        tlp64bit;
 generate 
 if (ULTRA_SCALE) begin
     assign tlp_ep       = 0;
-    assign tlp_addr_type= s_axis_rx_tdata[1:0];
-    assign tlp_addr     = s_axis_rx_tdata[63:2];
-    assign tlp_length   = s_axis_rx_tdata[74:64];
-    assign tlp_req_type = s_axis_rx_tdata[78:75];
-    assign tlp_req_id   = s_axis_rx_tdata[95:80];
-    assign tlp_tag      = s_axis_rx_tdata[103:96];
-    assign tlp_trg_func = s_axis_rx_tdata[111:104];
-    assign tlp_bar_id   = s_axis_rx_tdata[114:112];
-    assign tlp_bar_apr  = s_axis_rx_tdata[120:115];
-    assign tlp_tc       = s_axis_rx_tdata[123:121];
-    assign tlp_attr     = s_axis_rx_tdata[126:124];
+    assign tlp_addr_type= cq_desc[1:0];
+    assign tlp_addr     = cq_desc[63:2];
+    assign tlp_length   = cq_desc[74:64];
+    assign tlp_req_type = cq_desc[78:75];
+    assign tlp_req_id   = cq_desc[95:80];
+    assign tlp_tag      = cq_desc[103:96];
+    assign tlp_trg_func = cq_desc[111:104];
+    assign tlp_bar_id   = cq_desc[114:112];
+    assign tlp_bar_apr  = cq_desc[120:115];
+    assign tlp_tc       = cq_desc[123:121];
+    assign tlp_attr     = cq_desc[126:124];
 
-    assign tlp_fdwbe    = s_axis_rx_tuser[3:0];
-    assign tlp_ldwbe    = s_axis_rx_tuser[7:4];
-    
+    assign tlp_fdwbe    = cq_first_be;
+    assign tlp_ldwbe    = cq_last_be;
+
     assign tlp_common_type =
         (tlp_req_type == US_MEM_RD) ? MEM_RD :
         (tlp_req_type == US_MEM_WR) ? MEM_WR : UNSUPPORTED;
 
     assign tlp64bit     = 1'b1;
-    
-    if (BUS_WIDTH != 128 && BUS_WIDTH != 256) begin
+
+    if (BUS_WIDTH != 128 && BUS_WIDTH != 256 && BUS_WIDTH != 512) begin
         incorrect_us_bus_width module_error(.width(BUS_WIDTH));
     end
 end else begin
@@ -265,6 +337,23 @@ localparam [3:0]
     TX_DW5 = 13,
     TX_DW6 = 14,
     TX_DW7 = 15;
+wire pcie_core_rx_ready = (~pcie_req_valid || (!RELAX_TIMING && pcie_req_ready));
+wire pcie_core_tx_ready = (~m_al_wvalid    || (!RELAX_TIMING && m_al_wready));
+wire pcie_core_ready =
+        SYNC_READ_WRITE ? pcie_core_rx_ready && pcie_core_tx_ready :
+        (tlp_common_type == MEM_WR) ? pcie_core_tx_ready :
+        (tlp_common_type == MEM_RD) ? pcie_core_rx_ready : 1'b1;
+        
+wire valid32bit_tlp_req = (tlp_ep == 1'b0 && tlp_fdwbe == 4'hF);
+
+reg tx_inc_addr;
+
+generate
+if (!US512) begin : g_rq_std
+//////////////////////////////////////////////////////////////////////////////
+// 64/128/256-bit request state machine
+assign cq_hdr_hi = 1'b0;
+
 reg [3:0] state;
 
 wire last_dw_in_transfer = (
@@ -272,14 +361,6 @@ wire last_dw_in_transfer = (
     BUS_WIDTH == 128 && (state == TX_DW3 ? 1'b1 : s_axis_rx_tlast && ~s_axis_rx_tkeep[state - TX_DW0 + 1'b1]) ||
     BUS_WIDTH == 64 && (state == TX_DW1 ? 1'b1 : s_axis_rx_tlast && ~s_axis_rx_tkeep[1'b1]));
 
-wire pcie_core_rx_ready = (~pcie_req_valid || (!RELAX_TIMING && pcie_req_ready));
-wire pcie_core_tx_ready = (~m_al_wvalid    || (!RELAX_TIMING && m_al_wready));
-wire pcie_core_ready = 
-        SYNC_READ_WRITE ? pcie_core_rx_ready && pcie_core_tx_ready :
-        (tlp_common_type == MEM_WR) ? pcie_core_tx_ready :
-        (tlp_common_type == MEM_RD) ? pcie_core_rx_ready : 1'b1;
-        
-wire valid32bit_tlp_req = (tlp_ep == 1'b0 && tlp_fdwbe == 4'hF);
 wire pcie_b256_single_dw = s_axis_rx_tlast && !s_axis_rx_tkeep[5];
 // 256-bit: keep the first beat only when its payload DWs are walked lane by
 // lane (valid MemWr with more than one DW in it); a dropped / non-MemWr TLP
@@ -291,14 +372,11 @@ assign s_axis_rx_tready = (state == TX_RESET && ((BUS_WIDTH == 256 ? !pcie_b256_
                           (state == TX_HDR2_RX32 || state == TX_HDR2_RX64)   ||
                           ((state >= TX_DW0) && (last_dw_in_transfer) && (!m_al_wvalid || m_al_wready));
 
-reg tx_inc_addr;
-
-generate 
-if (!ULTRA_SCALE) begin
+if (!ULTRA_SCALE) begin : g_s7_addr
 assign tlp_addr     = (EN64BIT && (state == TX_HDR2_TX64 || state == TX_HDR2_RX64)) ?
        { s_axis_rx_tdata[31:0], s_axis_rx_tdata[63:34] } : { 32'h0, s_axis_rx_tdata[31:2] };
 end
-endgenerate
+
 
 always @( posedge clk ) begin
   if (!rst_n) begin
@@ -433,11 +511,144 @@ always @( posedge clk ) begin
     
   end
 end
-    
-reg [3:0]   rx_state;
-localparam [3:0] 
+
+end else begin : g_rq_512
+//////////////////////////////////////////////////////////////////////////////
+// 512-bit CQ request walker
+//
+// A beat holds up to two TLPs (A: continued from the previous beat or
+// starting at DW0, B: starting at DW8).  They are handled one at a time on
+// the same beat, the beat is taken (tready) when its last TLP part is done:
+//   P_HDR   decode the descriptor at DW0 (slot 0 with a TLP there) or DW8,
+//           start a MemRd (header only) / start walking MemWr payload /
+//           skip anything else
+//   P_WR    MemWr payload, one DW per AL write, from p5_pos up to the end
+//           of the TLP or of the beat
+//   P_SKIP  the rest of a dropped TLP that continues past its first beat
+// The TLP being handled ends in this beat at is_eop0_ptr if it is the first
+// TLP to end in the beat (p5_eop_n = 0), otherwise at is_eop1_ptr.
+localparam [1:0]
+    P_HDR  = 0,
+    P_WR   = 1,
+    P_SKIP = 2;
+reg [1:0] p5_st;
+reg       p5_slot;      // P_HDR: 1 - the part from DW0 has been handled
+reg       p5_eop_n;     // a TLP already ended in this beat
+reg [3:0] p5_pos;       // P_WR: payload DW lane
+
+wire       p5_hdr_present = (!p5_slot && cq_sop_lo) || cq_sop_hi;
+wire       p5_eop  = p5_eop_n ? cq_is_eop[1]   : cq_is_eop[0];   // current TLP ends here
+wire [3:0] p5_eptr = p5_eop_n ? cq_eop1_ptr    : cq_eop0_ptr;    // .. at this DW
+// another TLP starts at DW8 after the current one ended in DW0..7
+wire       p5_more = !p5_eptr[3] && cq_sop_hi;
+wire       p5_more_hdr = p5_more && !cq_hdr_hi;
+wire       p5_wr_hdr = tlp_common_type == MEM_WR && valid32bit_tlp_req;
+wire       p5_wr_free = !m_al_wvalid || m_al_wready;
+wire       p5_wr_end = p5_eop && p5_pos == p5_eptr;              // P_WR: last payload DW
+
+assign cq_hdr_hi = p5_slot || !cq_sop_lo;
+
+assign s_axis_rx_tready =
+    (p5_st == P_HDR)  ? !p5_hdr_present || pcie_core_ready && !p5_wr_hdr && !(p5_eop && p5_more_hdr) :
+    (p5_st == P_WR)   ? p5_wr_free && (p5_pos == 4'd15 || p5_wr_end && !p5_more) :
+                        !(p5_eop && p5_more);
+
+always @( posedge clk ) begin
+  if (!rst_n) begin
+    m_al_wvalid      <= 1'b0;
+    pcie_req_valid   <= 1'b0;
+
+    p5_st            <= P_HDR;
+    p5_slot          <= 1'b0;
+    p5_eop_n         <= 1'b0;
+  end else begin
+    if (m_al_wready && m_al_wvalid) begin
+      m_al_wvalid <= 1'b0;
+    end
+
+    if (pcie_req_valid && pcie_req_ready) begin
+      pcie_req_valid <= 1'b0;
+    end
+
+    case (p5_st)
+    P_HDR: begin
+      if (s_axis_rx_tvalid && (!p5_hdr_present || pcie_core_ready)) begin
+        if (!p5_hdr_present) begin
+          // nothing (more) starts in this beat: take it
+          p5_slot      <= 1'b0;
+          p5_eop_n     <= 1'b0;
+        end else if (p5_wr_hdr) begin
+          m_al_waddr   <= tlp_addr[ADDR_WIDTH - 1:2];
+          tx_inc_addr  <= 1'b0;
+          p5_pos       <= { cq_hdr_hi, 3'b100 };    // payload at DW4 / DW12
+          p5_st        <= P_WR;
+        end else begin
+          if (tlp_common_type == MEM_RD) begin
+            pcie_trg_func  <= tlp_trg_func;
+            pcie_req_id    <= tlp_req_id;
+            pcie_tag       <= tlp_tag;
+            pcie_tc        <= tlp_tc;
+            pcie_attr      <= tlp_attr;
+            pcie_len_dw    <= tlp_length[MAX_BURST_LEN_DW-1:0];
+            pcie_req_valid <= valid32bit_tlp_req;
+            pcie_req_addr  <= tlp_addr[REQA_WIDTH-1:2];
+          end
+
+          if (!p5_eop) begin
+            // dropped TLP goes on in the next beat
+            p5_st      <= P_SKIP;
+            p5_slot    <= 1'b0;
+            p5_eop_n   <= 1'b0;
+          end else if (p5_more_hdr) begin
+            p5_slot    <= 1'b1;
+            p5_eop_n   <= 1'b1;
+          end else begin
+            p5_slot    <= 1'b0;
+            p5_eop_n   <= 1'b0;
+          end
+        end
+      end
+    end
+
+    P_WR: begin
+      if (s_axis_rx_tvalid && p5_wr_free) begin
+        tx_inc_addr  <= 1'b1;
+        m_al_waddr   <= m_al_waddr + tx_inc_addr;
+        m_al_wdata   <= swap_bdw(s_axis_rx_tdata[p5_pos*32 +: 32]);
+        m_al_wvalid  <= 1'b1;
+
+        if (p5_wr_end) begin
+          p5_st      <= P_HDR;
+          p5_slot    <= p5_more;
+          p5_eop_n   <= p5_more;
+        end else begin
+          // the beat is taken after lane 15
+          p5_pos     <= p5_pos + 1'b1;
+          if (p5_pos == 4'd15)
+            p5_eop_n <= 1'b0;
+        end
+      end
+    end
+
+    default: begin // P_SKIP
+      if (s_axis_rx_tvalid && p5_eop) begin
+        p5_st        <= P_HDR;
+        p5_slot      <= p5_more;
+        p5_eop_n     <= p5_more;
+      end
+    end
+    endcase
+
+  end
+end
+
+end
+endgenerate
+
+reg [4:0]   rx_state;
+localparam [4:0]
     RX_RESET = 0,
-    RX_HDR2 = 9,
+    RX_HDR2 = 17,
     RX_DW0 = 1,
     RX_DW1 = 2,
     RX_DW2 = 3,
@@ -445,14 +656,22 @@ localparam [3:0]
     RX_DW4 = 5,
     RX_DW5 = 6,
     RX_DW6 = 7,
-    RX_DW7 = 8;
+    RX_DW7 = 8,
+    RX_DW8 = 9,
+    RX_DW9 = 10,
+    RX_DW10 = 11,
+    RX_DW11 = 12,
+    RX_DW12 = 13,
+    RX_DW13 = 14,
+    RX_DW14 = 15,
+    RX_DW15 = 16;
 
 reg pcie_req_processed;
 assign pcie_req_ready = pcie_req_processed;
 
 reg [MAX_BURST_LEN_DW-1:0]            pcie_len_dw_rd;
 reg [MAX_BURST_LEN_DW-1:0]            pcie_len_dw_rb;
-wire rx_last_dw_in_lane = (BUS_WIDTH == 256 && rx_state == RX_DW7 || BUS_WIDTH == 128 && rx_state == RX_DW3 || BUS_WIDTH == 64 && rx_state == RX_DW1);
+wire rx_last_dw_in_lane = (BUS_WIDTH == 512 && rx_state == RX_DW15 || BUS_WIDTH == 256 && rx_state == RX_DW7 || BUS_WIDTH == 128 && rx_state == RX_DW3 || BUS_WIDTH == 64 && rx_state == RX_DW1);
 wire rx_last_transfer = (pcie_len_dw_rb == 1);
 
 assign m_al_rready = (~m_axis_tx_tvalid || m_axis_tx_tready);
@@ -472,6 +691,7 @@ always @( posedge clk ) begin
     
     if (m_axis_tx_tvalid && m_axis_tx_tready) begin
         m_axis_tx_tvalid <= 1'b0;
+        cc_sop           <= 1'b0;
     end
     
     if (pcie_req_processed && pcie_req_valid) begin
@@ -510,6 +730,7 @@ always @( posedge clk ) begin
                 m_axis_tx_tdata[95]    <= 1'b0;
                 
                 m_axis_tx_tlast        <= 1'b0;
+                cc_sop                 <= 1'b1;
                 rx_state               <= RX_DW3;
                 pcie_req_processed     <= !SYNC_READ_WRITE;
             end else begin
@@ -557,6 +778,18 @@ always @( posedge clk ) begin
             RX_DW6: begin m_axis_tx_tdata[223:192] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 7'b1111111; end
             RX_DW7: begin m_axis_tx_tdata[255:224] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 8'b11111111; end
             endcase
+
+            if (BUS_WIDTH >= 512) case (rx_state)
+            RX_DW8:  begin m_axis_tx_tdata[287:256] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 16'h01ff; end
+            RX_DW9:  begin m_axis_tx_tdata[319:288] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 16'h03ff; end
+            RX_DW10: begin m_axis_tx_tdata[351:320] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 16'h07ff; end
+            RX_DW11: begin m_axis_tx_tdata[383:352] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 16'h0fff; end
+            RX_DW12: begin m_axis_tx_tdata[415:384] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 16'h1fff; end
+            RX_DW13: begin m_axis_tx_tdata[447:416] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 16'h3fff; end
+            RX_DW14: begin m_axis_tx_tdata[479:448] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 16'h7fff; end
+            RX_DW15: begin m_axis_tx_tdata[511:480] <= swap_bdw(m_al_rdata); m_axis_tx_tkeep   <= 16'hffff; end
+            endcase
+            cc_eop_ptr         <= rx_state - RX_DW0;   // 512 CC is_eop0_ptr: last DW in the beat
             
             pcie_len_dw_rb     <= pcie_len_dw_rb - 1'b1;
             m_axis_tx_tlast    <= rx_last_transfer;
