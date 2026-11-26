@@ -26,8 +26,8 @@
 // A packet is started only for a stream with data in its ring and busy low
 // in the cycle it is selected; busy is not looked at after that, the whole
 // packet then goes out at the pace of ready. One packet is moved at a
-// time. Arbitration between ready streams: fixed priority, highest index
-// first.
+// time. Arbitration between ready streams: RR_PRIO = 0 fixed priority
+// (highest index first), RR_PRIO = 1 round robin.
 //
 // Ring packet (written by usb2_tran_if, read here): a header DW followed by
 // the payload DWs, wrapping inside the ring of the endpoint
@@ -83,8 +83,8 @@
 //   - PUSH_ZERO_DP = 0 (default): zero length packets are dropped, the
 //     consumer cannot see the end of a transfer that is a multiple of the
 //     max packet size.
-//   - fixed priority arbitration: a stream that always has data and is
-//     never busy starves the lower index streams.
+//   - RR_PRIO = 0 (default): a stream that always has data and is never
+//     busy starves the lower index streams.
 //   - packet messages for OUT endpoints without a stream (or with a
 //     stream index >= AUX_BUS_TX) are counted but never read: that ring
 //     fills up and usb2_tran_if NAKs the endpoint.
@@ -107,6 +107,10 @@ module usb_fe_axis_tx #(
     // A zero length packet from the host: PUSH_ZERO_DP = 1 sends it as one
     // beat with last = 1, keep = 0 (no bytes); PUSH_ZERO_DP = 0 drops it
     parameter PUSH_ZERO_DP = 0,
+    // Stream arbitration: 0 = fixed priority, the highest index first (a
+    // stream that always has data and is never busy starves the lower ones);
+    // 1 = round robin
+    parameter RR_PRIO = 0,
     parameter [63:0] AUX_BUS_IDX_TO_EP = 64'h0_f_e_d_c_b_a_9_8_7_6_5_4_3_2_1,
     parameter [63:0] AUX_BUS_EP_TO_IDX = 64'he_d_c_b_a_9_8_7_6_5_4_3_2_1_0_f
 ) (
@@ -252,13 +256,30 @@ wire [3:0] cnv_idx_to_ep = {
 
 wire [AUX_BUS_TX-1:0] valid_msk =  tx_fifo_avil & ~mn_axis_endpoint_tx_busy;
 wire [15:0]           valid_msk_ext = valid_msk;
-assign {idx_selected_valid, idx_selected} =
+reg [3:0] idx_selected_latch;
+
+// Round robin (RR_PRIO = 1): the first requesting index after the last served
+// one, so a stream that always has data cannot starve the others
+function [4:0] rr_pick(input [15:0] req, input [3:0] last);
+    integer n;
+    reg [15:0] above;
+    begin
+        above   = req & (16'hfffe << last);
+        rr_pick = 5'h00;
+        for (n = 15; n >= 0; n = n - 1)
+            if (req[n])   rr_pick = {1'b1, n[3:0]};
+        for (n = 15; n >= 0; n = n - 1)
+            if (above[n]) rr_pick = {1'b1, n[3:0]};
+    end
+endfunction
+
+wire [4:0] fixed_pick =
     (valid_msk_ext[15] ? 5'h1f : valid_msk_ext[14] ? 5'h1e : valid_msk_ext[13] ? 5'h1d : valid_msk_ext[12] ? 5'h1c :
      valid_msk_ext[11] ? 5'h1b : valid_msk_ext[10] ? 5'h1a : valid_msk_ext[9]  ? 5'h19 : valid_msk_ext[8]  ? 5'h18 :
      valid_msk_ext[7]  ? 5'h17 : valid_msk_ext[6]  ? 5'h16 : valid_msk_ext[5]  ? 5'h15 : valid_msk_ext[4]  ? 5'h14 :
      valid_msk_ext[3]  ? 5'h13 : valid_msk_ext[2]  ? 5'h12 : valid_msk_ext[1]  ? 5'h11 : valid_msk_ext[0]  ? 5'h10 : 5'h00);
 
-reg [3:0] idx_selected_latch;
+assign {idx_selected_valid, idx_selected} = (RR_PRIO) ? rr_pick(valid_msk_ext, idx_selected_latch) : fixed_pick;
 
 wire [MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH] stx_length_nxt = stx_length[MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH] - 1'b1;
 
