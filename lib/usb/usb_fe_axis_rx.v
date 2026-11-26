@@ -306,10 +306,9 @@ always @(posedge clk) begin
 
         endcase
 
-    end
-
-    if (ep_stat_idata_upd) begin
-        rx_fifo_avil[cnv_ep_to_idx] <= ep_stat_enough_flag;
+        if (ep_stat_idata_upd) begin
+            rx_fifo_avil[cnv_ep_to_idx] <= ep_stat_enough_flag;
+        end
     end
 end
 
