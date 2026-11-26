@@ -804,6 +804,12 @@ always @(posedge clk) begin
             end
 
             endcase
+        end else if (axis_usb_rx_valid && axis_usb_rx_error && !token_skipped) begin
+            // first beat with error = damaged ZLP DATA: no handshake, and the
+            // transaction ends (the next DATA must not be taken for it)
+            tran_state <= FSM_TRAN_NONE;
+            if (act_state == ACT_WAIT_DATA)
+                act_state <= ACT_NONE;
         end else if (axis_usb_rx_valid && token_skipped && (tran_state == FSM_TRAN_OUT || tran_state == FSM_TRAN_SETUP)) begin
             mmfifo_data      <= axis_usb_rx_data;
             mmfifo_valid     <= (dataout_state == SENDOUT_OK);
