@@ -519,6 +519,14 @@ localparam [2:0]
 
 reg [1:0] in_addr_pre;
 
+// EP0 belongs to the HW enumerator: the frontends get no updfifo messages for
+// it (a reset message also restarts usb_fe_axis_tx in the middle of a packet)
+wire       ep0_hw      = HWENUMERATOR && (active_ep[3:0] == 4'h0);
+// the frontend message of this transaction could not be queued now (one is
+// still pending): the transaction is NAKed instead of overwriting it
+wire       upd_busy    = updfifo_valid && !updfifo_ready && !ep0_hw;
+wire [2:0] dataout_eff = (dataout_state == SENDOUT_OK && upd_busy) ? SENDOUT_OVERFLOW : dataout_state;
+
 assign mmfifo_rb_ready = (act_state == ACT_FILL_BUFFER)  ? tx_ready :
                          (act_state == ACT_IN_WAIT_DATA) ? 1'b0 : 1'b1;
 
@@ -888,9 +896,11 @@ always @(posedge clk) begin
                     ep_cur_strobe_rdy  <= 1'b1; // autoclear
                     cur_ep             <= active_ep;
 
-                    // Advance buffer
-                    updfifo_valid      <= 1'b1;
-                    updfifo_data       <= { bcnt[MAX_ENDPOINT_SZ_WIDTH:2], active_ep };
+                    // Advance buffer (updfifo is free: checked in ACT_CHECK_IN)
+                    if (!ep0_hw) begin
+                        updfifo_valid  <= 1'b1;
+                        updfifo_data   <= { bcnt[MAX_ENDPOINT_SZ_WIDTH:2], active_ep };
+                    end
 
                     // TODO: This confirmation ACK in control transfer might be loss!!! add a workarond for proper filtering in the case.
                     // i.e. maximum timeout
@@ -999,7 +1009,7 @@ always @(posedge clk) begin
                         iter_ep             <= iter_ep + 1'b1;
 
                         //Reset frontend FIFO (don't wait for ready FE might be in reset)
-                        updfifo_valid      <= (iter_ep != 5'h10);
+                        updfifo_valid      <= (iter_ep != 5'h10) && !(HWENUMERATOR && iter_ep[3:0] == 4'h0);
                         updfifo_data       <= { 2'b10, {(MAX_ENDPOINT_SZ_WIDTH-3){1'b1}}, iter_ep };
 
                         // Fill zero packet when configuration is done
@@ -1096,8 +1106,12 @@ always @(posedge clk) begin
             cur_ep              <= { (act_state == ACT_RESET_EP0_SETUP_IN) ? 1'b1 : 1'b0, active_ep[3:0] };
 
             //Reset frontend FIFO (don't wait for ready FE might be in reset)
-            updfifo_valid      <= 1'b1;
-            updfifo_data       <= { 2'b10, {(MAX_ENDPOINT_SZ_WIDTH-3){1'b1}}, (act_state == ACT_RESET_EP0_SETUP_IN) ? 1'b1 : 1'b0, active_ep[3:0] };
+            // Only when the frontends serve EP0 (no HW enumerator); NOTE: then two
+            // messages in a row, the first one is lost if updfifo is not ready
+            if (!HWENUMERATOR) begin
+                updfifo_valid  <= 1'b1;
+                updfifo_data   <= { 2'b10, {(MAX_ENDPOINT_SZ_WIDTH-3){1'b1}}, (act_state == ACT_RESET_EP0_SETUP_IN) ? 1'b1 : 1'b0, active_ep[3:0] };
+            end
 
             if (act_state == ACT_RESET_EP0_SETUP_IN) begin
                 ep_cur_toggle  <= 1'b1; //We expect always DATA1 as 1st IN in Data stage or DATA1 IN in status
@@ -1116,14 +1130,14 @@ always @(posedge clk) begin
                 ep_cur_offptr    <= ep_nxt_offptr;
 
                 //////////////////////////////////////////////////////////// NYET won't be sent!!!!!!!!!!!!!!!!!!!!
-                tx_data  <= {4'h0, (dataout_state == SENDOUT_STALL)                                              ? R_PID_STALL :
-                                   (dataout_state == SENDOUT_OK       || dataout_state == SENDOUT_REPEAT)        ? R_PID_ACK   :
-                                   (dataout_state == SENDOUT_OVERFLOW || dataout_state == SENDOUT_OVERFLOW_NYET) ? R_PID_NAK   : R_PID_NYET};
-                tx_valid <= (dataout_state == SENDOUT_CORRUPTED || dataout_state == SENDOUT_OK)  ? 1'b0 : 1'b1;
+                tx_data  <= {4'h0, (dataout_eff == SENDOUT_STALL)                                            ? R_PID_STALL :
+                                   (dataout_eff == SENDOUT_OK       || dataout_eff == SENDOUT_REPEAT)        ? R_PID_ACK   :
+                                   (dataout_eff == SENDOUT_OVERFLOW || dataout_eff == SENDOUT_OVERFLOW_NYET) ? R_PID_NAK   : R_PID_NYET};
+                tx_valid <= (dataout_eff == SENDOUT_CORRUPTED || dataout_eff == SENDOUT_OK)  ? 1'b0 : 1'b1;
                 tx_last  <= 1'b1;
                 tx_error <= 1'b0;
 
-                if (dataout_state == SENDOUT_OK) begin
+                if (dataout_eff == SENDOUT_OK) begin
                     mmfifo_addr        <= { ep_rampos,     2'b10 };
                     mmfifo_data        <= { (tran_state == FSM_TRAN_SETUP) ?  1'b1 : 1'b0, {(14-MAX_ENDPOINT_SZ_WIDTH){1'b0}}, bcnt[MAX_ENDPOINT_SZ_WIDTH:8]};
                     mmfifo_valid       <= 1'b1;
@@ -1139,10 +1153,12 @@ always @(posedge clk) begin
         end
 
         ACT_UPD_LEN_CMT: begin
-            if ((~mmfifo_valid || mmfifo_ready) && !tx_valid && !updfifo_valid) begin
+            if ((~mmfifo_valid || mmfifo_ready) && !tx_valid && (!updfifo_valid || ep0_hw)) begin
                 // Advance FIFO packet informtion
-                updfifo_valid      <= 1'b1;
-                updfifo_data       <= { bcnt[MAX_ENDPOINT_SZ_WIDTH:2], active_ep };
+                if (!ep0_hw) begin
+                    updfifo_valid  <= 1'b1;
+                    updfifo_data   <= { bcnt[MAX_ENDPOINT_SZ_WIDTH:2], active_ep };
+                end
 
                 // Commit counters
                 ep_cur_rst_fifo_len<= 1'b0;
@@ -1187,7 +1203,9 @@ always @(posedge clk) begin
         end
 
         ACT_CHECK_IN: begin
-            if (ep_stall || ep_no_avail) begin
+            // NAK also while a frontend message is pending: the ACK of this
+            // packet must be able to queue its own one
+            if (ep_stall || ep_no_avail || upd_busy) begin
                 if (!tx_valid || tx_ready) begin
                     tx_data  <= {4'h0, (ep_stall) ? R_PID_STALL : R_PID_NAK};
                     tx_valid <= 1'b1;
