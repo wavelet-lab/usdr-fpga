@@ -179,7 +179,8 @@ assign m_axis_endpoint_tx_keep  = (!mmfifo_rb_tag)           ? 4'b1111 :
                                   (stx_length[1:0] == 2'b10) ? 4'b0111 :
                                   (stx_length[1:0] == 2'b01) ? 4'b0011 : 4'b0001;
 
-assign ep_cur_strobe_we = (stx_state == STX_LENGTH) || (stx_state == STX_DATA && mmfifo_req_nstop && mmfifo_ready);
+// the read pointer advances with every accepted read (header and payload)
+assign ep_cur_strobe_we = mmfifo_valid && mmfifo_ready;
 
 wire [MAX_EPSZ_WIDTH-1:0] len_pkt_ondata      = { mmfifo_rb_data[MAX_EPSZ_WIDTH-8-1+16:16], mmfifo_rb_data[31:24] };
 wire                      len_pkt_ondata_zero = len_pkt_ondata[MAX_EPSZ_WIDTH-1];
