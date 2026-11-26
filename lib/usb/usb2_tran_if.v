@@ -606,7 +606,9 @@ ila_0 ila_0(
 `endif
 */
 
-assign cfg_ep_addr = (act_state == ACT_NONE && ctrlstat == CTRLSTAT_SET_CONFIGURATION && tran_state == FSM_TRAN_NONE) ? cur_ep : ep_addr;
+// endpoint reset writes (SET_CONFIGURATION / CLEAR_FEATURE / SETUP) need the
+// FIFO size of the endpoint being written (cur_ep)
+assign cfg_ep_addr = (ep_cur_strobe_we && ep_cur_rst_fifo_len) ? cur_ep : ep_addr;
 
 generate
 if (HWENUMERATOR) begin
