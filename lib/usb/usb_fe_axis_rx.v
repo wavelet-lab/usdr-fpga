@@ -96,7 +96,17 @@ wire                                 ep_stat_enough_flag  = !ep_stat_enough_delt
 
 
 reg  [EP_WIDTH - 1:0] rx_active_ep;
-assign updfifo_ready = !transferred_upd && !ep_stat_idata_upd;
+
+localparam [1:0]
+    SRX_IDLE     = 0,
+    SRX_SAVE_POS = 1,
+    SRX_DATA     = 2,
+    SRX_LEN_FILL = 3;
+
+reg [1:0]                       srx_state;
+// An endpoint reset message re-targets ep_addr (cfg lookup) and the ep_off_stat
+// write port to updfifo_ep: take it only between packets
+assign updfifo_ready = !transferred_upd && !ep_stat_idata_upd && !(updfifo_reset_fifo && srx_state != SRX_IDLE);
 
 assign ep_addr2 = (transferred_upd) ? rx_active_ep : updfifo_ep;
 wire update_avail_fifolen = transferred_upd && mmfifo_ready || updfifo_valid && updfifo_ready;
@@ -173,13 +183,6 @@ assign {idx_selected_valid, idx_selected} =
      valid_msk_ext[3]  ? 5'h13 : valid_msk_ext[2]  ? 5'h12 : valid_msk_ext[1]  ? 5'h11 : valid_msk_ext[0]  ? 5'h10 : 5'h00);
 
 
-localparam [1:0]
-    SRX_IDLE     = 0,
-    SRX_SAVE_POS = 1,
-    SRX_DATA     = 2,
-    SRX_LEN_FILL = 3;
-
-reg [1:0]                       srx_state;
 reg                             srx_push_packet;
 
 assign mmfifo_addr                       = (srx_state == SRX_LEN_FILL) ? ep_rampos_pktlen : ep_rampos;
