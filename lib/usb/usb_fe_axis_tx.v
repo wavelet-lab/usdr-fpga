@@ -7,7 +7,9 @@ module usb_fe_axis_tx #(
     parameter MAX_EPSZ_WIDTH = 11,
     parameter AUX_BUS_TX = 1,
     parameter RAM_PARAGRAPH_WIDTH = 6,
-    parameter PUSH_ZERO_DP = 0, //Push zero data packets, with keep == 0
+    // A zero length packet from the host: PUSH_ZERO_DP = 1 sends it as one
+    // beat with last = 1, keep = 0 (no bytes); PUSH_ZERO_DP = 0 drops it
+    parameter PUSH_ZERO_DP = 0,
     parameter [63:0] AUX_BUS_IDX_TO_EP = 64'h0_f_e_d_c_b_a_9_8_7_6_5_4_3_2_1,
     parameter [63:0] AUX_BUS_EP_TO_IDX = 64'he_d_c_b_a_9_8_7_6_5_4_3_2_1_0_f
 ) (
@@ -176,21 +178,25 @@ assign mmfifo_addr = ep_rampos;
 assign mmfifo_tag  = stx_length_nxt[MAX_EPSZ_WIDTH-1];
 assign mmfifo_valid = (stx_state == STX_LENGTH) || (stx_state == STX_DATA && mmfifo_req_nstop );
 
-assign mmfifo_rb_ready  = (stx_state == STX_LEN_DATA) || (stx_state == STX_DATA && mn_axis_endpoint_tx_ready[idx_selected_latch]);
+wire [MAX_EPSZ_WIDTH-1:0] len_pkt_ondata      = { mmfifo_rb_data[MAX_EPSZ_WIDTH-8-1+16:16], mmfifo_rb_data[31:24] };
+wire                      len_pkt_ondata_zero = len_pkt_ondata[MAX_EPSZ_WIDTH-1];
+// header of a zero length packet sent out as an empty last beat
+wire                      zlp_push            = PUSH_ZERO_DP && (stx_state == STX_LEN_DATA) && len_pkt_ondata_zero;
 
-assign mn_axis_endpoint_tx_valid = ((stx_state == STX_DATA) && mmfifo_rb_valid) << idx_selected_latch;
+assign mmfifo_rb_ready  = (stx_state == STX_LEN_DATA && !zlp_push) ||
+                          (stx_state == STX_DATA || zlp_push) && mn_axis_endpoint_tx_ready[idx_selected_latch];
+
+assign mn_axis_endpoint_tx_valid = ((stx_state == STX_DATA || zlp_push) && mmfifo_rb_valid) << idx_selected_latch;
 assign m_axis_endpoint_tx_data  = mmfifo_rb_data;
-assign m_axis_endpoint_tx_last  = mmfifo_rb_tag;
-assign m_axis_endpoint_tx_keep  = (!mmfifo_rb_tag)           ? 4'b1111 :
+assign m_axis_endpoint_tx_last  = mmfifo_rb_tag || zlp_push;
+assign m_axis_endpoint_tx_keep  = (zlp_push)                 ? 4'b0000 :
+                                  (!mmfifo_rb_tag)           ? 4'b1111 :
                                   (stx_length[1:0] == 2'b11) ? 4'b1111 :
                                   (stx_length[1:0] == 2'b10) ? 4'b0111 :
                                   (stx_length[1:0] == 2'b01) ? 4'b0011 : 4'b0001;
 
 // the read pointer advances with every accepted read (header and payload)
 assign ep_cur_strobe_we = mmfifo_valid && mmfifo_ready;
-
-wire [MAX_EPSZ_WIDTH-1:0] len_pkt_ondata      = { mmfifo_rb_data[MAX_EPSZ_WIDTH-8-1+16:16], mmfifo_rb_data[31:24] };
-wire                      len_pkt_ondata_zero = len_pkt_ondata[MAX_EPSZ_WIDTH-1];
 
 assign cnffifo_data[EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:EP_WIDTH] = transferred;
 assign cnffifo_data[EP_WIDTH - 1:0]                                          = tx_active_ep;
@@ -242,7 +248,7 @@ always @(posedge clk) begin
         end
 
         STX_LEN_DATA: begin
-            if (mmfifo_rb_valid) begin
+            if (mmfifo_rb_valid && mmfifo_rb_ready) begin
                 stx_length <= len_pkt_ondata;
                 if (len_pkt_ondata_zero) begin
                     //Zero data packet
