@@ -72,7 +72,13 @@ reg [RAM_FIFO_ALIGH-1:0]                 transferred_low;
 wire                                     transferred_upd;
 wire [MAX_EPSZ_WIDTH - 1:RAM_FIFO_ALIGH] transferred_nxt = transferred + 1'b1;
 
-wire  [RAM_WIDTH - 1:RAM_FIFO_ALIGH] updated_len_trans = ep_sta_length - transferred - 2'b10;
+// DW counts in z-format (count - 1) are sign extended: a zero length packet has
+// transferred = ~0 (-1) and is ACKed with len[10:2] = 9'h1ff. A signed value is
+// sign extended (or truncated) to the width of the wire it is assigned to.
+wire [RAM_WIDTH - 1:RAM_FIFO_ALIGH] transferred_sx    = $signed(transferred);
+wire [RAM_WIDTH - 1:RAM_FIFO_ALIGH] updfifo_length_sx = $signed(updfifo_length);
+
+wire  [RAM_WIDTH - 1:RAM_FIFO_ALIGH] updated_len_trans = ep_sta_length - transferred_sx - 2'b10;
 
 
 // Updated available space in FIFO in DW in Z-format
@@ -82,7 +88,7 @@ wire  [RAM_WIDTH - 1:RAM_FIFO_ALIGH] updated_len_trans = ep_sta_length - transfe
 
 wire [RAM_WIDTH - 1:RAM_FIFO_ALIGH] ep_stat_idata =
     (updfifo_valid && updfifo_ready && updfifo_reset_fifo) ? { cfg_ep_fifozsz, {(RAM_PARAGRAPH_WIDTH - RAM_FIFO_ALIGH){1'b1}}} :
-    (updfifo_valid && updfifo_ready)                       ? ep_sta_length + updfifo_length + 2'b10 :
+    (updfifo_valid && updfifo_ready)                       ? ep_sta_length + updfifo_length_sx + 2'b10 :
                                                              updated_len_trans;
 
 reg   [RAM_WIDTH - 1:RAM_FIFO_ALIGH]    ep_stat_idata_reg;
