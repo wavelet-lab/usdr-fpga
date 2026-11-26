@@ -486,7 +486,9 @@ wire [EP_FIFO_STAT_WIDTH - 1:0] ep_sis = {ep_cur_rst_fifo_len ? ep_len_rstz : ep
 wire [MAX_EPSZ_WIDTH - 1:2]         cnffifo_lenz       = cnffifo_data[EP_WIDTH + MAX_EPSZ_WIDTH - 2 - 1:EP_WIDTH];
 wire                                cnffifo_stall_flag = (cnffifo_lenz[MAX_EPSZ_WIDTH - 1:MAX_EPSZ_WIDTH - 2] == 2'b10);
 wire                                cnffifo_stall_bit  = (cnffifo_lenz[MAX_EPSZ_WIDTH - 3]);
-wire [RAM_WIDTH - 1:RAM_FIFO_ALIGH] cnffifo_updz       = ep_sta_length + {cnffifo_lenz[MAX_EPSZ_WIDTH - 1], cnffifo_lenz} + 1'b1;
+// a stall / unstall message (10x...) carries no length
+wire [RAM_WIDTH - 1:RAM_FIFO_ALIGH] cnffifo_updz       = (cnffifo_stall_flag) ? ep_sta_length :
+                                                         ep_sta_length + {cnffifo_lenz[MAX_EPSZ_WIDTH - 1], cnffifo_lenz} + 1'b1;
 wire [EP_FIFO_STAT_WIDTH - 1:0]     cnffifo_idata      = { cnffifo_updz, 1'b0, (cnffifo_stall_flag) ? cnffifo_stall_bit /* 1'b1 */: ep_stall };
 
 wire [6:2]                  setup_ep0upd_len;
