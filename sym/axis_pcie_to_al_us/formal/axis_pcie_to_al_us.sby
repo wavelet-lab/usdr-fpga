@@ -3,8 +3,8 @@
 #   sby -f axis_pcie_to_al_us.sby bmc_usp_128_s1r0
 #
 # Task naming: <kind>_<mode>_s<SYNC_READ_WRITE>r<RELAX_TIMING>
-#   kind  bmc   bounded check, smtbmc (fast counterexamples)
-#         prove unbounded proof, rIC3
+#   kind  bmc   bounded check, smtbmc (fast counterexamples), depth 20 (512: 12)
+#         prove unbounded proof, rIC3 (512: k-induction, smtbmc)
 #         live  bounded liveness (no deadlock, reads completed) with a fair
 #               AL slave / TX sink, unbounded proof, rIC3
 #         cover reachability
@@ -12,13 +12,21 @@
 #         s7_64   7-Series 64-bit AXI-S, 3DW/4DW MemRd/MemWr (EN64BIT=1)
 #         usp_128 UltraScale+ CQ/CC 128-bit, DWORD-aligned
 #         usp_256 UltraScale+ CQ/CC 256-bit, DWORD-aligned
+#         usp_512 UltraScale+ CQ/CC 512-bit, DWORD-aligned, CQ straddle
+#                 (up to two TLPs per beat, tuser is_sop / is_eop framing),
+#                 LEN_MAX 14: TLPs from DW0 / DW8 and CplD span beats
 #
-# Status (2026-11-25): all 48 tasks PASS.  Wall clock on a loaded host:
-#   bmc   s7 15-37 min, usp_128 22-43 min, usp_256 23-95 min
-#   prove s7 1-6 min, usp_128 5-18 min, usp_256 69-141 min
-#   live  s7 3-6 min, usp_128 19-23 min, usp_256 ~98 min
+# Status (2026-11-26): all 48 non-512 tasks PASS as of 2026-11-25; after the
+# 512 RTL change all s7 / usp_128 / usp_256 prove tasks and 3 covers were
+# re-run (PASS), legacy bmc / live not re-run. 512: prove (4), bmc (4),
+# cover (2), live (2) PASS.
+# Wall clock on a loaded host:
+#   bmc   s7 15-37 min, usp_128 22-43 min, usp_256 23-95 min, usp_512 5-7 min
+#   prove s7 1-6 min, usp_128 5-18 min, usp_256 69-141 min, usp_512 < 1 min
+#   live  s7 3-6 min, usp_128 19-23 min, usp_256 ~98 min, usp_512 110-143 min
 #   cover < 1 min
-# usp_256 prove/live need TIMEOUT > 3 h (run_formal.sh default) under load.
+# usp_256 prove/live and usp_512 live need TIMEOUT > 3 h (run_formal.sh
+# default) under load.
 
 [tasks]
 bmc_s7_32_s1r0        bmc s7_32 s1r0
@@ -37,6 +45,10 @@ bmc_usp_256_s1r0      bmc usp_256 s1r0
 bmc_usp_256_s0r0      bmc usp_256 s0r0
 bmc_usp_256_s1r1      bmc usp_256 s1r1
 bmc_usp_256_s0r1      bmc usp_256 s0r1
+bmc_usp_512_s1r0      bmc5 usp_512 s1r0
+bmc_usp_512_s0r0      bmc5 usp_512 s0r0
+bmc_usp_512_s1r1      bmc5 usp_512 s1r1
+bmc_usp_512_s0r1      bmc5 usp_512 s0r1
 prove_s7_32_s1r0      prove s7_32 s1r0
 prove_s7_32_s0r0      prove s7_32 s0r0
 prove_s7_32_s1r1      prove s7_32 s1r1
@@ -53,6 +65,10 @@ prove_usp_256_s1r0    prove usp_256 s1r0
 prove_usp_256_s0r0    prove usp_256 s0r0
 prove_usp_256_s1r1    prove usp_256 s1r1
 prove_usp_256_s0r1    prove usp_256 s0r1
+prove_usp_512_s1r0    prove5 usp_512 s1r0
+prove_usp_512_s0r0    prove5 usp_512 s0r0
+prove_usp_512_s1r1    prove5 usp_512 s1r1
+prove_usp_512_s0r1    prove5 usp_512 s0r1
 live_s7_32_s1r0       live s7_32 s1r0
 live_s7_32_s0r0       live s7_32 s0r0
 live_s7_64_s1r0       live s7_64 s1r0
@@ -61,6 +77,8 @@ live_usp_128_s1r0     live usp_128 s1r0
 live_usp_128_s0r0     live usp_128 s0r0
 live_usp_256_s1r0     live usp_256 s1r0
 live_usp_256_s0r0     live usp_256 s0r0
+live_usp_512_s1r0     live usp_512 s1r0
+live_usp_512_s0r0     live usp_512 s0r0
 cover_s7_32_s1r0      cover s7_32 s1r0
 cover_s7_32_s0r0      cover s7_32 s0r0
 cover_s7_64_s1r0      cover s7_64 s1r0
@@ -69,18 +87,29 @@ cover_usp_128_s1r0    cover usp_128 s1r0
 cover_usp_128_s0r0    cover usp_128 s0r0
 cover_usp_256_s1r0    cover usp_256 s1r0
 cover_usp_256_s0r0    cover usp_256 s0r0
+cover_usp_512_s1r0    cover usp_512 s1r0
+cover_usp_512_s0r0    cover usp_512 s0r0
 
 [options]
 bmc:   mode bmc
 bmc:   depth 20
+# 512 (tag bmc5): quick counterexamples only, the unbounded proof is prove5
+bmc5:  mode bmc
+bmc5:  depth 12
 prove: mode prove
+# 512 (tag prove5): k-induction, the H5 helper invariants make the
+# properties 3-inductive (rIC3 alone does not converge in 6 h)
+prove5: mode prove
+prove5: depth 3
 live:  mode prove
 cover: mode cover
 cover: depth 40
 
 [engines]
 bmc:   smtbmc bitwuzla
+bmc5:  smtbmc bitwuzla
 prove: aiger rIC3
+prove5: smtbmc bitwuzla
 live:  aiger rIC3
 cover: smtbmc bitwuzla
 
@@ -91,12 +120,35 @@ s7_32:   chparam -set ULTRA_SCALE 0 -set BUS_WIDTH 64  -set EN64BIT 0 -set LEN_M
 s7_64:   chparam -set ULTRA_SCALE 0 -set BUS_WIDTH 64  -set EN64BIT 1 -set LEN_MAX 4 fv_axis_pcie_to_al_us
 usp_128: chparam -set ULTRA_SCALE 1 -set BUS_WIDTH 128 -set LEN_MAX 6 fv_axis_pcie_to_al_us
 usp_256: chparam -set ULTRA_SCALE 1 -set BUS_WIDTH 256 -set LEN_MAX 10 fv_axis_pcie_to_al_us
+usp_512: chparam -set ULTRA_SCALE 1 -set BUS_WIDTH 512 -set LEN_MAX 14 fv_axis_pcie_to_al_us
 s1r0: chparam -set SYNC_READ_WRITE 1 -set RELAX_TIMING 0 fv_axis_pcie_to_al_us
 s0r0: chparam -set SYNC_READ_WRITE 0 -set RELAX_TIMING 0 fv_axis_pcie_to_al_us
 s1r1: chparam -set SYNC_READ_WRITE 1 -set RELAX_TIMING 1 fv_axis_pcie_to_al_us
 s0r1: chparam -set SYNC_READ_WRITE 0 -set RELAX_TIMING 1 fv_axis_pcie_to_al_us
 live: chparam -set LIVE 1 fv_axis_pcie_to_al_us
+# 512: a beat may wait for two MemRd (LEN_MAX DW each) ahead of it
+live_usp_512_s1r0: chparam -set LIVE_MAX 120 fv_axis_pcie_to_al_us
+live_usp_512_s0r0: chparam -set LIVE_MAX 120 fv_axis_pcie_to_al_us
 prep -top fv_axis_pcie_to_al_us
+# 512: helper invariants (H5) look at DUT internals
+usp_512: flatten
+usp_512: connect -nounset -set f_p_st dut.g_rq_512.p5_st
+usp_512: connect -nounset -set f_p_slot dut.g_rq_512.p5_slot
+usp_512: connect -nounset -set f_p_eopn dut.g_rq_512.p5_eop_n
+usp_512: connect -nounset -set f_p_pos dut.g_rq_512.p5_pos
+usp_512: connect -nounset -set f_p_inc dut.tx_inc_addr
+usp_512: connect -nounset -set f_p_rqv dut.pcie_req_valid
+usp_512: connect -nounset -set f_p_rqp dut.pcie_req_processed
+usp_512: connect -nounset -set f_p_rxst dut.rx_state
+usp_512: connect -nounset -set f_p_raddr dut.pcie_req_addr
+usp_512: connect -nounset -set f_p_rlen dut.pcie_len_dw
+usp_512: connect -nounset -set f_p_rid dut.pcie_req_id
+usp_512: connect -nounset -set f_p_rtag dut.pcie_tag
+usp_512: connect -nounset -set f_p_rfunc dut.pcie_trg_func
+usp_512: connect -nounset -set f_p_rtc dut.pcie_tc
+usp_512: connect -nounset -set f_p_rattr dut.pcie_attr
+usp_512: connect -nounset -set f_p_rb dut.pcie_len_dw_rb
+usp_512: connect -nounset -set f_p_rd dut.pcie_len_dw_rd
 # DUT: tkeep[] indices beyond the bus width (out-of-range $shiftx) and the
 # undriven 7-Series tlp_trg_func are only used where they do not matter ->
 # free inputs. The AIG flow (rIC3) rejects 'x', so map $shiftx first there.
