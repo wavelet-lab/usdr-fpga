@@ -3,7 +3,8 @@ module usb2_ulpi_usbeps #(
     parameter AUX_BUS_TX = 1,
     parameter USDR_PID = 0,
     parameter ULTRA_SCALE = 0,
-    parameter DEBUG = 0
+    parameter DEBUG = 0,
+    parameter RX_HOLD_LAST = 1  // usb2_phy_chirp: token / handshake checked to the end of the packet
 ) (
     //ULPI ports
     input            phy_rst,
@@ -93,7 +94,7 @@ wire [9:0] usb2_phy_chirp_debug;
 wire            host_disconnected;
 wire            cfg_usb_highspeed;
 
-usb2_phy_chirp #(.NO_ADDR_CHECK(0)) usb2_phy_chirp(
+usb2_phy_chirp #(.NO_ADDR_CHECK(0), .RX_HOLD_LAST(RX_HOLD_LAST)) usb2_phy_chirp(
     // PHY
     .phy_clk(phy_clk),
 

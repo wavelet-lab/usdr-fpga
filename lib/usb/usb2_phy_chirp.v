@@ -72,12 +72,23 @@
 //   OUT, IN, SETUP, PING  one beat { ENDP[3:0], PID[3:0] }, only with a good
 //                         CRC5 and for cfg_usb_addr. Others are dropped and
 //                         also block the DATA / handshake that follows.
+//                         Error: RxError during the packet or bytes after the
+//                         token (the DATA / handshake that follows is blocked).
 //   DATA0/1/2, MDATA      { 4'h0, PID[3:0] }, then the payload bytes, without
 //                         the CRC16; error on the last beat: bad CRC16 or
 //                         RxError during the packet. Only after a token that
 //                         passed the filter. Zero-length: just the PID beat.
 //   ACK, NAK, STALL, NYET one beat { 4'h0, PID[3:0] }, after a token that
-//                         passed the filter
+//                         passed the filter. Error: RxError during the packet
+//                         or bytes after the PID.
+//   RX_HOLD_LAST = 1: every last beat comes at the end of the packet (RxActive
+//   low), so its error covers the whole packet, EOP included. Token / handshake
+//   beats are held from their last byte and given in the cycle the end of the
+//   packet is seen (no added latency, axis_usb_rx_valid / _error are
+//   combinational there). Upper layer: a beat with last and error is a packet
+//   to be ignored.
+//   RX_HOLD_LAST = 0 (old behaviour): token / handshake beats are given at
+//   their last byte, error always 0: RxError and extra bytes are not seen.
 //   SOF, PID check error, SPLIT / PRE / ERR: dropped
 //
 // TX (usb_out_*): AXI-Stream, one packet from the PID byte to usb_out_last.
@@ -104,7 +115,11 @@
 // Verification: testbench and formal harness in sym/usb2_phy_chirp.
 
 module usb2_phy_chirp #(
-  parameter NO_ADDR_CHECK = 1'b0
+  parameter NO_ADDR_CHECK = 1'b0,
+  // 1: token / handshake beat held to the end of the packet, error = RxError
+  //    during the packet or extra bytes; 0: old behaviour, given at the last
+  //    byte without error (see RX above)
+  parameter RX_HOLD_LAST  = 1'b1
 )(
     // PHY
     input            phy_clk,
@@ -122,9 +137,9 @@ module usb2_phy_chirp #(
 
     // Streaming IN (AXI stream)
     output reg [7:0] axis_usb_rx_data,
-    output reg       axis_usb_rx_valid,
+    output           axis_usb_rx_valid,
     output reg       axis_usb_rx_last,
-    output reg       axis_usb_rx_error,
+    output           axis_usb_rx_error,
 
     // Streaming OUT (AXI stream)
     input [7:0]      usb_out_data,
@@ -1038,6 +1053,22 @@ reg [1:0] bytepos;
 
 reg       utmi_rxactive_prev;
 reg       rx_err_seen;        // RxError reported during the current packet
+reg       rx_valid_r;         // beats given when they are received
+reg       rx_error_r;
+// RX_HOLD_LAST = 0: rx_hold stays 0, beats are given when received
+reg       rx_hold;            // token / handshake beat held to the packet end
+reg       rx_hold_len;        // byte(s) after the held beat: packet too long
+
+// End of the packet: RX CMD with RxActive low or dir low, seen here 1 cycle
+// after it is on the bus (utmi_rxactive is registered). The held token /
+// handshake beat is given in this cycle, with the error of the whole packet:
+// utmi_rxerror is for an RXCMD just before the end, not yet in rx_err_seen.
+wire      rx_end      = utmi_rxactive_prev && !utmi_rxactive;
+wire      rx_hold_out = rx_hold && rx_end;
+wire      rx_hold_err = rx_err_seen || utmi_rxerror || rx_hold_len;
+
+assign axis_usb_rx_valid = rx_valid_r || rx_hold_out;
+assign axis_usb_rx_error = rx_hold_out ? rx_hold_err : rx_error_r;
 
 // utmi_rxactive, utmi_rxerror to AXI-S
 // usb_in_valid , usb_in_data
@@ -1070,15 +1101,17 @@ reg valid_transaction;
 
 always @(posedge phy_clk) begin
   if (reset) begin
-    axis_usb_rx_valid  <= 1'b0;
+    rx_valid_r         <= 1'b0;
     utmi_rxactive_prev <= 1'b0;
     rx_err_seen        <= 1'b0;
+    rx_hold            <= 1'b0;
+    rx_hold_len        <= 1'b0;
     rx_ps              <= PS_NONE;
     bytepos            <= 2'b00;
     valid_transaction  <= 1'b0;
 
   end else begin
-    axis_usb_rx_valid  <= 1'b0;
+    rx_valid_r         <= 1'b0;
 
     utmi_rxactive_prev <= utmi_rxactive;
     rx_err_seen        <= rx_err_seen | utmi_rxerror;
@@ -1087,6 +1120,8 @@ always @(posedge phy_clk) begin
       //Start of pcket
       rx_ps       <= PS_PID;
       rx_err_seen <= utmi_rxerror;
+      rx_hold     <= 1'b0;
+      rx_hold_len <= 1'b0;
     end
 
     // Changing utmi_rxactive and usb_in_valid == 1'b1 can't be in the same cycle
@@ -1114,9 +1149,13 @@ always @(posedge phy_clk) begin
             rx_ps             <= PS_NONE;
 
             axis_usb_rx_data  <= {4'h0, usb_in_c0[3:0]};
-            axis_usb_rx_valid <= valid_transaction;
             axis_usb_rx_last  <= 1'b1;
-            axis_usb_rx_error <= 1'b0;
+            if (RX_HOLD_LAST) begin
+              rx_hold         <= valid_transaction; // given at the packet end
+            end else begin
+              rx_valid_r      <= valid_transaction;
+              rx_error_r      <= 1'b0;
+            end
           end
 
           R_PID_DATA0, R_PID_DATA1, R_PID_DATA2, R_PID_MDATA: begin
@@ -1152,9 +1191,9 @@ always @(posedge phy_clk) begin
 
         if (bytepos >= 2'b10) begin
           axis_usb_rx_data  <= {(bytepos == 2'b10) ? 4'h0 : usb_in_c3[7:4], usb_in_c3[3:0]};
-          axis_usb_rx_valid <= 1'b1;
+          rx_valid_r        <= 1'b1;
           axis_usb_rx_last  <= 1'b0;
-          axis_usb_rx_error <= 1'b0;
+          rx_error_r        <= 1'b0;
         end
       end
 
@@ -1168,8 +1207,12 @@ always @(posedge phy_clk) begin
         if (crc5_ok) begin
           axis_usb_rx_data  <= {usb_in_c0[2:0], usb_in_c1[7], usb_in_c2[3:0]}; // USB_EP | PID
           axis_usb_rx_last  <= 1'b1;
-          axis_usb_rx_error <= 1'b0;
-          axis_usb_rx_valid <= NO_ADDR_CHECK || (usb_in_c1[6:0] == cfg_usb_addr);
+          if (RX_HOLD_LAST) begin
+            rx_hold         <= NO_ADDR_CHECK || (usb_in_c1[6:0] == cfg_usb_addr); // given at the packet end
+          end else begin
+            rx_valid_r      <= NO_ADDR_CHECK || (usb_in_c1[6:0] == cfg_usb_addr);
+            rx_error_r      <= 1'b0;
+          end
           valid_transaction <= NO_ADDR_CHECK || (usb_in_c1[6:0] == cfg_usb_addr);
         end else begin
           valid_transaction <= 1'b0;
@@ -1190,6 +1233,8 @@ always @(posedge phy_clk) begin
 
       PS_NONE: begin
         //Does not expect data, just wait for reset
+        if (rx_hold)
+          rx_hold_len <= 1'b1; // token / handshake longer than it should be
       end
 
       endcase
@@ -1201,10 +1246,18 @@ always @(posedge phy_clk) begin
       if (rx_ps == PS_DATA) begin
         if (bytepos >= 2'b10) begin
           axis_usb_rx_data  <= {(bytepos == 2'b10) ? 4'h0 : usb_in_c3[7:4], usb_in_c3[3:0]};
-          axis_usb_rx_valid <= 1'b1; 
+          rx_valid_r        <= 1'b1; 
           axis_usb_rx_last  <= 1'b1;
-          axis_usb_rx_error <= rx_err_seen | crc16_nok;
+          rx_error_r        <= rx_err_seen | crc16_nok;
         end
+      end
+
+      if (rx_hold) begin
+        // held beat given now (rx_hold_out), an error blocks the DATA /
+        // handshake that follows
+        rx_hold <= 1'b0;
+        if (rx_hold_err)
+          valid_transaction <= 1'b0;
       end
 
       rx_ps <= PS_NONE;
