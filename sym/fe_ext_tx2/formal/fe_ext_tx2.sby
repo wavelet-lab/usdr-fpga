@@ -1,0 +1,218 @@
+# SymbiYosys flow for fe_ext_tx2 (complete TX path)
+#   sby -f fe_ext_tx2.sby                    # all tasks
+#   sby -f fe_ext_tx2.sby prove_ch8_12
+#
+# Task names: chN = RAW_CHANS (16-bit lanes), 16 / 12 / 3x16 = packing mode.
+#   prove_* : AXI-S on every internal link, exact per-burst beat counts / last /
+#             tags / lbcnt / lccnt at every stage, time-descriptor pairing,
+#             no gap in a played burst, no lost proc_idx (A1, B1..B5),
+#             unbounded (rIC3) on a reduced space: <= 2 RAM words per burst
+#             (any byte count / partial last word), <= 2 bursts outstanding.
+#             prove_ch4_16 PASS in 5 h (rIC3, 32 cores shared).
+#   data_*  : every output bit of a played burst == predicted RAM bit (D1),
+#             plus A1 including data bits, bounded (smtbmc yices, depth 28:
+#             first DAC beat is ~20 cycles after reset; BMC slows sharply
+#             beyond ~25 steps)
+#   cover_* : reachability (play, skip, RAM reader truncation, D1 check)
+#   pcover_*: same covers on the reduced prove_* space (non-vacuity of the
+#             proof). Truncation / lead covers are unreachable there by
+#             construction, so sby reports FAIL; check the reached list.
+#   trunc_* : as data_* with up to 16 RAM words per burst, so a burst can still be
+#             read when data_txsync_out aborts it: RAM reader truncation path
+#   tcover_*: reachability of the truncation path
+#   lead_*  : how far the RAM reader runs ahead of data_txsync_out at an abort
+#             (abort tag aliasing margin for DAC_CMD_WIDTH)
+#   async_* : prove with ASYNC_CLK=1 (CDC FIFOs / gray counter in the loop)
+#   bug_*   : known issues, expected to FAIL (see README.md):
+#             rst  - dac_ready low right after reset: stale time_check_trigger
+#                    starts a burst with no time descriptor (data_txsync_out)
+#             pidx - m_proc_idx_ready stalled: proc_idx notification lost
+#                    (data_packeter_rb)
+#             w1   - 1-word burst: RAM reader never ends it (data_packeter_rb)
+#             tag1 - DAC_CMD_WIDTH=1 (module default): an abort of a late burst
+#                    truncates a later burst with the same tag in the RAM reader
+# Configuration (active lanes, ANY shuffle register values) and every
+# descriptor (size in whole frames, timestamp, discard) are free; dac_ready,
+# dac_sync, m_proc_idx_ready are free. Both clock domains run on one clock.
+
+[tasks]
+prove_ch4_16     prove ch4  m16
+prove_ch4_12     prove ch4  m12
+prove_ch4_3x16   prove ch4  m3x16
+prove_ch8_16     prove ch8  m16
+prove_ch8_12     prove ch8  m12
+prove_ch8_3x16   prove ch8  m3x16
+prove_ch16_16    prove ch16 m16
+prove_ch16_12    prove ch16 m12
+prove_ch16_3x16  prove ch16 m3x16
+data_ch4_16      data  ch4  m16
+data_ch4_12      data  ch4  m12
+data_ch4_3x16    data  ch4  m3x16
+data_ch8_16      data  ch8  m16
+data_ch8_12      data  ch8  m12
+data_ch8_3x16    data  ch8  m3x16
+data_ch16_16     data  ch16 m16
+data_ch16_12     data  ch16 m12
+data_ch16_3x16   data  ch16 m3x16
+cover_ch4_12     cover ch4  m12
+cover_ch16_3x16  cover ch16 m3x16
+pcover_ch4_16    cover ch4  m16   pcov
+async_ch8_12     prove ch8  m12   async
+trunc_ch4_16     trunc ch4  m16
+trunc_ch4_12     trunc ch4  m12
+trunc_ch8_3x16   trunc ch8  m3x16
+tcover_ch4_12    tcover ch4 m12
+lead_ch4_16      lead  ch4  m16
+bug_rst_ch4_16   bug   ch4  m16   rst
+bug_pidx_ch4_16  bug   ch4  m16   pidx
+bug_w1_ch4_16    bug   ch4  m16   w1
+bug_tag1_ch4_16  bug   ch4  m16   tag1
+
+[options]
+prove: mode prove
+data: mode bmc
+data: depth 28
+cover: mode cover
+cover: depth 40
+trunc: mode bmc
+trunc: depth 32
+lead: mode cover
+lead: depth 40
+tcover: mode cover
+tcover: depth 48
+bug: mode bmc
+bug: depth 40
+bug: expect fail
+
+[engines]
+prove: aiger rIC3
+data: smtbmc yices
+cover: smtbmc yices
+bug: smtbmc yices
+trunc: smtbmc yices
+tcover: smtbmc yices
+lead: smtbmc yices
+
+[script]
+read_verilog -formal fe_ext_tx2.v data_packeter_rb.v data_unpacker2.v data_expander.v data_shuffle2.v data_txsync_out.v
+read_verilog -formal axis_opt_pipeline.v axis_opt_cc_fifo.v axis_fifo.v srl_ra.v SRL16E.v SRLC32E.v
+read_verilog -formal -DSYM axis_cc_fifo.v cc_counter.v synchronizer.v ram_sxp.v ram_sxp_sym.v
+prove: read_verilog -formal -sv fv_fe_ext_tx2.sv
+trunc: read_verilog -formal -sv -DFV_DATA fv_fe_ext_tx2.sv
+lead:  read_verilog -formal -sv fv_fe_ext_tx2.sv
+tcover: read_verilog -formal -sv -DFV_DATA fv_fe_ext_tx2.sv
+bug:   read_verilog -formal -sv fv_fe_ext_tx2.sv
+cover: read_verilog -formal -sv -DFV_DATA fv_fe_ext_tx2.sv
+data:  read_verilog -formal -sv -DFV_DATA fv_fe_ext_tx2.sv
+ch4:  chparam -set RAW_CHANS 4  fv_fe_ext_tx2
+ch8:  chparam -set RAW_CHANS 8  fv_fe_ext_tx2
+ch16: chparam -set RAW_CHANS 16 fv_fe_ext_tx2
+m16:   chparam -set MODE 0 fv_fe_ext_tx2
+m12:   chparam -set MODE 1 fv_fe_ext_tx2
+m3x16: chparam -set MODE 2 fv_fe_ext_tx2
+prove: chparam -set MAXOUT 2 -set WL 1 fv_fe_ext_tx2
+data:  chparam -set ADDR_FREE 1 fv_fe_ext_tx2
+trunc: chparam -set WL 4 -set ADDR_FREE 1 fv_fe_ext_tx2
+tcover: chparam -set WL 4 fv_fe_ext_tx2
+async: chparam -set ASYNC 1 fv_fe_ext_tx2
+rst:   chparam -set RST_RDY 0 fv_fe_ext_tx2
+pidx:  chparam -set PIDX_FREE 1 fv_fe_ext_tx2
+tag1:  chparam -set CMDW 1 fv_fe_ext_tx2
+w1:    chparam -set MINW 1 fv_fe_ext_tx2
+pcov:  chparam -set MAXOUT 2 -set WL 1 fv_fe_ext_tx2
+hierarchy -top fv_fe_ext_tx2
+proc
+flatten
+opt_clean
+connect -set f_dtn_valid   \dut.descr_time_n_valid
+connect -set f_dtn_ready   \dut.descr_time_n_ready
+connect -set f_dtn_data    \dut.descr_time_n_data
+connect -set f_dan_valid   \dut.descr_addr_n_valid
+connect -set f_dan_ready   \dut.descr_addr_n_ready
+connect -set f_dan_data    \dut.descr_addr_n_data
+connect -set f_dt_valid    \dut.descr_time_valid
+connect -set f_dt_ready    \dut.descr_time_ready
+connect -set f_dt_data     \dut.descr_time_data
+connect -set f_da_valid    \dut.descr_addr_valid
+connect -set f_da_ready    \dut.descr_addr_ready
+connect -set f_da_data     \dut.descr_addr_data
+connect -set f_rb_valid    \dut.rbbuff_valid
+connect -set f_rb_ready    \dut.rbbuff_ready
+connect -set f_rb_last     \dut.rbbuff_last
+connect -set f_rb_tag      \dut.rbbuff_tag
+connect -set f_rb_lb       \dut.rbbuff_rlbcnt
+connect -set f_up_valid    \dut.unpacker_valid
+connect -set f_up_ready    \dut.unpacker_ready
+connect -set f_up_last     \dut.unpacker_last
+connect -set f_up_tag      \dut.unpacker_tag
+connect -set f_up_lccnt    \dut.unpacker_lccnt
+connect -set f_ex_valid    \dut.expander_valid
+connect -set f_ex_ready    \dut.expander_ready
+connect -set f_ex_last     \dut.expander_last
+connect -set f_ex_tag      \dut.expander_tag
+connect -set f_s0_valid    \dut.data_shuffle2.st0_out_valid
+connect -set f_s0_ready    \dut.data_shuffle2.st0_out_ready
+connect -set f_s0_last     \dut.data_shuffle2.st0_out_last
+connect -set f_s0_tag      \dut.data_shuffle2.st0_out_tag
+connect -set f_sh_valid    \dut.shuffle_valid
+connect -set f_sh_ready    \dut.shuffle_ready
+connect -set f_sh_last     \dut.shuffle_last
+connect -set f_sh_tag      \dut.shuffle_tag
+connect -set f_bf_valid    \dut.buffer_valid
+connect -set f_bf_ready    \dut.buffer_ready
+connect -set f_bf_last     \dut.buffer_last
+connect -set f_bf_tag      \dut.buffer_tag
+connect -set f_tx_state    \dut.data_txsync_out.state
+connect -set f_tx_trig     \dut.data_txsync_out.time_check_trigger
+connect -set f_pi_valid    \dut.data_packeter_rb.m_proc_idx_valid_clk
+connect -set f_pi_ready    \dut.data_packeter_rb.m_proc_idx_ready_clk
+connect -set f_cfg_expand  \dut.cfg_expand
+connect -set f_cfg_fmt12   \dut.cfg_fmt12
+connect -set f_cfg_fmt16x3 \dut.cfg_fmt16x3
+connect -set f_cfg_shuffle \dut.cfg_shuffle
+data:  connect -set f_rb_data \dut.rbbuff_data
+data:  connect -set f_up_data \dut.unpacker_data
+data:  connect -set f_ex_data \dut.expander_data
+data:  connect -set f_s0_data \dut.data_shuffle2.st0_out_data
+data:  connect -set f_sh_data \dut.shuffle_data
+data:  connect -set f_bf_data \dut.buffer_data
+cover: connect -set f_rb_data \dut.rbbuff_data
+trunc: connect -set f_rb_data \dut.rbbuff_data
+tcover:connect -set f_rb_data \dut.rbbuff_data
+cover: connect -set f_up_data \dut.unpacker_data
+trunc: connect -set f_up_data \dut.unpacker_data
+tcover:connect -set f_up_data \dut.unpacker_data
+cover: connect -set f_ex_data \dut.expander_data
+trunc: connect -set f_ex_data \dut.expander_data
+tcover:connect -set f_ex_data \dut.expander_data
+cover: connect -set f_s0_data \dut.data_shuffle2.st0_out_data
+trunc: connect -set f_s0_data \dut.data_shuffle2.st0_out_data
+tcover:connect -set f_s0_data \dut.data_shuffle2.st0_out_data
+cover: connect -set f_sh_data \dut.shuffle_data
+trunc: connect -set f_sh_data \dut.shuffle_data
+tcover:connect -set f_sh_data \dut.shuffle_data
+cover: connect -set f_bf_data \dut.buffer_data
+trunc: connect -set f_bf_data \dut.buffer_data
+tcover:connect -set f_bf_data \dut.buffer_data
+prep -top fv_fe_ext_tx2
+
+[files]
+../../../lib/fe/fe_ext_tx2.v
+../../../lib/fe/data_packeter_rb.v
+../../../lib/fe/data_unpacker2.v
+../../../lib/fe/data_expander.v
+../../../lib/fe/data_shuffle2.v
+../../../lib/fe/data_txsync_out.v
+../../../lib/bus/axis_opt_pipeline.v
+../../../lib/cc/axis_opt_cc_fifo.v
+../../../lib/mem/axis_fifo.v
+../../../lib/mem/srl_ra.v
+../../xilinx/SRL16E.v
+../../xilinx/SRLC32E.v
+../../../lib/cc/axis_cc_fifo.v
+../../../lib/cc/cc_counter.v
+../../../lib/cc/synchronizer.v
+../../../lib/mem/ram_sxp.v
+../../lib/ram_sxp_sym.v
+../../../hw/axi_helpers.vh
+fv_fe_ext_tx2.sv
