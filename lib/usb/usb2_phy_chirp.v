@@ -42,7 +42,9 @@
 //     40h  HS, OpMode normal, after the third J; HS idle when the PHY
 //          reports squelch (stat_usb_hs)
 //     no / bad host chirp: 45h, wait 4.3 us and for J, back to FS idle.
-//   HS idle: squelch for 3.0 ms (T_WTREV) -> 45h, after 273 us (T_WTRSTHS)
+//   HS idle: idle bus for 3.0 ms (T_WTREV): squelch and no RxActive (a ULPI
+//     PHY may report an HS packet only by RxActive, with squelch in every
+//     RXCMD) -> 45h, after 273 us (T_WTRSTHS)
 //     SE0 is a new bus reset (chirp again), J is suspend. Disabled when SYM
 //     is defined (simulation without an idle bus model).
 //   FS idle: J for 3.0 ms is suspend.
@@ -346,6 +348,8 @@ ila_1 ila_1(
 );
 */
 
+reg       utmi_rxactive;
+
 always @(posedge phy_clk) begin
   if (reset) begin
     phyctrl_state       <= STCHIRP_RESET;
@@ -554,7 +558,7 @@ always @(posedge phy_clk) begin
 
 
     STCHIRP_HS_IDLE: begin
-      if (utmi_linestate == LS_SQUELCH) begin
+      if (utmi_linestate == LS_SQUELCH && !utmi_rxactive) begin
         if (!T0_active) begin
           T0_reset          <= 1'b1;
           T0_active         <= 1'b1;
@@ -713,7 +717,7 @@ wire   tx_take      = (state == ST_TX_DATA) && phy_nxt && ~phy_dir;
 
 assign usb_out_ready = usb_out_flush_active || tx_pkt_ok || tx_take;
 
-reg       utmi_rxactive;
+//reg       utmi_rxactive;
 reg       utmi_rxerror;
 reg       utmi_hostdisconnect;
 reg       utmi_changed;

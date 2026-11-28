@@ -74,7 +74,11 @@
 //   F (0x20) chirp / reset / suspend timing (real timers, 60 MHz):
 //     F1 reset detection from FS idle or suspend: SE0 for >= 2.5 us
 //     F3 no downstream chirp: FS revert >= 1.0 ms after the chirp ended
-//     F4 HS -> FS revert only after >= 3.0 ms of squelch (T_WTREV)
+//     F4 HS -> FS revert only after >= 3.0 ms of an idle bus (T_WTREV):
+//        line state squelch and no packet received (RxActive as decoded
+//        from the bus). A ULPI PHY may signal an HS packet (SOF every
+//        125 us) only by RxActive at the turnaround, with every RXCMD
+//        still reporting squelch: such traffic is bus activity
 //     F5 FS suspend only after >= 3.0 ms without SE0
 //     F6 after the HS -> FS revert the line is sampled >= 100 us later
 //        (T_WTRSTHS)
@@ -674,8 +678,8 @@ end
 
 // environment / link-reset consistency helpers (shared by C and D)
 always @(*) begin
-  if (CK_HD || CK_HC) assert(f_past_valid != init);   // cycle 0 <=> reset
-  if (f_past_valid && (CK_HD || CK_HC)) begin
+  if (CK_HD || CK_HC || CK_HE) assert(f_past_valid != init);   // cycle 0 <=> reset
+  if (f_past_valid && (CK_HD || CK_HC || CK_HE)) begin
     if (dir && dir_d && nxt) assert(r_act);
     if ((pm == P_TX && !cmd_acc) || pm == P_RC) assert(nxt && !dir && !dir_d);
     if (pm == P_IDLE) assert(!nxt);
@@ -732,6 +736,8 @@ reg  [3:0]  fsm_d = 4'd0;
 reg  [1:0]  ls_d = 2'b11;
 reg  [17:0] ls_run = 18'd0, ls_run_d = 18'd0;    // cycles p_ls unchanged
 reg  [17:0] nse0_run = 18'd0, nse0_d = 18'd0;    // cycles p_ls != SE0
+reg  [17:0] hsq_run = 18'd0, hsq_d = 18'd0;      // cycles HS bus idle: squelch, no RxActive
+reg         r_act_d = 1'b0;
 reg  [17:0] st_cnt = 18'd0, st_cnt_d = 18'd0;    // cycles in this chirp FSM state
 reg  [17:0] since_chirp = 18'd0;                 // since leaving FS_CHIRP_K
 reg  [1:0]  pairs = 2'd0;
@@ -748,6 +754,9 @@ always @(posedge clk) begin
   st_cnt_d <= st_cnt;
   ls_run   <= (p_ls != ls_d) ? 18'd0 : (ls_run == SAT) ? SAT : ls_run + 1'b1;
   nse0_run <= (p_ls == 2'b00) ? 18'd0 : (nse0_run == SAT) ? SAT : nse0_run + 1'b1;
+  hsq_d    <= hsq_run;
+  r_act_d  <= r_act;
+  hsq_run  <= (p_ls != 2'b00 || r_act) ? 18'd0 : (hsq_run == SAT) ? SAT : hsq_run + 1'b1;
   st_cnt   <= (p_fsm != fsm_d) ? 18'd0 : (st_cnt == SAT) ? SAT : st_cnt + 1'b1;
   // chirp end: restart counting (the K / J rules still apply in this cycle)
   hk_b    = (p_fsm == FSM_WAIT_K && fsm_d == FSM_CHIRP_K) ? 1'b0 : hk;
@@ -774,7 +783,8 @@ always @(*) begin
       // F3
       if (p_fsm == FSM_ROLLBACK) assert(since_chirp >= 18'd60000);
       // F4
-      if (p_fsm == FSM_HS_CHECK) assert(fsm_d == FSM_HS_IDLE && ls_d == 2'b00 && ls_run_d >= 18'd180000);
+      if (p_fsm == FSM_HS_CHECK)
+        assert(fsm_d == FSM_HS_IDLE && ls_d == 2'b00 && !r_act_d && hsq_d >= 18'd180000);
       // F5
       if (p_fsm == FSM_SUSPENDED && fsm_d == FSM_FS_IDLE) assert(nse0_d >= 18'd180000);
       // F6
@@ -827,8 +837,12 @@ always @(*) begin
     // T0 counts a constant line state
     // (while a timer runs, the previous cycle had the line state it counts,
     //  else the DUT would have reset the timer)
-    if ((p_fsm == FSM_HS_IDLE || p_fsm == FSM_SUSPENDED || (p_fsm == FSM_FS_IDLE && p_t0s)) && t0_on)
+    if ((p_fsm == FSM_SUSPENDED || (p_fsm == FSM_FS_IDLE && p_t0s)) && t0_on)
       assert(ls_d == 2'b00 && (ls_run == SAT || {2'b00, ls_run} >= p_t0 + 1'b1));
+    // HS idle: T0 counts an idle bus (squelch and no RxActive)
+    assert(p_rxact == r_act);
+    if (p_fsm == FSM_HS_IDLE && t0_on)
+      assert(ls_d == 2'b00 && !r_act_d && (hsq_run == SAT || {2'b00, hsq_run} >= p_t0 + 1'b1));
     if (p_fsm == FSM_FS_IDLE && !p_t0s && t0_on)
       assert(ls_d != 2'b00 && (nse0_run == SAT || {2'b00, nse0_run} >= p_t0 + 1'b1));
     // T1 counts a constant K / J, pairs counted by the harness
