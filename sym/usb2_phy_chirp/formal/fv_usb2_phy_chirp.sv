@@ -69,6 +69,11 @@
 //     (cleared by a bad token / PID); DATA -> {0, PID}, payload without
 //     CRC16, error on the last beat for RxError or bad CRC16. Latency 2,
 //     payload byte i is delivered when byte i + 3 arrives (or at the end).
+//     HOLD_LAST = 1 (DUT RX_HOLD_LAST = 1): token / handshake beats are given
+//     in the cycle the end of the packet is seen (combinational), error =
+//     RxError during the packet or bytes after the token / PID; an error
+//     clears the device's ownership of the transaction. HOLD_LAST = 0: given
+//     at their last byte (latency 2), error 0.
 //   E (0x10) chirp: the device switches to HS (Function Control 40h path,
 //     STCHIRP_HS_RESET) only after K-J-K-J-K-J, each >= 2.5 us (150 cycles)
 //   F (0x20) chirp / reset / suspend timing (real timers, 60 MHz):
@@ -94,7 +99,8 @@
 module fv_usb2_phy_chirp #(
     parameter [15:0] CHECK = 16'h004f,
     parameter       ABORT = 1,
-    parameter       COVER_HS = 0       // cover set: 0 basic, 1 needs HS (deep)
+    parameter       COVER_HS = 0,      // cover set: 0 basic, 1 needs HS (deep)
+    parameter       HOLD_LAST = 1      // DUT RX_HOLD_LAST (passed to it)
 )(
     input  wire       clk,
     // PHY choices
@@ -141,7 +147,7 @@ wire       usb_out_ready;
 wire       stat_usb_hs, stat_phy_ready, stat_usb_reset, host_disconnected;
 wire [9:0] debug_state;
 
-usb2_phy_chirp #(.NO_ADDR_CHECK(0)) dut (
+usb2_phy_chirp #(.NO_ADDR_CHECK(0), .RX_HOLD_LAST(HOLD_LAST)) dut (
   .phy_clk(clk),
   .phy_do(phy_do), .phy_di(di), .phy_doe(phy_doe),
   .phy_dir(dir), .phy_nxt(nxt), .phy_stp(phy_stp),
@@ -593,6 +599,11 @@ reg         rq_pid_seen = 1'b0;
 reg  [15:0] rq_crc = 16'hffff;
 reg         rq_vt = 1'b0;               // device owns the transaction
 reg         rq_err = 1'b0;              // RxError during the packet
+reg         rq_hold = 1'b0;             // token / handshake beat waiting for the end
+reg  [7:0]  rq_hd = 8'h00;              // its data
+reg         rq_hlen = 1'b0;             // byte(s) after it: packet too long
+wire        h_out   = rq_hold && q_end;  // held beat given now (combinational)
+wire        h_err   = rq_err || ref_rxerr || rq_hlen;
 
 wire        pid_ok   = (~q_di[7:4] == q_di[3:0]);
 wire        tok_ok   = (crc5({q_di[2:0], rq_h1}) == q_di[7:3]) && (rq_h1[6:0] == cfg_usb_addr);
@@ -606,14 +617,14 @@ always @(*) begin
   if (q_data) begin
     case (rq_ps)
     PS_PID:
-      if (pid_ok && (q_di[3:0] == R_PID_ACK || q_di[3:0] == R_PID_NAK ||
+      if (!HOLD_LAST && pid_ok && (q_di[3:0] == R_PID_ACK || q_di[3:0] == R_PID_NAK ||
                      q_di[3:0] == R_PID_STALL || q_di[3:0] == R_PID_NYET)) begin
         x_v = rq_vt; x_d = {4'h0, q_di[3:0]}; x_l = 1'b1;
       end
     PS_DATA:
       if (rq_bpos >= 2'd2) begin x_v = 1'b1; x_d = rq_out3; end
     PS_TOKEN_B1:
-      if (tok_ok) begin x_v = 1'b1; x_d = {q_di[2:0], rq_h1[7], rq_h2[3:0]}; x_l = 1'b1; end
+      if (!HOLD_LAST && tok_ok) begin x_v = 1'b1; x_d = {q_di[2:0], rq_h1[7], rq_h2[3:0]}; x_l = 1'b1; end
     default: ;
     endcase
   end
@@ -632,9 +643,10 @@ always @(posedge clk) begin
 
   if (rst) begin
     rq_ps <= PS_NONE; rq_bpos <= 2'd0; rq_vt <= 1'b0; rq_err <= 1'b0;
+    rq_hold <= 1'b0; rq_hlen <= 1'b0;
   end else begin
     rq_err <= q_start ? ref_rxerr : (rq_err | ref_rxerr);
-    if (q_start) rq_ps <= PS_PID;
+    if (q_start) begin rq_ps <= PS_PID; rq_hold <= 1'b0; rq_hlen <= 1'b0; end
     if (q_data) begin
       rq_h1 <= q_di; rq_h2 <= rq_h1; rq_h3 <= rq_h2;
       if (rq_nb != 2'd3) rq_nb <= rq_nb + 1'b1;
@@ -647,7 +659,10 @@ always @(posedge clk) begin
         if (!pid_ok) begin
           rq_ps <= PS_ERROR; rq_vt <= 1'b0;
         end else case (q_di[3:0])
-          R_PID_ACK, R_PID_NAK, R_PID_STALL, R_PID_NYET: rq_ps <= PS_NONE;
+          R_PID_ACK, R_PID_NAK, R_PID_STALL, R_PID_NYET: begin
+                     rq_ps <= PS_NONE;
+                     if (HOLD_LAST) begin rq_hold <= rq_vt; rq_hd <= {4'h0, q_di[3:0]}; end
+                   end
           R_PID_DATA0, R_PID_DATA1, R_PID_DATA2, R_PID_MDATA:
                      rq_ps <= rq_vt ? PS_DATA : PS_NONE;
           R_PID_OUT, R_PID_IN, R_PID_SETUP, R_PID_PING: rq_ps <= PS_TOKEN_B0;
@@ -657,21 +672,37 @@ always @(posedge clk) begin
       end
       PS_DATA:     rq_crc <= crc16_upd(rq_crc, q_di);
       PS_TOKEN_B0: rq_ps <= PS_TOKEN_B1;
-      PS_TOKEN_B1: begin rq_ps <= PS_NONE; rq_vt <= tok_ok; end
+      PS_TOKEN_B1: begin
+        rq_ps <= PS_NONE; rq_vt <= tok_ok;
+        if (HOLD_LAST) begin rq_hold <= tok_ok; rq_hd <= {q_di[2:0], rq_h1[7], rq_h2[3:0]}; end
+      end
+      PS_NONE:     if (rq_hold) rq_hlen <= 1'b1;
       PS_SOF_B0:   rq_ps <= PS_SOF_B1;
       PS_SOF_B1:   rq_ps <= PS_NONE;
       default: ;
       endcase
     end
-    if (q_end) rq_ps <= PS_NONE;
+    if (q_end) begin
+      rq_ps <= PS_NONE;
+      if (rq_hold) begin
+        rq_hold <= 1'b0;
+        if (h_err) rq_vt <= 1'b0;
+      end
+    end
   end
 
   if (f_past_valid && !rst && CK_D) begin
-    assert(rx_valid == e1_v);
+    assert(rx_valid == (e1_v || h_out));
+    if (e1_v) assert(!h_out);   // a DATA beat and a held beat never meet
     if (e1_v) begin
       assert(rx_data == e1_d);
       assert(rx_last == e1_l);
       if (e1_l) assert(rx_error == e1_e);
+    end
+    if (h_out) begin
+      assert(rx_data == rq_hd);
+      assert(rx_last);
+      assert(rx_error == h_err);
     end
   end
 end
@@ -700,8 +731,14 @@ end
 (* keep *) wire [2:0]  p_ps;
 (* keep *) wire [1:0]  p_bpos;
 (* keep *) wire [15:0] p_crc16;
+(* keep *) wire        p_hold, p_hlen;
 always @(*) begin
   if (f_past_valid && CK_HD) begin
+    assert(p_hold == rq_hold);
+    assert(p_hlen == rq_hlen);
+    if (rq_hold) assert(rx_data == rq_hd && rx_last);
+    if (rq_hold) assert(rq_ps == PS_NONE);
+    if (!HOLD_LAST) assert(!rq_hold && !rq_hlen);
     // DUT <-> reference
     assert(p_rxact == r_act);
     assert(p_rxerr == ref_rxerr);

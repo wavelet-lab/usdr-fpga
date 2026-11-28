@@ -11,6 +11,8 @@
 #   prove_g   G  PHY mode consistency          (rIC3, timers cut)
 #   prove_e   E  HS only after K-J-K-J-K-J     (k-induction + helpers, real timers)
 #   prove_f   F  reset / chirp / suspend timing (k-induction + helpers, real timers)
+#   bmc_old, prove_d_old   bmc / D with RX_HOLD_LAST = 0 (old RX: token /
+#             handshake beat at the last byte, no error)
 #   cover     reachability: FS rollback, TXCMD collision then a good DATA
 #             packet, register write abort + retry, TX abort + next packet,
 #             RX DATA ok / error, token, handshake, FS FFh abort (depth 40)
@@ -27,6 +29,8 @@ prove_d    prove cut ck_d kind
 prove_g    prove cut ck_g ic3
 prove_e    prove ck_e kind
 prove_f    prove ck_f kind
+bmc_old    bmc   cut old
+prove_d_old prove cut ck_d kind old
 cover      cover cut ck_cover c40
 cover_hs   cover cut ck_cover hs
 
@@ -58,6 +62,7 @@ ck_e:     chparam -set CHECK 16'h0410 fv_usb2_phy_chirp
 ck_f:     chparam -set CHECK 16'h0420 fv_usb2_phy_chirp
 ck_cover: chparam -set CHECK 16'h0080 fv_usb2_phy_chirp
 hs:       chparam -set COVER_HS 1 fv_usb2_phy_chirp
+old:      chparam -set HOLD_LAST 0 fv_usb2_phy_chirp
 prep -top fv_usb2_phy_chirp
 flatten
 connect -nounset -set p_state  dut.state
@@ -82,6 +87,8 @@ connect -nounset -set p_d3         dut.usb_in_data_3
 connect -nounset -set p_ps         dut.rx_ps
 connect -nounset -set p_bpos       dut.bytepos
 connect -nounset -set p_crc16      dut.crc16_data
+connect -nounset -set p_hold       dut.rx_hold
+connect -nounset -set p_hlen       dut.rx_hold_len
 connect -nounset -set p_txreg      dut.tx_reg
 connect -nounset -set p_txacc      dut.tx_acc
 connect -nounset -set p_txerr      dut.phy_usb_out_txerror
