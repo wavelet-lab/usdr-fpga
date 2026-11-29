@@ -26,6 +26,10 @@
 //     transaction (an ACK only where no IN is open in the device, i.e. not
 //     right after a stray DATA that follows a device DATA packet).
 //     SETUP_ANY = 1: SETUP to EP != 0. ISO = 1: DATA2 / MDATA.
+//     RXE = 1: tokens / handshakes the PHY flagged with RxError
+//     (usb2_phy_chirp RX_HOLD_LAST: the beat with error, at the end of the
+//     packet), anywhere a packet may start: the device ignores them (no
+//     response; an open transaction ends, an ACK is not taken).
 //   * PHY TX: ready free; if it takes a byte while valid is low (underrun)
 //     it flushes (ready = 1) up to the last byte, the packet is damaged.
 //   * mmfifo: the BRAM port of usb2_ulpi_usbeps: writes always ready, a
@@ -106,7 +110,8 @@ module fv_usb2_tran_if #(
     parameter        G_MIN     = 3,
     parameter        UPD_STALL = 3,
     parameter        REQ_SET   = 0,     // 1: SETUP data is one of the requests of req_byte()
-    parameter        EASY      = 0      // 1: PHY / frontends always ready, no cnffifo, no beat gaps
+    parameter        EASY      = 0,     // 1: PHY / frontends always ready, no cnffifo, no beat gaps
+    parameter        RXE       = 1      // 1: flagged (RxError) tokens / handshakes, see the header
 )(
     input  wire        clk,
     // host / PHY RX choices
@@ -349,13 +354,14 @@ wire c_dat = c_d01 || c_dx;
 assign rx_valid = h_start || h_beat;
 assign rx_data  = h_start ? {c_tok ? c_ep : 4'h0, c_pid} : c_byte;
 assign rx_last  = h_start ? (!c_dat || c_len == 0) : (h_rem == 4'd1);
-assign rx_error = rx_last && (h_start ? (c_dat && c_err) : hp_err);
+assign rx_error = rx_last && (h_start ? c_err : hp_err);   // !c_dat: flagged token / handshake (RXE)
 
 // current packet (start cycle or payload beats)
 wire [3:0] pk_pid = h_start ? c_pid : hp_pid;
 wire [3:0] pk_ep  = h_start ? c_ep  : hp_ep;
 wire [3:0] pk_n   = h_start ? c_len : hp_n;
-wire       pk_err = h_start ? (c_dat && c_err) : hp_err;
+wire       pk_err = h_start ? c_err : hp_err;
+wire       pk_flag = pk_err && !is_dat01(pk_pid) && !is_datx(pk_pid);   // flagged token / handshake: ignored
 wire       hp_end = rx_valid && rx_last;
 wire       pay    = h_beat;                          // payload beat, index h_idx
 
@@ -395,9 +401,13 @@ always @* if (h_start) begin
   assume(c_tok || c_d01 || c_hsk || (ISO && c_dx));
   if (!c_dat) assume(c_len == 0);
   if (c_dat)  assume(c_len <= MAXN);
-  if (!c_dat) assume(!c_err);
+  if (!c_dat && !RXE) assume(!c_err);
   if (c_pid == R_PID_SETUP && !SETUP_ANY) assume(c_ep == 0);
   if (rp_fe) assume(!(c_tok && tok_fe));
+end
+// the sequence rules below are for packets the device sees (a flagged
+// token / handshake may be anything the PHY received)
+always @* if (h_start && !(RXE && c_err && !c_dat)) begin
   // ACK only after a good device DATA packet; FUZZ: also where no IN is open
   if (c_pid == R_PID_ACK) assume((ctx == X_INDATA && !d_bad) ||
                                  (FUZZ && ctx != X_INDATA && ctx != X_STRAY && !in_open));
@@ -420,7 +430,7 @@ always @(posedge clk) begin
   end else begin
     h_quiet <= rx_valid ? 8'd0 : (h_quiet == 8'hff ? h_quiet : h_quiet + 1'b1);
     if (h_start) begin
-      hp_pid <= c_pid; hp_ep <= c_ep; hp_n <= c_len; hp_err <= c_dat && c_err;
+      hp_pid <= c_pid; hp_ep <= c_ep; hp_n <= c_len; hp_err <= c_err;
       h_idx  <= 4'd0;
       h_rem  <= c_len;
       h_busy <= c_dat && c_len != 0;
@@ -540,11 +550,11 @@ wire [10:0] o_bcnt = bcnt({4'h0, ctx_n});
 // events
 wire ev_setup_ack = d_start && ctx == X_WHS && ctx_setup0 && dp == R_PID_ACK;
 wire ev_out_new   = d_start && ctx == X_WHS && ctx_fe_out && may_hs && dp == R_PID_ACK && o_new && !o_stall0 && fe_ok;
-wire ev_in_ack    = hp_end && pk_pid == R_PID_ACK && ctx == X_INDATA;
+wire ev_in_ack    = hp_end && pk_pid == R_PID_ACK && ctx == X_INDATA && !pk_flag;
 wire ev_in_fe     = ev_in_ack && ctx_fe_in && fe_ok;
 wire ev_ep0_ack   = ev_in_ack && ctx_ep == 0 && r_val;
 wire ev_status    = ev_ep0_ack && !bm[7] && d_n == 0;              // control-write status stage
-wire ev_setup_tok = hp_end && pk_pid == R_PID_SETUP && pk_ep == 0;
+wire ev_setup_tok = hp_end && pk_pid == R_PID_SETUP && pk_ep == 0 && !pk_flag;
 wire cnf_fe       = cnf_acc && cnf_ep == FE;
 wire signed [11:0] m_dlen_cnf = (cnf_fe && fe_ok && !cnf_stmsg) ? $signed({{3{cnf_lenz[8]}}, cnf_lenz}) + 12'sd1 : 12'sd0;
 wire signed [11:0] m_dlen_out = ev_out_new ? $signed({2'b00, o_need})  : 12'sd0;
@@ -565,7 +575,7 @@ always @(posedge clk) begin
     if (cyc1) m_known <= 1'b1;
     resp_cnt <= (resp_cnt == 6'h3f) ? resp_cnt : resp_cnt + 1'b1;
     if (updfifo_valid) upd_seen <= 1'b1;
-    t_dec <= hp_end && is_tok(pk_pid);
+    t_dec <= hp_end && is_tok(pk_pid) && !pk_flag;
     if (t_dec) begin t_len0 <= m_len; t_stall0 <= m_stall; e0o_st <= p_ef_all[0]; e0i_st <= p_ef_all[16*12]; end
     r_buf    <= r_buf_nx;
 
@@ -585,7 +595,11 @@ always @(posedge clk) begin
     if (pay && h_idx == K) m_kbyte <= rx_data;
     if (hp_end) begin
       resp_cnt <= 0;
-      if (is_tok(pk_pid)) begin
+      if (pk_flag) begin
+        // flagged token / handshake: ignored, the open transaction ends
+        ctx     <= X_NONE;
+        in_open <= 1'b0;
+      end else if (is_tok(pk_pid)) begin
         ctx       <= (pk_pid == R_PID_IN) ? X_WIN : (pk_pid == R_PID_PING) ? X_WPING : X_WDATA;
         ctx_ep    <= pk_ep;
         ctx_in    <= (pk_pid == R_PID_IN);
