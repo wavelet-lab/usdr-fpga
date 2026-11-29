@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: CERN-OHL-P
+#
+# Copyright 2026 Wavelet Lab
+#
+# USDR PROJECT
+#
+# DUT internals <-> harness (connected after flatten)
+# BRAM model: global clock and the clock enables of its two ports
+connect -nounset -set dut.blk_mem_gen_usb.fv_gclk gclk
+connect -nounset -set dut.blk_mem_gen_usb.fv_tick_a phy_tick
+connect -nounset -set dut.blk_mem_gen_usb.fv_tick_b sys_tick
+connect -nounset -set p_bram_coll dut.blk_mem_gen_usb.fv_collision
+connect -nounset -set p_bram_oob dut.blk_mem_gen_usb.fv_oob
+connect -nounset -set p_hs dut.cfg_usb_highspeed
+# cnffifo (clk -> phy_clk)
+connect -nounset -set p_cnf_winc  dut.async_cnffifo_q.genblk1.cc_fifo.rclk_addr_inc
+connect -nounset -set p_cnf_waddr dut.async_cnffifo_q.genblk1.cc_fifo.rclk_rx_addr
+connect -nounset -set p_cnf_rinc  dut.async_cnffifo_q.genblk1.cc_fifo.tclk_addr_inc
+connect -nounset -set p_cnf_raddr dut.async_cnffifo_q.genblk1.cc_fifo.tclk_tx_addr
+connect -nounset -set p_cnf_wgray dut.async_cnffifo_q.genblk1.cc_fifo.rx_addr_cc.iclk_counter_gray
+connect -nounset -set p_cnf_rgray dut.async_cnffifo_q.genblk1.cc_fifo.tx_addr_cc.iclk_counter_gray
+connect -nounset -set p_cnf_iv dut.axis_cnffifo_valid
+connect -nounset -set p_cnf_ir dut.axis_cnffifo_ready
+connect -nounset -set p_cnf_id dut.axis_cnffifo_data
+connect -nounset -set p_cnf_ov dut.cnffifo_valid
+connect -nounset -set p_cnf_or dut.cnffifo_ready
+connect -nounset -set p_cnf_od dut.cnffifo_data
+# updfifo (phy_clk -> clk)
+connect -nounset -set p_upd_winc  dut.async_updfifo_q.genblk1.cc_fifo.rclk_addr_inc
+connect -nounset -set p_upd_waddr dut.async_updfifo_q.genblk1.cc_fifo.rclk_rx_addr
+connect -nounset -set p_upd_rinc  dut.async_updfifo_q.genblk1.cc_fifo.tclk_addr_inc
+connect -nounset -set p_upd_raddr dut.async_updfifo_q.genblk1.cc_fifo.tclk_tx_addr
+connect -nounset -set p_upd_wgray dut.async_updfifo_q.genblk1.cc_fifo.rx_addr_cc.iclk_counter_gray
+connect -nounset -set p_upd_rgray dut.async_updfifo_q.genblk1.cc_fifo.tx_addr_cc.iclk_counter_gray
+connect -nounset -set p_upd_iv dut.updfifo_valid
+connect -nounset -set p_upd_ir dut.updfifo_ready
+connect -nounset -set p_upd_id dut.updfifo_data
+connect -nounset -set p_upd_ov dut.axis_updfifo_valid
+connect -nounset -set p_upd_or dut.axis_updfifo_ready
+connect -nounset -set p_upd_od dut.axis_updfifo_data

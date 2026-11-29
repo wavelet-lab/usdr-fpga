@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: CERN-OHL-P
+#
+# Copyright 2026 Wavelet Lab
+#
+# USDR PROJECT
+#
+# System level formal verification of usb2_ulpi_usbeps (ULPI <-> AXI-S
+# bridge, EP1 / EP3 IN and OUT), see fv_usb2_ulpi_usbeps.sv.
+#   ./gen_init.sh                       # once / after an RTL change: dut_init.il
+#   ./run_formal.sh                     # default task set
+#   sby -f usb2_ulpi_usbeps.sby bmc_125 # one task
+#
+# Clock ratio: *_125 = clk 125 MHz (CLKMODE 0: exact periods + jitter;
+# CLKMODE 1: 2..3 clk edges per phy_clk period),
+# *_250 = clk 250 MHz (4..5). The BMC depth is in events (clock edges of
+# either domain): ~2.5 steps per phy_clk cycle at 125 MHz, ~4.5 at 250 MHz,
+# so depth 29 = ~11 / ~6 phy_clk cycles from the post-enumeration state.
+#
+# Tasks
+#   bmc_*      mixed traffic: any host transaction order / gaps, lost DATA /
+#              ACK, sources and sinks with any throttling, PHY RXCMDs
+#   full_*     full bus utilization: host transactions back to back with the
+#              minimum gaps, sources always valid, sinks always ready
+#   low_*      low utilization: >= GAP_LOW cycles between host transactions
+#   fuzz_*     host DATA packets with bad CRC16 in addition (mixed traffic)
+#   cover_*    reachability of the data checks (IN / OUT on EP1 / EP3)
+#   Scripted traffic (SCRIPT: fixed transaction sequence SEQ, OUT lengths,
+#   source frames; exact clock periods with a free phase (JIT 0: jitter
+#   makes the deep runs intractable, the bmc_* tasks cover it), symbolic
+#   data), abc bmc3:
+#   sreach_*   expected FAIL: the trace completes the script (IN data on
+#              EP1 / EP3 accepted, OUT data on both sinks): non-vacuity, depth
+#   sfull_*    all checks, full bus utilization
+#   slow_125   all checks, low utilization (sources / sinks throttled)
+#   serr_125   all checks, low utilization, the host loses DATA / ACK
+
+[tasks]
+bmc_125    c125 bmc smt
+bmc_250    c250 bmc smt
+full_125   c125 bmc full smt
+full_250   c250 bmc full smt
+low_125    c125 bmc low smt
+low_250    c250 bmc low smt
+fuzz_125   c125 bmc fuzz smt
+cover_125  c125 cov smt
+cover_250  c250 cov smt
+xa_125     c125 bmc abc
+xr_125     c125 bmc ric3
+sreach_125 c125 scr full reach abc nj
+sreach_250 c250 scr full reach abc nj
+sfull_125  c125 scr full sym abc nj
+sfull_250  c250 scr full sym abc nj
+slow_125   c125 scr low sym abc nj
+serr_125   c125 scr low serr sym abc nj
+
+[options]
+bmc: mode bmc
+# solver time grows steeply with depth: BMC tasks stop at 29 events. Measured
+# (yices, 16 parallel jobs, 4 h limit): low_* reach 29 in 2.5 h; bmc / full /
+# fuzz step 22 alone ~2 h, they end at step 23..26. Scripted abc tasks reach
+# ~155 (125 MHz) / ~165 (250 MHz) events in 4 h, the full script needs > 300.
+bmc: depth 29
+cov: mode cover
+cov: depth 160
+cov: append 0
+scr: mode bmc
+scr: depth 600
+reach: expect fail
+
+[engines]
+smt: smtbmc yices
+abc: abc bmc3
+ric3: aiger rIC3
+
+[script]
+read_rtlil dut_init.il
+read -formal fv_bram.v
+read -formal fv_usb2_ulpi_usbeps.sv
+c125: chparam -set RMIN 2 -set RMAX 3 fv_usb2_ulpi_usbeps
+# PCLK: clk period for CLKMODE 0 (default), RMIN / RMAX: CLKMODE 1
+c125: chparam -set PCLK 24 fv_usb2_ulpi_usbeps
+c250: chparam -set RMIN 4 -set RMAX 5 -set PCLK 12 fv_usb2_ulpi_usbeps
+full: chparam -set TASK 1 fv_usb2_ulpi_usbeps
+low:  chparam -set TASK 2 fv_usb2_ulpi_usbeps
+fuzz: chparam -set FUZZ 1 fv_usb2_ulpi_usbeps
+cov:  chparam -set CHECK 256 fv_usb2_ulpi_usbeps
+scr:  chparam -set SCRIPT 1 fv_usb2_ulpi_usbeps
+reach: chparam -set CHECK 512 fv_usb2_ulpi_usbeps
+sym:  chparam -set SYMDATA 1 fv_usb2_ulpi_usbeps
+serr: chparam -set SERR 1 fv_usb2_ulpi_usbeps
+nj:   chparam -set JIT 0 fv_usb2_ulpi_usbeps
+script prep.ys
+# AIGER engines: no x constants ($shiftx out of range, x defaults)
+abc:  techmap -map +/techmap.v t:$shiftx
+abc:  setundef -anyseq
+ric3: techmap -map +/techmap.v t:$shiftx
+ric3: setundef -anyseq
+
+[files]
+dut_init.il
+fv_bram.v
+fv_usb2_ulpi_usbeps.sv
+probes.ys
+prep.ys
+../../../lib/usb/usb_enums.vh
