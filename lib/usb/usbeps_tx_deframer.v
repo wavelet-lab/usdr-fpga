@@ -182,7 +182,9 @@ always @(posedge clk) begin
                 wrpktsamples    <= 0;
                 bytes           <= ~0;
 
-                timestamp[31:0] <= s_axis_endpoint_tx_data;
+                // Zero-extend: in non-EX mode bits [TX_TIMESTAMP_BITS-1:48] are never written by the header,
+                // but feed packet_late (TX_EX_CORE overwrites them in ST_HEADER_DW2)
+                timestamp       <= s_axis_endpoint_tx_data;
 
                 state           <= state + 1'b1;
             end
