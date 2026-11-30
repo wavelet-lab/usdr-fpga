@@ -79,10 +79,11 @@
 //          tag allocator FIFO never overflows
 //   32  E  Tracked MRd (picked non-deterministically): no descriptor covers
 //          its RAM words before its completion arrived
-//   64  F  Config bus: a buffer post (CNF_T) is never accepted while the
-//          circular engine is held in reset (lost post); it enters both
-//          circ buffer FIFOs (request side, completion side) exactly in the
-//          cycle it is accepted, never otherwise
+//   64  F  Config bus: a buffer post never enters the circular engine while
+//          it is held in reset (lost post); a CNF_T accepted while the DMA is
+//          started enters both circ buffer FIFOs (request side, completion
+//          side) in the cycle it is accepted, and nothing else does; a CNF_T
+//          while stopped is taken at once (dropped), never held
 //   128 G  Buffer counters: requested - completed <= posted - completed <= 32
 //   256 S  Stop: a pending m_tcq request is never withdrawn; after a stop
 //          the only MRd accepted is one already pending before it; the cores
@@ -102,6 +103,7 @@ module fv_dma_tx_wrapper #(
     parameter POST_LIM  = 1,
     parameter REG_GAP   = 2,    // cycles between two register writes (1DW MWr TLP = 2 beats)
     parameter LEN_FIRST = 1,    // CNF_L written after each start before the first CNF_T
+    parameter POST_STOPPED = 0, // 1: CNF_T also while the DMA is stopped (dropped, must not hang the bus)
     parameter CHECK     = 511,
     parameter COVER_ON  = 1
 ) (
@@ -294,6 +296,7 @@ dma_tx_wrapper #(
 (* keep *) wire            p_stop;                 // txdma_stop: cores finishing a stopped session
 (* keep *) wire            p_wr_free, p_pq_r, p_cq_r, p_crc_v, p_cpl_rst;  // circ post gating
 (* keep *) wire            p_pq_v, p_cq_v;         // circ buffer FIFO push valid (ready: p_pq_r / p_cq_r)
+(* keep *) wire            p_cbc_v, p_cbc_r;       // buffer post as seen by circ_dma
 
 wire active_h = !txdma_nactive;     // DMA state set by the host
 wire active   = active_h && p_run && !p_stop;   // ... and the cores running it
@@ -334,7 +337,7 @@ always @* begin
         assume (h_b14 < (1 << (RAW - 3)));
     end
     if (tm_len_valid) begin
-        assume (active_h && fv_lenset);
+        assume (active_h ? fv_lenset : POST_STOPPED);
         if (POST_LIM)
             assume (st_pc < 6'd32);
     end
@@ -676,9 +679,18 @@ if (`CK(32)) begin : ck_e
 end
 if (`CK(64)) begin : ck_f
     always @* if (f_pv) begin
-        assert (!(p_bc_v && p_bc_r && p_dma_rst));
-        assert ((p_pq_v && p_pq_r) == (p_bc_v && p_bc_r));
-        assert ((p_cq_v && p_cq_r) == (p_bc_v && p_bc_r));
+        // a post reaches circ_dma only through an accepted CNF_T, never in
+        // dma_rst; a CNF_T accepted while started reaches circ_dma (only a
+        // post while stopped is dropped)
+        assert (!(p_cbc_v && p_cbc_r && p_dma_rst));
+        assert (!(p_cbc_v && p_cbc_r && !(p_bc_v && p_bc_r)));
+        assert (!(p_bc_v && p_bc_r && !(p_cbc_v && p_cbc_r) && active_h));
+        assert ((p_pq_v && p_pq_r) == (p_cbc_v && p_cbc_r));
+        assert ((p_cq_v && p_cq_r) == (p_cbc_v && p_cbc_r));
+        // CNF_T is never held while the DMA is stopped and the cores are down
+        // (the register bus would hang: the start is a register write too)
+        if (p_bc_v && !active_h && !p_run)
+            assert (p_bc_r);
     end
 end
 if (`CK(128)) begin : ck_g
@@ -721,6 +733,10 @@ if (COVER_ON) begin : covers
         cover (wr_stall && p_cpl_rst);               // by a buffer-done write
         cover (wr_stall_p && p_bc_v && p_bc_r);      // ... and taken right after
         cover (wr_stall_p && p_bc_v && p_bc_r && fv_wrapped);
+    end
+    if (POST_STOPPED) begin : cover_post_stopped
+        always @* if (f_pv)
+            cover (p_bc_v && p_bc_r && !active_h);   // CNF_T while stopped, dropped
     end
     if (STOP != 0) begin : cover_stop
         always @* if (f_pv) begin

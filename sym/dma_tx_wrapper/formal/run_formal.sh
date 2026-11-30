@@ -20,7 +20,7 @@ fi
 all_tasks() { awk '/^\[tasks\]/{f=1;next} /^\[/{f=0} f && NF && $1 !~ /^#/ {print $1}' dma_tx_wrapper.sby; }
 expect=PASS
 case "${1:-}" in
-  "")     mapfile -t tasks < <(all_tasks | grep -E '^(bmc|bmc_.*|cover|stop_idle|stop_any|stale_sweep|stale_stop)$') ;;
+  "")     mapfile -t tasks < <(all_tasks | grep -E '^(bmc|bmc_.*|cover|stop_idle|stop_any|stale_sweep|stale_stop|post_stopped)$') ;;
   issues) mapfile -t tasks < <(all_tasks | grep -E '^(descr_hold|early)$'); expect=FAIL ;;
   *)      tasks=("$@") ;;
 esac

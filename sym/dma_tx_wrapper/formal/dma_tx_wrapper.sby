@@ -23,12 +23,18 @@
 #                stop) and CNF_T may follow the start at once (CNF_L
 #                written before it)
 #   stale_stop   stale_sweep with stops / restarts at any time
+#   post_stopped stop_any, and the host may also write CNF_T while stopped
+#                (taken and dropped; a held CNF_T would hang the register bus)
+#   cover_poststop  cover_stop with CNF_T while stopped: all 16 covers
+#                reached (CNF_T dropped while stopped: step 1; MRd taken after
+#                the stop: 11; drained while stopped: 12; second session
+#                delivers data: 26)
 #   early        completions also during the reset sweep after start
 #   stop_idle    host stops / restarts the DMA only with nothing in flight
 #   stop_any     host stops / restarts the DMA at any time
 #   cover_stop   cover with stops at any time: MRd taken after the stop,
-#                termination drained while stopped (reached at steps 11,
-#                12), second session delivers data (not reached by step 39)
+#                termination drained while stopped, second session delivers
+#                data
 #
 # Expected to FAIL (known RTL issues): descr_hold, early
 
@@ -45,6 +51,8 @@ early        qbmc early
 stop_idle    qbmc stop1
 stop_any     qbmc stop2
 cover_stop   cov stop2
+post_stopped qbmc stop2 poststop
+cover_poststop cov stop2 poststop
 
 [options]
 qbmc:  mode bmc
@@ -72,6 +80,7 @@ lenpre: chparam -set LEN_FIRST 0 fv_dma_tx_wrapper
 early:  chparam -set EARLY 1 fv_dma_tx_wrapper
 stop1:  chparam -set STOP 1 fv_dma_tx_wrapper
 stop2:  chparam -set STOP 2 fv_dma_tx_wrapper
+poststop: chparam -set POST_STOPPED 1 fv_dma_tx_wrapper
 prep -top fv_dma_tx_wrapper
 flatten
 connect -set p_tcq_cv    \dut.tcq_cvalid
@@ -106,6 +115,8 @@ connect -set p_crc_v     \dut.circ_dma.rc_valid
 connect -set p_cpl_rst   \dut.circ_dma.cpl_state_reset_buf
 connect -set p_pq_v      \dut.circ_dma.user_buffers_post.s_rx_tvalid
 connect -set p_cq_v      \dut.circ_dma.user_buffers_cpl.s_rx_tvalid
+connect -set p_cbc_v     \dut.circ_dma.s_bufcmd_valid
+connect -set p_cbc_r     \dut.circ_dma.s_bufcmd_ready
 setundef -undriven -anyseq
 # FPGA power-up: every flip-flop / LUT RAM starts at 0 (GSR, INIT), then rst
 ~stale: setundef -zero -init
