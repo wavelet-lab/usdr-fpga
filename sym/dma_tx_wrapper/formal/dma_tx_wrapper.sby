@@ -14,7 +14,10 @@
 #   cover        reachability: burst split in 3+ MRds, MRd terminated before
 #                an older one of its tag, later buffer done first, RAM ring
 #                full stall, ring wrap, descriptor, interrupt (all reached,
-#                deepest step 35)
+#                deepest step 35); buffer post (CNF_T) held back only by the
+#                circ completion RAM write port, by an m_rc write (step 17)
+#                or a buffer-done write (19), then taken (18; after a ring
+#                wrap: 33)
 #   descr_hold   group AD: m_descr_valid held until ready
 #   stale_sweep  circ completion bitmaps hold stale bits (as left by a
 #                stop) and CNF_T may follow the start at once (CNF_L
@@ -96,6 +99,13 @@ connect -set p_stat      \dut.m_dma_stat_data
 connect -set p_fifo_full \dut.fifo_full
 connect -set p_run       \dut.txdma_run
 connect -set p_stop      \dut.txdma_stop
+connect -set p_wr_free   \dut.circ_dma.bufcmd_wr_free
+connect -set p_pq_r      \dut.circ_dma.user_buffers_post_ready
+connect -set p_cq_r      \dut.circ_dma.user_buffers_cpl_ready
+connect -set p_crc_v     \dut.circ_dma.rc_valid
+connect -set p_cpl_rst   \dut.circ_dma.cpl_state_reset_buf
+connect -set p_pq_v      \dut.circ_dma.user_buffers_post.s_rx_tvalid
+connect -set p_cq_v      \dut.circ_dma.user_buffers_cpl.s_rx_tvalid
 setundef -undriven -anyseq
 # FPGA power-up: every flip-flop / LUT RAM starts at 0 (GSR, INIT), then rst
 ~stale: setundef -zero -init

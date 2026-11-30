@@ -80,7 +80,9 @@
 //   32  E  Tracked MRd (picked non-deterministically): no descriptor covers
 //          its RAM words before its completion arrived
 //   64  F  Config bus: a buffer post (CNF_T) is never accepted while the
-//          circular engine is held in reset (lost post)
+//          circular engine is held in reset (lost post); it enters both
+//          circ buffer FIFOs (request side, completion side) exactly in the
+//          cycle it is accepted, never otherwise
 //   128 G  Buffer counters: requested - completed <= posted - completed <= 32
 //   256 S  Stop: a pending m_tcq request is never withdrawn; after a stop
 //          the only MRd accepted is one already pending before it; the cores
@@ -290,6 +292,8 @@ dma_tx_wrapper #(
 (* keep *) wire            p_fifo_full;            // dma_tx_pcie.fifo_full
 (* keep *) wire            p_run;                  // txdma_run: cores out of reset
 (* keep *) wire            p_stop;                 // txdma_stop: cores finishing a stopped session
+(* keep *) wire            p_wr_free, p_pq_r, p_cq_r, p_crc_v, p_cpl_rst;  // circ post gating
+(* keep *) wire            p_pq_v, p_cq_v;         // circ buffer FIFO push valid (ready: p_pq_r / p_cq_r)
 
 wire active_h = !txdma_nactive;     // DMA state set by the host
 wire active   = active_h && p_run && !p_stop;   // ... and the cores running it
@@ -671,8 +675,11 @@ if (`CK(32)) begin : ck_e
         assert (!(d_de_ws > 0 && d_ds_we < 0));
 end
 if (`CK(64)) begin : ck_f
-    always @* if (f_pv)
+    always @* if (f_pv) begin
         assert (!(p_bc_v && p_bc_r && p_dma_rst));
+        assert ((p_pq_v && p_pq_r) == (p_bc_v && p_bc_r));
+        assert ((p_cq_v && p_cq_r) == (p_bc_v && p_bc_r));
+    end
 end
 if (`CK(128)) begin : ck_g
     always @* if (f_pv && active && !p_dma_rst) begin
@@ -704,6 +711,16 @@ if (COVER_ON) begin : covers
         cover (p_rq_v && !m_tcq_valid && p_fifo_full);                  // RAM ring full stall
         cover (e_desc && fv_wrapped);                                   // RAM ring wrapped
         cover (m_int_valid);
+    end
+    // CNF_T held back only by the completion RAM write port (bufcmd_wr_free)
+    wire wr_stall = p_bc_v && !p_bc_r && p_pq_r && p_cq_r && !p_wr_free && !p_dma_rst && active;
+    reg  wr_stall_p = 1'b0;
+    always @(posedge clk) wr_stall_p <= wr_stall;
+    always @* if (f_pv) begin
+        cover (wr_stall && p_crc_v);                 // by an m_rc / skip write
+        cover (wr_stall && p_cpl_rst);               // by a buffer-done write
+        cover (wr_stall_p && p_bc_v && p_bc_r);      // ... and taken right after
+        cover (wr_stall_p && p_bc_v && p_bc_r && fv_wrapped);
     end
     if (STOP != 0) begin : cover_stop
         always @* if (f_pv) begin
