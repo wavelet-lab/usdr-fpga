@@ -14,12 +14,12 @@
 #   cover        reachability: burst split in 3+ MRds, MRd terminated before
 #                an older one of its tag, later buffer done first, RAM ring
 #                full stall, ring wrap, descriptor, interrupt (all reached,
-#                deepest step 55, before the stop / restart change in
-#                dma_tx_wrapper; not rerun since)
+#                deepest step 35)
 #   descr_hold   group AD: m_descr_valid held until ready
-#   stale_sweep  restart: circ completion_data holds stale bits of the
-#                previous session (left by a stop) and CNF_L was written
-#                before the start, so CNF_T lands in the reset sweep
+#   stale_sweep  circ completion bitmaps hold stale bits (as left by a
+#                stop) and CNF_T may follow the start at once (CNF_L
+#                written before it)
+#   stale_stop   stale_sweep with stops / restarts at any time
 #   early        completions also during the reset sweep after start
 #   stop_idle    host stops / restarts the DMA only with nothing in flight
 #   stop_any     host stops / restarts the DMA at any time
@@ -27,7 +27,7 @@
 #                termination drained while stopped (reached at steps 11,
 #                12), second session delivers data (not reached by step 39)
 #
-# Expected to FAIL (known RTL issues): descr_hold, stale_sweep, early
+# Expected to FAIL (known RTL issues): descr_hold, early
 
 [tasks]
 bmc          qbmc
@@ -37,6 +37,7 @@ bmc_db4      qbmc db4
 cover        cov
 descr_hold   qbmc ck_ad
 stale_sweep  qbmc lenpre stale
+stale_stop   qbmc lenpre stale stop2
 early        qbmc early
 stop_idle    qbmc stop1
 stop_any     qbmc stop2

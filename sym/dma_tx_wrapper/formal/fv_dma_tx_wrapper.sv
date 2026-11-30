@@ -25,11 +25,12 @@
 //                 DMA runs, after a CNF_L, and (POST_LIM) only while fewer
 //                 than 32 buffers are posted and not completed. LEN_FIRST:
 //                 after a restart the CNF_L must be written after the start
-//                 (as test_pcie_to_tx_dma_usdr does): CNF_L stalls until both
-//                 cores finished their reset sweep, and posting during the
-//                 sweep breaks the circular engine (stale completion bits).
+//                 (as test_pcie_to_tx_dma_usdr does); CNF_L stalls until
+//                 dma_tx_pcie finished its reset sweep. LEN_FIRST = 0: CNF_T
+//                 may reuse a CNF_L written before the start.
 // LUT RAMs start at 0 (FPGA INIT, FV_RAM_INIT0), so the first session may
-// write CNF_L before the start and post right after it.
+// write CNF_L before the start and post right after it. Task "stale" leaves
+// the circ completion bitmaps arbitrary instead (bits left by a stop).
 //   ncfg* / nts*  free (ignored by the old-style core)
 // Two register writes are >= REG_GAP cycles apart (a 1DW MWr TLP takes 2
 // beats on the 64-bit / 128-bit PCIe core interface).
@@ -43,10 +44,10 @@
 // order. m_tcq_cvalid / m_tcq_ctag follow AXI-S. MRds of a stopped session
 // keep completing while the cores are held in reset (they are drained before
 // the restart). EARLY = 0: while the cores run, no completion is presented
-// before both finished their 2^TAGB / 32 cycle reset sweep after start (a
+// before dma_tx_pcie finished its 2^TAGB cycle reset sweep after start (a
 // PCIe round trip, 0.5 .. 1 us, is longer than that): a completion processed
-// during the dma_tx_pcie sweep is lost (the sweep has priority on
-// req_completion) and its burst never finishes.
+// during the sweep is lost (the sweep has priority on req_completion) and
+// its burst never finishes.
 //
 // Front end (fe_simple_tx): m_descr_ready free. Its read pointer fv_feptr
 // (words, with wrap bit) advances by any amount, but never past the data
@@ -281,7 +282,7 @@ dma_tx_wrapper #(
 (* keep *) wire [UB-1:0]   p_rc_tag;
 (* keep *) wire [TAGB-1:0] p_free_tag;
 (* keep *) wire            p_tf_v, p_tf_r;         // tag allocator free port
-(* keep *) wire            p_pcie_rdy, p_circ_rdy; // core reset sweeps done
+(* keep *) wire            p_pcie_rdy, p_circ_rdy; // dma_tx_pcie sweep done, circ out of reset
 (* keep *) wire            p_bc_v, p_bc_r;         // buffer post into circ
 (* keep *) wire [BCW-1:0]  p_bc_d;
 (* keep *) wire            p_dma_rst;              // circ_dma.dma_rst

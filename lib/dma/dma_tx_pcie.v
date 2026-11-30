@@ -75,12 +75,12 @@
 //     for that burst forever (TX stalls until the next stop / start).
 //     Not seen in practice: it needs a burst request right after the start
 //     (with dma_tx_wrapper: a CNF_T without a CNF_L after the start, since
-//     CNF_L stalls until both sweeps are done), and the termination to come
+//     CNF_L stalls until this sweep is done), and the termination to come
 //     back within the sweep, 32 cycles with 32 tags, while a PCIe read round
 //     trip takes 0.5 .. 1 us. Formal task "early" (completions at any time)
 //     shows it and is expected to FAIL. Fix if ever needed: issue no MRd
-//     before core_ready (gate m_tcq_valid with the sweep done; both sweeps
-//     have the same length).
+//     before core_ready (gate m_tcq_valid with the sweep done; the tag
+//     allocator fills in the same number of cycles).
 //
 module dma_tx_pcie #(
     parameter RAM_ADDR_WIDTH = 18,
