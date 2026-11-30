@@ -1,0 +1,294 @@
+# SymbiYosys flow for dma_rxrq_us (+ bsig_to_burstbuffer)
+#   ./run_formal.sh               # default set (expected to pass)
+#   ./run_formal.sh bugs          # usage limits 1, 2 (expected to FAIL)
+#   ./run_formal.sh proofs        # refinement-map proofs (work in progress)
+#   sby -f dma_rxrq_us.sby bmc_db4
+# See fv_dma_rxrq_us.sv for the environment and the properties.
+#
+# Modes (all: FIFO 1 KiB = BUFFER_SIZE_BITS 10, FE FIFO of CAP = 4 bursts,
+# MPS 128..512 B, bursts per buffer 1..32 and burst size free):
+#   db4   DATA_BITS 4 (128-bit)       db3  DATA_BITS 3 (64-bit)
+#   db5   DATA_BITS 5 (256-bit)       usb  db4, inplace_cnf_enabled = 1
+#   a64   db4, DMA_ADDR64 = 1, REMOTE_ADDR_WIDTH 64
+#   stop  db4, the host may stop / start the DMA at any time (deferred
+#         stop, FE reset handshake); slow: FE burst clock slower than clk
+# Depths include the DMA start latency after reset (FE reset acknowledged
+# for 7 cycles, the DMA is active at step >= 10).
+# Tasks:
+#   bmc_<mode>     all property groups, depth 24 (bmc_stops: 30)
+#   bmc_stopa      group A with stop, depth 32, bursts of 1..2 words:
+#                  stop / start / stop sequences and the restart after them
+#   bmcc_db4/bmcd_db4  group C (requests per buffer) / D (burst info),
+#                  depth 49, bursts of 1..2 words: a whole 32-burst buffer
+#                  and its notification fit in the bound
+#   cover_<mode>   reachability (bursts of 1..4 words); cover_b32: a
+#                  32-burst buffer with mixed fill / skip, sent and
+#                  notified; cover_wrap: FIFO address wrap, 512 B request
+#   prove_db4_a    group A (AXI-S) unbounded (rIC3)
+#   prove_db4_h*   refinement map H (FV_PROBES) and the groups assuming it
+#   bug1_n1        limit 1: 1-word bursts, 1 burst per buffer (unsupported)
+#   bug2_mps1024   limit 2: cfg_max_payload_sz = 3 (1024 B) with the default
+#                  BUFFER_BURST_BITS (unsupported), group E
+#
+# Status: see dma_rxrq_us.md for the results table.
+
+[tasks]
+bmc_db4    qbmc db4
+bmc_db3    qbmc db3
+bmc_db5    qbmc db5
+bmc_usb    qbmc usb
+bmc_a64    qbmc a64
+bmc_stop   qbmc db4 stop
+bmc_stops  sbmc db4 stop slow
+bmc_stopu  qbmc usb stop
+bmc_stopa  abmc db4 stop ck_a
+bmcc_db4   dbmc db4 ck_c
+bmcd_db4   dbmc db4 ck_d
+cover_db4  cover db4
+cover_db3  cover db3
+cover_db5  cover db5
+cover_usb  cover usb
+cover_stop cover db4 stop
+cover_stops cover db4 stop slow
+cover_b32  cover db4 b32
+cover_wrap cover db4 fifo256
+prove_db4_a  prove db4 ck_a
+# refinement map: H proven on its own (rIC3 or k-induction), assumed by
+# the other groups
+prove_db4_h  prove db4 probe ck_h
+kind_db4_h   kind db4 probe ck_h
+prove_db4_hb prove db4 probe ah_b
+prove_db4_hc prove db4 probe ah_c
+prove_db4_hd prove db4 probe ah_d
+prove_db4_he prove db4 probe ah_e
+prove_db4_hf prove db4 probe ah_f
+prove_db4_hg prove db4 probe ah_g
+# usage limits 1, 2 (expected to FAIL)
+bug1_n1      qbmc db4 n1
+bug2_mps1024 prove db4 mps1024 ck_e
+
+[options]
+qbmc:  mode bmc
+qbmc:  depth 24
+dbmc:  mode bmc
+sbmc:  mode bmc
+abmc:  mode bmc
+abmc:  depth 32
+sbmc:  depth 30
+dbmc:  depth 49
+cover: mode cover
+cover: depth 49
+b32:   depth 64
+prove: mode prove
+kind:  mode prove
+kind:  depth 4
+
+[engines]
+qbmc:  smtbmc bitwuzla
+sbmc:  smtbmc bitwuzla
+abmc:  smtbmc bitwuzla
+dbmc:  smtbmc bitwuzla
+cover: smtbmc bitwuzla
+prove: aiger rIC3
+kind:  smtbmc yices
+
+[script]
+read_verilog -DSYM -formal ram_sxp.v ram_sxp_sym.v
+read_verilog -formal bsig_to_burstbuffer.v dma_rxrq_us.v
+~probe: read_verilog -formal -sv fv_dma_rxrq_us.sv
+probe:  read_verilog -DFV_PROBES -formal -sv fv_dma_rxrq_us.sv
+# covers: short bursts (1..4 words), no assertions (smaller model)
+cover: chparam -set NMIN 1 -set NMAX 4 -set CHECK 0 fv_dma_rxrq_us
+# deep bmc: 1..2-word bursts, so that a 32-burst buffer fits in the bound
+dbmc:  chparam -set NMAX 2 fv_dma_rxrq_us
+# stop / start sequences: group A only, 1..2-word bursts, deeper
+abmc:  chparam -set NMAX 2 fv_dma_rxrq_us
+b32:   chparam -set FIX_BZ 31 -set NMAX 1 -set COVER_SET 1 fv_dma_rxrq_us
+fifo256: chparam -set BUFFER_SIZE_BITS 8 -set COVER_SET 2 fv_dma_rxrq_us
+db3:   chparam -set DATA_BITS 3 fv_dma_rxrq_us
+db5:   chparam -set DATA_BITS 5 fv_dma_rxrq_us
+usb:   chparam -set USB 1 fv_dma_rxrq_us
+a64:   chparam -set DMA_ADDR64 1 fv_dma_rxrq_us
+stop:  chparam -set STOP 1 fv_dma_rxrq_us
+slow:  chparam -set FE_SLOW 1 fv_dma_rxrq_us
+n1:    chparam -set BUG1 1 fv_dma_rxrq_us
+mps1024: chparam -set MPS_MAX 3 fv_dma_rxrq_us
+ck_a:  chparam -set CHECK 1 fv_dma_rxrq_us
+ck_c:  chparam -set CHECK 4 fv_dma_rxrq_us
+ck_d:  chparam -set CHECK 8 fv_dma_rxrq_us
+ck_e:  chparam -set CHECK 16 fv_dma_rxrq_us
+ck_h:  chparam -set CHECK 128 fv_dma_rxrq_us
+ah_b:  chparam -set CHECK 258 fv_dma_rxrq_us
+ah_c:  chparam -set CHECK 260 fv_dma_rxrq_us
+ah_d:  chparam -set CHECK 264 fv_dma_rxrq_us
+ah_e:  chparam -set CHECK 272 fv_dma_rxrq_us
+ah_f:  chparam -set CHECK 288 fv_dma_rxrq_us
+ah_g:  chparam -set CHECK 320 fv_dma_rxrq_us
+prep -top fv_dma_rxrq_us
+flatten
+# refinement-map probes (FV_PROBES): DUT internals -> harness p_* wires
+probe: connect -nounset -set p_bs0 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r0
+probe: connect -nounset -set p_bs1 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r1
+probe: connect -nounset -set p_bs2 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r2
+probe: connect -nounset -set p_bs3 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r3
+probe: connect -nounset -set p_bs4 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r4
+probe: connect -nounset -set p_bs5 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r5
+probe: connect -nounset -set p_bs6 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r6
+probe: connect -nounset -set p_bs7 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r7
+probe: connect -nounset -set p_bs8 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r8
+probe: connect -nounset -set p_bs9 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r9
+probe: connect -nounset -set p_bs10 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r10
+probe: connect -nounset -set p_bs11 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r11
+probe: connect -nounset -set p_bs12 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r12
+probe: connect -nounset -set p_bs13 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r13
+probe: connect -nounset -set p_bs14 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r14
+probe: connect -nounset -set p_bs15 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r15
+probe: connect -nounset -set p_bs16 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r16
+probe: connect -nounset -set p_bs17 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r17
+probe: connect -nounset -set p_bs18 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r18
+probe: connect -nounset -set p_bs19 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r19
+probe: connect -nounset -set p_bs20 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r20
+probe: connect -nounset -set p_bs21 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r21
+probe: connect -nounset -set p_bs22 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r22
+probe: connect -nounset -set p_bs23 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r23
+probe: connect -nounset -set p_bs24 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r24
+probe: connect -nounset -set p_bs25 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r25
+probe: connect -nounset -set p_bs26 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r26
+probe: connect -nounset -set p_bs27 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r27
+probe: connect -nounset -set p_bs28 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r28
+probe: connect -nounset -set p_bs29 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r29
+probe: connect -nounset -set p_bs30 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r30
+probe: connect -nounset -set p_bs31 dut.buf_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r31
+probe: connect -nounset -set p_bb0 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r0
+probe: connect -nounset -set p_bb1 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r1
+probe: connect -nounset -set p_bb2 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r2
+probe: connect -nounset -set p_bb3 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r3
+probe: connect -nounset -set p_bb4 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r4
+probe: connect -nounset -set p_bb5 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r5
+probe: connect -nounset -set p_bb6 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r6
+probe: connect -nounset -set p_bb7 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r7
+probe: connect -nounset -set p_bb8 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r8
+probe: connect -nounset -set p_bb9 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r9
+probe: connect -nounset -set p_bb10 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r10
+probe: connect -nounset -set p_bb11 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r11
+probe: connect -nounset -set p_bb12 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r12
+probe: connect -nounset -set p_bb13 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r13
+probe: connect -nounset -set p_bb14 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r14
+probe: connect -nounset -set p_bb15 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r15
+probe: connect -nounset -set p_bb16 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r16
+probe: connect -nounset -set p_bb17 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r17
+probe: connect -nounset -set p_bb18 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r18
+probe: connect -nounset -set p_bb19 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r19
+probe: connect -nounset -set p_bb20 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r20
+probe: connect -nounset -set p_bb21 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r21
+probe: connect -nounset -set p_bb22 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r22
+probe: connect -nounset -set p_bb23 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r23
+probe: connect -nounset -set p_bb24 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r24
+probe: connect -nounset -set p_bb25 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r25
+probe: connect -nounset -set p_bb26 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r26
+probe: connect -nounset -set p_bb27 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r27
+probe: connect -nounset -set p_bb28 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r28
+probe: connect -nounset -set p_bb29 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r29
+probe: connect -nounset -set p_bb30 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r30
+probe: connect -nounset -set p_bb31 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r31
+probe: connect -nounset -set p_bb32 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r32
+probe: connect -nounset -set p_bb33 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r33
+probe: connect -nounset -set p_bb34 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r34
+probe: connect -nounset -set p_bb35 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r35
+probe: connect -nounset -set p_bb36 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r36
+probe: connect -nounset -set p_bb37 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r37
+probe: connect -nounset -set p_bb38 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r38
+probe: connect -nounset -set p_bb39 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r39
+probe: connect -nounset -set p_bb40 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r40
+probe: connect -nounset -set p_bb41 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r41
+probe: connect -nounset -set p_bb42 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r42
+probe: connect -nounset -set p_bb43 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r43
+probe: connect -nounset -set p_bb44 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r44
+probe: connect -nounset -set p_bb45 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r45
+probe: connect -nounset -set p_bb46 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r46
+probe: connect -nounset -set p_bb47 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r47
+probe: connect -nounset -set p_bb48 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r48
+probe: connect -nounset -set p_bb49 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r49
+probe: connect -nounset -set p_bb50 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r50
+probe: connect -nounset -set p_bb51 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r51
+probe: connect -nounset -set p_bb52 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r52
+probe: connect -nounset -set p_bb53 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r53
+probe: connect -nounset -set p_bb54 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r54
+probe: connect -nounset -set p_bb55 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r55
+probe: connect -nounset -set p_bb56 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r56
+probe: connect -nounset -set p_bb57 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r57
+probe: connect -nounset -set p_bb58 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r58
+probe: connect -nounset -set p_bb59 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r59
+probe: connect -nounset -set p_bb60 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r60
+probe: connect -nounset -set p_bb61 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r61
+probe: connect -nounset -set p_bb62 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r62
+probe: connect -nounset -set p_bb63 dut.bursts_b_stats.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.genblk1.addr_64.r63
+probe: connect -nounset -set p_ad0 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r0
+probe: connect -nounset -set p_ad1 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r1
+probe: connect -nounset -set p_ad2 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r2
+probe: connect -nounset -set p_ad3 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r3
+probe: connect -nounset -set p_ad4 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r4
+probe: connect -nounset -set p_ad5 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r5
+probe: connect -nounset -set p_ad6 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r6
+probe: connect -nounset -set p_ad7 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r7
+probe: connect -nounset -set p_ad8 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r8
+probe: connect -nounset -set p_ad9 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r9
+probe: connect -nounset -set p_ad10 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r10
+probe: connect -nounset -set p_ad11 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r11
+probe: connect -nounset -set p_ad12 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r12
+probe: connect -nounset -set p_ad13 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r13
+probe: connect -nounset -set p_ad14 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r14
+probe: connect -nounset -set p_ad15 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r15
+probe: connect -nounset -set p_ad16 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r16
+probe: connect -nounset -set p_ad17 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r17
+probe: connect -nounset -set p_ad18 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r18
+probe: connect -nounset -set p_ad19 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r19
+probe: connect -nounset -set p_ad20 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r20
+probe: connect -nounset -set p_ad21 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r21
+probe: connect -nounset -set p_ad22 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r22
+probe: connect -nounset -set p_ad23 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r23
+probe: connect -nounset -set p_ad24 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r24
+probe: connect -nounset -set p_ad25 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r25
+probe: connect -nounset -set p_ad26 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r26
+probe: connect -nounset -set p_ad27 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r27
+probe: connect -nounset -set p_ad28 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r28
+probe: connect -nounset -set p_ad29 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r29
+probe: connect -nounset -set p_ad30 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r30
+probe: connect -nounset -set p_ad31 dut.dma_addrs.ram_sxp_sym.genblk1.genblk1.genblk1.genblk1.addr_32.r31
+probe: connect -nounset -set p_reset dut.full_buffer_filled_z_reset
+probe: connect -nounset -set p_next_buf dut.dma_next_buf
+probe: connect -nounset -set p_tbe dut.transfer_buf_end
+probe: connect -nounset -set p_busy dut.req_tag_busy
+probe: connect -nounset -set p_dummy dut.req_tag_dummy
+probe: connect -nounset -set p_dma_done dut.m_tcq_dma_done
+probe: connect -nounset -set p_trans_last dut.req_trans_last
+probe: connect -nounset -set p_noop dut.noop_send
+probe: connect -nounset -set p_zbufn dut.bsig_to_burstbuffer_i.zbufn
+probe: connect -nounset -set p_complete dut.bsig_to_burstbuffer_i.completebfn
+probe: connect -nounset -set p_fill_p dut.bsig_to_burstbuffer_i.fifo_burst_fill_p
+probe: connect -nounset -set p_skip_p dut.bsig_to_burstbuffer_i.fifo_burst_skip_p
+probe: connect -nounset -set p_ml_p dut.bsig_to_burstbuffer_i.signal_fifo_burst_mlowmrk_p
+probe: connect -nounset -set p_req_sent dut.dma_buffer_req_sent
+probe: connect -nounset -set p_dt dut.dma_transferred
+probe: connect -nounset -set p_freed dut.dma_burst_bytes_freed
+probe: connect -nounset -set p_cur_filled dut.bsig_to_burstbuffer_i.cur_buffer_filled_z
+probe: connect -nounset -set p_cur_rem dut.bsig_to_burstbuffer_i.cur_burst_rem_z
+probe: connect -nounset -set p_req_len dut.dma_req_len
+probe: connect -nounset -set p_rem dut.bsig_to_burstbuffer_i.rem_buffers_z
+probe: connect -nounset -set p_cfg_bz dut.cfg_buff_brst_z
+probe: connect -nounset -set p_status dut.bsig_to_burstbuffer_i.buff_status
+probe: connect -nounset -set p_skipped dut.bsig_to_burstbuffer_i.buff_skiped
+probe: connect -nounset -set p_outst dut.outstanding_interrupts
+probe: connect -nounset -set p_cfg_wz dut.cfg_brst_words_z
+probe: connect -nounset -set p_cfg_lim dut.cfg_dma_buf_limit_z
+# variable part-selects: out-of-range fill is x, which the AIGER flow (prove)
+# rejects -> make it a free value
+techmap -map +/techmap.v t:$shiftx
+setundef -anyseq
+
+[files]
+../../../lib/dma/dma_rxrq_us.v
+../../../lib/dma/bsig_to_burstbuffer.v
+../../../lib/mem/ram_sxp.v
+../../lib/ram_sxp_sym.v
+fv_dma_rxrq_us.sv
