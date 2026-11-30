@@ -188,13 +188,17 @@ wire [WIDTH * CHANS - 1:0]  pc_data_l = (C_PIPELINE) ? pc_data_s0 : pf_data;
 
 reg [WIDTH * CHANS - 1:0]   pc_data_d0;
 reg [WIDTH * CHANS - 1:0]   pc_data_d1;
+// Delay the C operand so it reaches CREG together with its instruction (DSP stage e2).
+// d0 captures on issue (same as the A/D/B operand registers). d1 must follow the DSP
+// pipeline: with BACKPRESSURE=1 (stalling DSP) it advances only on issue; with
+// BACKPRESSURE=0 (NO_STALL DSP) the pipeline advances every clock, so d1 must too.
+// Otherwise, when an issue is followed by a stall cycle, svalid[1] and wait_data_n are
+// never high together and CREG keeps a stale value.
 always @(posedge clk) begin
-  if (wait_data_n) begin
-	if (dsp_p_svalid[0])
-  		pc_data_d0 <= pf_data;
-  	if (dsp_p_svalid[1])
-  		pc_data_d1 <= pc_data_d0;
-  end
+  if (wait_data_n && dsp_p_svalid[0])
+  	pc_data_d0 <= pf_data;
+  if ((wait_data_n || !BACKPRESSURE) && dsp_p_svalid[1])
+  	pc_data_d1 <= pc_data_d0;
 end
 assign pc_data = (C_PIPELINE_NOE2) ? pc_data_l : pc_data_d1;
 end else begin
