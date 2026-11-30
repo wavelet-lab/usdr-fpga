@@ -2,6 +2,28 @@
 //
 // Copyright 2022-2024 Wavelet Lab
 //
+// RX DMA request scheduler. Turns RX front-end burst events (fill / skip /
+// MPS low-watermark toggles) into transfer requests on m_tcq for data
+// already in the local RAM FIFO, releases FIFO bursts after their requests
+// complete, and tracks DMA buffers through notification (PCIe interrupt or
+// USB in-place trailer) and host confirmation. Register map, protocol and
+// formal results: dma_rxrq_us.md.
+//
+// Usage limits (not checked by the RTL):
+//   - A DMA buffer must span at least 2 FIFO words: with 1 burst per buffer
+//     (group 2 = 0) the burst must be >= 2 words (group 1 > 0). Two DMA
+//     buffers ending in consecutive clk cycles are not supported: the second
+//     buffer's fill-progress entry is overwritten, it closes without its
+//     data and every later buffer gets the previous buffer's data.
+//   - The largest request is 2**(BUFFER_BURST_BITS + 3) bytes (m_tcq_length
+//     width; DATA_BITS >= 3), 512 B with the default BUFFER_BURST_BITS = 6.
+//     cfg_max_payload_sz must not select more: code 3 (1024 B) needs
+//     BUFFER_BURST_BITS >= 7, otherwise requests are truncated while their
+//     full length is counted, and FIFO bursts are released before they are
+//     read. The PCIe cores used today advertise at most 512 B and USB uses
+//     512 B, so code 3 is not negotiated.
+//   - At most 31 complete DMA buffers may wait for transfer (32-entry
+//     fill-progress table): size the front-end FIFO to <= 30 bursts.
 //
 module dma_rxrq_us #(
     parameter BUFFER_SIZE_BITS = 16,
