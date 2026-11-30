@@ -55,15 +55,21 @@ module al_ram_to_rx_usbeps #(
 
 assign m_axis_usbtx_tkeep = 4'b1111;
 
-reg [2:0] state;
-localparam [2:0]
-    DMA_RAM_LOAD     = 0,
-    DMA_USB_DATA_L   = 2,
-    DMA_USB_DATA_H   = 3,
-    DMA_USB_DATA_QL  = 4,
-    DMA_USB_DATA_QH  = 5,
-    DMA_USB_NTFY_W0  = 6,
-    DMA_USB_NTFY_W1  = 7;
+// Data states DMA_USB_DATA_L .. DMA_USB_DATA_LAST each send one 32-bit DW of a RAM word,
+// state register is widened to 4 bits only for 256b bus (8 DWs per word).
+localparam ST_BITS = (DATA_BITS > 4) ? 4 : 3;
+localparam PKT_DWS = 1 << (DATA_BITS - 2);     // 32-bit DWs per RAM word
+
+reg [ST_BITS-1:0] state;
+localparam [ST_BITS-1:0]
+    DMA_RAM_LOAD      = 0,
+    DMA_USB_DATA_L    = 2,
+    DMA_USB_DATA_LAST = 2 + PKT_DWS - 1,
+    DMA_USB_NTFY_W0   = (DATA_BITS > 4) ? 10 : 6,
+    DMA_USB_NTFY_W1   = DMA_USB_NTFY_W0 + 1;
+
+wire                 st_data = (state >= DMA_USB_DATA_L) && (state <= DMA_USB_DATA_LAST);
+wire [DATA_BITS-3:0] data_dw = state - DMA_USB_DATA_L; // DW index inside RAM word
 
 reg usb_ntfy_stage;
 reg usb_ntfy;
@@ -75,7 +81,7 @@ wire                        burst_last_nxt        = burst_counter_nxt[REQUEST_LE
 wire  [REQUEST_LEN_BITS:0]  burst_counter_req     = { 1'b0, s_tcq_length };
 wire  [REQUEST_LEN_BITS:0]  burst_counter_req_nxt = burst_counter_req - 1'b1;
 
-assign m_al_rready = (!m_axis_usbtx_tvalid || m_axis_usbtx_tready) && (state == ((DATA_BITS > 3) ? DMA_USB_DATA_QH : DMA_USB_DATA_H));
+assign m_al_rready = (!m_axis_usbtx_tvalid || m_axis_usbtx_tready) && (state == DMA_USB_DATA_LAST);
 
 always @(posedge clk) begin
   if (rst) begin
@@ -134,17 +140,14 @@ always @(posedge clk) begin
       end
      end
 
-     DMA_USB_DATA_L, DMA_USB_DATA_H, DMA_USB_DATA_QL, DMA_USB_DATA_QH: begin
+     default: if (st_data) begin // DMA_USB_DATA_L .. DMA_USB_DATA_LAST
        if ((!m_axis_usbtx_tvalid || m_axis_usbtx_tready) && m_al_rvalid) begin
         state               <= state + 1'b1;
         m_axis_usbtx_tlast  <= 1'b0;
         m_axis_usbtx_tvalid <= 1'b1;
-        m_axis_usbtx_tdata  <=
-            ((DATA_BITS > 3) && state == DMA_USB_DATA_QH) ? m_al_rdata[127:96] :
-            ((DATA_BITS > 3) && state == DMA_USB_DATA_QL) ? m_al_rdata[95:64] :
-            (state == DMA_USB_DATA_H) ? m_al_rdata[63:32] : m_al_rdata[31:0];
+        m_axis_usbtx_tdata  <= m_al_rdata[32 * data_dw +: 32];
 
-        if (state == (DATA_BITS == 3 ? DMA_USB_DATA_H : DMA_USB_DATA_QH)) begin
+        if (state == DMA_USB_DATA_LAST) begin
           state <= DMA_USB_DATA_L;
 
           if (m_al_rid) begin
