@@ -2,6 +2,85 @@
 //
 // Copyright 2022-2024 Wavelet Lab
 //
+// dma_tx_pcie: splits TX burst requests into PCIe memory reads (MRd)
+//
+// Takes one burst request at a time (s_rq, from circ_dma_tx_engine) and
+// issues it to the PCIe mover (m_tcq, e.g. pcie_rq_rc_al_mem) as a sequence
+// of MRds. Each MRd is at most the max read request size (cfg_max_req_sz),
+// and the MRds are back to back in host memory and in the TX RAM. All MRds of
+// one burst use one PCIe tag, taken from tag_allocator. When every MRd of a
+// burst has terminated (m_tcq_c), the burst is reported done (m_rc) with its
+// user tag, and its PCIe tag is returned to the allocator.
+//
+// Interfaces (addresses and lengths in words of 2^DATA_BITS bytes)
+//   s_rq       burst request, AXI-S: valid and data held until ready.
+//              s_rq_ready is a one-cycle pulse after the last MRd of the
+//              burst was accepted.
+//                loc_addr  TX RAM address, with wrap bit
+//                bus_addr  host address
+//                length    burst length - 1
+//                tag       user tag, returned on m_rc
+//   m_tcq      MRd to the mover: laddr (TX RAM), raddr (host), length - 1,
+//              PCIe tag. AXI-S. m_tcq_valid is combinational.
+//   m_tcq_c    termination of one MRd, with its PCIe tag: the mover sends
+//              exactly one per accepted MRd, after its last CplD data was
+//              written, in any order (also across the MRds of one tag).
+//              Ready while no m_rc is waiting.
+//   m_rc       burst done, user tag. Registered.
+//   cfg_max_req_sz  0: 128 B, 1: 256 B, 2: 512 B, 3: 1 KiB, 4: 2 KiB,
+//              5 and above: 4 KiB
+//   USE_DATA_CREDITS: an MRd is issued only when the TX RAM has room for it
+//              plus one max read request, relative to the FE read pointer
+//              s_consume_ram_addr (256-byte units, with wrap bit). fifo_full
+//              / fifo_used report it.
+//   core_ready the reset sweep finished (tag allocator filled)
+//
+// Bookkeeping per PCIe tag (LUT RAMs, PCIE_TAG_BITS address):
+//   req_progress    written at each MRd accept: { user tag, last MRd of the
+//                   burst, MRd index in the burst }
+//   req_completion  terminations processed so far for the tag
+// A termination completes the burst when the tag's last MRd was issued and
+// all of its MRds have terminated (index of the last MRd == terminations
+// before this one); req_completion is then cleared, otherwise incremented.
+//
+// MRds are cut at cfg_max_req_sz from the start of the burst; there is no
+// split at 4 KiB boundaries. MRds stay within a 4 KiB page as long as every
+// burst starts at a multiple of the max read request size in host memory.
+// That holds when a buffer is one burst from a page start (old-style
+// interface, TX_EX_CORE = 0).
+//
+// Reset: rst is synchronous. After it, req_completion is cleared and the
+// tag allocator is filled by a sweep of 2^PCIE_TAG_BITS cycles; core_ready
+// follows.
+//
+// Known behaviour / limitations (see sym/dma_tx_wrapper/formal):
+//   - rst does not gate m_tcq_valid: an MRd shown to the mover in the cycle
+//     rst is set can still be accepted, and a pending one is withdrawn once
+//     the registers reset. The 7-series mover allocates its tag and sends DW0
+//     on valid alone, so the caller must not assert rst with an MRd pending.
+//     (dma_tx_wrapper holds a pending MRd and asserts rst only after it was
+//     taken.)
+//   - MRds outstanding at rst terminate later with tags the new session may
+//     reuse. The caller must not release rst before they all terminated.
+//     (dma_tx_wrapper releases rst only once every MRd terminated.)
+//   - Termination during the reset sweep is lost. For 2^PCIE_TAG_BITS
+//     cycles after rst is released, the sweep owns the req_completion write
+//     port, but m_tcq_cready stays set and m_tcq_valid is not held back:
+//     the tag allocator offers tags from the first sweep cycles, so an MRd
+//     can be issued a few cycles after rst. A termination processed before
+//     the sweep ends loses its req_completion update, and the count it reads
+//     may be one the sweep has not cleared yet. The burst's termination
+//     count is then wrong; typically it stays one short: m_rc never comes
+//     for the burst, its tag is never freed, and circ_dma_tx_engine waits
+//     for that burst forever (TX stalls until the next stop / start).
+//     Not seen in practice: it needs a burst request right after the start
+//     (with dma_tx_wrapper: a CNF_T without a CNF_L after the start, since
+//     CNF_L stalls until both sweeps are done), and the termination to come
+//     back within the sweep, 32 cycles with 32 tags, while a PCIe read round
+//     trip takes 0.5 .. 1 us. Formal task "early" (completions at any time)
+//     shows it and is expected to FAIL. Fix if ever needed: issue no MRd
+//     before core_ready (gate m_tcq_valid with the sweep done; both sweeps
+//     have the same length).
 //
 module dma_tx_pcie #(
     parameter RAM_ADDR_WIDTH = 18,

@@ -2,6 +2,101 @@
 //
 // Copyright 2022-2024 Wavelet Lab
 //
+// circ_dma_tx_engine: TX DMA buffer engine (host buffers -> TX RAM ring -> FE)
+//
+// The host posts TX buffers into a circular queue of BUF_COUNT =
+// 2^USER_BUF_BITS slots. A buffer is (bursts + 1) bursts of equal size,
+// placed back to back in host memory from the 4 KiB page set for its slot.
+// The engine requests each burst from the PCIe side (dma_tx_pcie), packing
+// the bursts back to back in the TX RAM ring. It tracks which bursts have
+// completed (in any order) and hands them to the front end (FE) as
+// descriptors, strictly in order. Finally it counts the buffers the FE has
+// played out ("aired") and raises an interrupt for each.
+//
+// Buffer state is kept by four counters, USER_BUF_BITS + 1 bits wide; the
+// slot is the counter modulo BUF_COUNT:
+//   posted     buffer posts accepted on s_bufcmd
+//   requested  buffers whose bursts were all requested on m_rq
+//   completed  buffers whose bursts were all handed to the FE (m_descr)
+//   aired      buffers whose last burst the FE reported played (s_proc_idx)
+// m_dma_stat_data = { aired, completed, requested, posted } (8 bits each).
+//
+// Interfaces
+//   s_dmacfg   waddr[USER_BUF_BITS] = 0: host page address (wdata[31:12]) of
+//              the buffer slot waddr[USER_BUF_BITS-1:0]. waddr[USER_BUF_BITS]
+//              = 1, low bits 0: maximum length of one buffer, bytes
+//              (dma_max_len, DEFAULT_MAX_BUFFER_SIZE after rst). Write only
+//              while the engine is held in reset or no request uses the slot.
+//   s_bufcmd   post one buffer: { ts, bursts, samples, bytes }
+//                bytes    burst length - 1 (requests use whole words; the
+//                         TX_EX_CORE descriptor carries all bits)
+//                samples  samples per burst - 1 (timestamp step per burst)
+//                bursts   number of bursts - 1
+//                ts       timestamp of the first sample; with WITH_NOTS_BIT
+//                         the MSB means "no timestamp" (never late)
+//              Ready while both buffer FIFOs (request side, completion side)
+//              have room. The post is taken even while dma_rst is set, and
+//              is then lost: post only after core_ready.
+//   s_control  data[0] = 1: start (leave dma_rst), 0: stop (enter dma_rst).
+//              rst also enters dma_rst. Always ready.
+//   core_ready the reset sweep after dma_rst finished (see Reset)
+//   m_rq       one burst request to dma_tx_pcie (AXI-S, held until ready):
+//                loc_addr  TX RAM word address of the burst, with wrap bit
+//                bus_addr  host address, words (page of the slot + offset)
+//                length    burst length, words - 1
+//                tag       { buffer slot, burst index }
+//   m_rc       burst done (all its data written to the TX RAM), with the
+//              tag of its request, in any order. Always ready.
+//   m_descr    one descriptor per burst, in buffer / burst order, once the
+//              burst is done:
+//                TX_EX_CORE = 0  { burst ts, samples, length words - 1 }
+//                TX_EX_CORE = 1  { burst ts, bytes, RAM address, discarded }
+//   s_proc_idx the FE finished one burst; at the last burst of a buffer
+//              aired is advanced and m_int_valid is raised. Always ready.
+//              At most 64 described bursts may wait for it.
+//   s_fedma_ram_addr  FE read pointer in the TX RAM, 256-byte units with
+//              wrap bit: free space for CHECK_BUFFER_REQ_SIZE and
+//              m_dma_fifo_avail
+//   s_fedma_ts current FE timestamp, for late discard
+//
+// Request side: a buffer is loaded (one cycle, buf_updated) from the post
+// FIFO, then its bursts are requested one by one; there is one more cycle
+// (ovf_updated) between two requests. Each burst is checked against
+// dma_max_len: when the buffer would exceed it, the burst is not requested,
+// stat_dmareq_ovf is set and the engine stays on that burst.
+// CHECK_BUFFER_REQ_SIZE: a burst is requested only when the TX RAM has room
+// for it (otherwise dma_tx_pcie does this check per MRd, USE_DATA_CREDITS).
+// TIMESTAMP_LATE_DISCARD: a burst whose timestamp is already behind
+// s_fedma_ts is not requested; it is marked discarded (skip_pipe ->
+// discarded_data), counted in m_dma_late and still described to the FE
+// (flag "discarded" in the TX_EX_CORE descriptor).
+//
+// Completion side: completion_data / discarded_data hold one bit per burst
+// for each buffer slot. They are single-port LUT RAMs: the read address is
+// the write address. So the bitmap of the head buffer (completed) is only
+// visible in a cycle without m_rc / skip write; a descriptor is offered only
+// in such a cycle. After the last burst of the head buffer is described,
+// the slot's bitmaps are cleared and its entry is popped from the
+// completion-side FIFO (cpl_state_reset_buf).
+//
+// Reset: rst or a stop sets dma_rst, which resets every counter, FIFO and
+// pointer. When dma_rst is released, the bitmaps are cleared by a sweep of
+// BUF_COUNT cycles; core_ready is set after it.
+//
+// Limitations (see sym/dma_tx_wrapper/formal):
+//   - m_descr_valid may drop without m_descr_ready when an m_rc / skip write
+//     arrives (the FE side FIFO tolerates it).
+//   - dma_rst does not wait for requests in flight: their m_rc after a
+//     restart would be taken as completions of the new session. The caller
+//     must not stop with requests outstanding at dma_tx_pcie / the mover,
+//     or must not restart before they all terminated (dma_tx_wrapper
+//     restarts only once they did).
+//   - During the sweep the RAM read address is the sweep index, and the
+//     descriptor logic does not wait for core_ready: a buffer posted during
+//     the sweep after a restart can see stale bits of the previous session
+//     and be described before its data arrived. Post only after core_ready.
+//   - The free slot count (can_post_diff / user_bufs_busy) is computed but
+//     not used; posts are limited by the FIFO depths only.
 //
 module circ_dma_tx_engine #(
     parameter TIMESTAMP_BITS = 48,
