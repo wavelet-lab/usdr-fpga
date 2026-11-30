@@ -220,9 +220,12 @@ wire                              bufcmd_valid = TX_EX_CORE ? axis_ntsl_valid : 
 wire                              bufcmd_ready;
 wire                              circ_bufcmd_ready;
 // Buffer post only while circ_dma is out of reset (dma_rst follows txdma_run
-// one cycle later): a post taken during dma_rst is lost
+// one cycle later): a post taken during dma_rst would be lost. While the host
+// has the DMA stopped a post is taken and dropped: holding it would hold every
+// register write behind it, the start command too. After a start it is held
+// until the cores run (bounded by the drain of the previous session's MRds).
 wire                              bufcmd_en    = txdma_run && circ_run;
-assign                            bufcmd_ready = circ_bufcmd_ready && bufcmd_en;
+assign                            bufcmd_ready = bufcmd_en ? circ_bufcmd_ready : !txdma_active;
 assign                            axis_cnf_len_ready = TX_EX_CORE ? 1'b1 : dma_tx_ready; //1'b1;
 assign                            axis_tm_len_ready  = TX_EX_CORE ? 1'b1 : bufcmd_ready;
 assign                            axis_control_ready = 1'b1;
