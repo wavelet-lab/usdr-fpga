@@ -438,7 +438,7 @@ always @(posedge clk) begin
     end
 end
 
-assign cplbuf_ready                          = cpl_state_reset_buf;
+assign cplbuf_ready                          = cpl_state_reset_buf && cpl_state_reset_buf_ready;
 wire [TIMESTAMP_BITS - 1:0] current_burst_ts = cplbuf_ts + current_burst_tsadd;
 
 wire internal_fifo_ready;
