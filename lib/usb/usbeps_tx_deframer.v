@@ -73,17 +73,24 @@ reg [TX_RAM_ADDR_WIDTH:DATA_BITS]  burst_ramadd;
 reg [TX_RAM_ADDR_WIDTH:DATA_BITS]  ramadd;
 assign                             mem_taddr = ramadd[TX_RAM_ADDR_WIDTH-1:DATA_BITS];
 
-localparam [2:0]
-    ST_IDLE       = 0,
-    ST_HEADER_DW1 = 1,
-    ST_HEADER_DW2 = 2,
-    ST_HEADER_DW3 = 3,
-    ST_PACKET_L   = 4,
-    ST_PACKET_H   = 5,
-    ST_PACKET_QL  = 6,
-    ST_PACKET_QH  = 7;
+// Supported memory bus widths: DATA_BITS = 3 (64b), 4 (128b), 5 (256b).
+// Payload states ST_PACKET_L .. ST_PACKET_LAST each capture one 32-bit DW of a memory word,
+// state register is widened to 4 bits only for 256b bus (8 DWs per word).
+localparam ST_BITS   = (DATA_BITS > 4) ? 4 : 3;
+localparam PKT_DWS   = 1 << (DATA_BITS - 2);     // 32-bit DWs per memory word
 
-reg [2:0] state;
+localparam [ST_BITS-1:0]
+    ST_IDLE        = 0,
+    ST_HEADER_DW1  = 1,
+    ST_HEADER_DW2  = 2,
+    ST_HEADER_DW3  = 3,
+    ST_PACKET_L    = 4,
+    ST_PACKET_LAST = 4 + PKT_DWS - 1;
+
+reg [ST_BITS-1:0]   state;
+wire                st_packet = (state >= ST_PACKET_L);
+wire [DATA_BITS-3:0] pkt_dw   = state - ST_PACKET_L; // DW index inside memory word
+wire [3:0]          stat_state = state;
 
 localparam FE_BYTES_OFF   = 0;
 localparam FE_SAMPLES_OFF = FE_BYTES_OFF    + (TX_RAM_ADDR_WIDTH - DATA_BITS);
@@ -111,16 +118,18 @@ reg [31:0]       drop_late;
 reg [15:0]       pkt_pshd;
 
 assign stat_drop_tsd_last = drop_late;
-assign stat[15:0]   = { fifo_remaining[TX_RAM_ADDR_WIDTH:8], fetx_mode_format, usbs_burst_busy,     drop_packet, state };
+assign stat[15:0]   = { fifo_remaining[TX_RAM_ADDR_WIDTH:8], fetx_mode_format, usbs_burst_busy,     drop_packet, stat_state[2:0] };
 assign stat[31:16]  = dropped;
 assign stat[47:32]  = pkt_pshd;
-assign stat[62:48]  = 0;
+assign stat[48]     = stat_state[3];
+assign stat[62:49]  = 0;
 assign stat[63]     = fifo_full;
 
 // s_axis_endpoint_tx_last indicates Endpoint transfers. Actual data ranges can be anything, especially when mutilple
 // blocks combined together
 
-wire samples_strobe = TX_EX_CORE || !fetx_mode_format || state == ST_PACKET_H || state == ST_PACKET_QH;
+// In format mode a sample spans two DWs: count on odd DW (ST_PACKET_L is even)
+wire samples_strobe = TX_EX_CORE || !fetx_mode_format || (st_packet && state[0]);
 
 generate
 
@@ -209,15 +218,11 @@ always @(posedge clk) begin
                 end
             end
 
-            ST_PACKET_L: mem_tdata[31:0]  <= s_axis_endpoint_tx_data;
-            ST_PACKET_H: mem_tdata[63:32] <= s_axis_endpoint_tx_data;
-            ST_PACKET_QL: if (DATA_BITS > 3) mem_tdata[95:64]  <= s_axis_endpoint_tx_data;
-            ST_PACKET_QH: if (DATA_BITS > 3) mem_tdata[127:96] <= s_axis_endpoint_tx_data;
+            default: mem_tdata[32 * pkt_dw +: 32] <= s_axis_endpoint_tx_data; // ST_PACKET_L .. ST_PACKET_LAST
 
             endcase
 
-            if (state == ST_PACKET_L || state == ST_PACKET_H ||
-                state == ST_PACKET_QL || state == ST_PACKET_QH) begin
+            if (st_packet) begin
 
                 mem_tvalid       <= 1'b0;
                 if (samples_strobe) begin
@@ -231,7 +236,7 @@ always @(posedge clk) begin
                     bytes      <= bytes + 1'b1;
                 end
 
-                if (state == (DATA_BITS == 3 ? ST_PACKET_H : ST_PACKET_QH)) begin
+                if (state == ST_PACKET_LAST) begin
                     state            <= ST_PACKET_L;
                     mem_tvalid       <= !drop_packet;
                 end
