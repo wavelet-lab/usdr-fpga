@@ -9,7 +9,11 @@ module dma_rxrq_us #(
     parameter REMOTE_ADDR_WIDTH = 32,
     parameter MEM_TAG = 5,
     parameter DATA_BITS = 4,
-    parameter ULTRA_SCALE = 0
+    parameter ULTRA_SCALE = 0,
+    // 0: 32-bit DMA buffer addresses (low dword only, group 0)
+    // 1: 64-bit DMA buffer addresses (low dword at group 0, high dword at group 6)
+    //    REMOTE_ADDR_WIDTH should be set > 32 to make use of the high part
+    parameter DMA_ADDR64 = 0
 )(
     input                     clk,
     input                     rst,
@@ -96,8 +100,10 @@ reg [DMA_BUF_BITS:0] dbno_confirmed; // BUF# confirmed by user (can reuse again)
 wire [DMA_BUF_BITS:0] xfer_ahead_inram =  dbno_inram - dbno_xfred;
 wire                  xfer_inram_fail = xfer_ahead_inram[DMA_BUF_BITS];
 
-reg                  dma_en;
-wire [31:12]         dma_raddr;
+localparam DMA_RADDR_BITS = (DMA_ADDR64) ? 64 : 32;
+
+reg                        dma_en;
+wire [DMA_RADDR_BITS-1:12] dma_raddr;
 
 // DMA static configuration (isn't changing when DMA is active)
 assign s_al_wready = 1'b1;
@@ -109,8 +115,22 @@ ram_sxp #(.DATA_WIDTH(32-12), .ADDR_WIDTH(DMA_BUF_BITS), .ULTRA_SCALE(ULTRA_SCAL
     .waddr(s_al_waddr[4:0]),
     .wdata(s_al_wdata[31:12]),
     .raddr(dbno_xfred[DMA_BUF_BITS-1:0]),
-    .rdata(dma_raddr)
+    .rdata(dma_raddr[31:12])
 );
+
+generate
+if (DMA_ADDR64) begin: dma_addr64
+// High dword of DMA buffer address
+ram_sxp #(.DATA_WIDTH(32), .ADDR_WIDTH(DMA_BUF_BITS), .ULTRA_SCALE(ULTRA_SCALE), .MODE_SDP(1'b1)) dma_addrs_hi (
+    .wclk(clk),
+    .we(s_al_wvalid && (s_al_waddr[7:5] == 6)),
+    .waddr(s_al_waddr[4:0]),
+    .wdata(s_al_wdata[31:0]),
+    .raddr(dbno_xfred[DMA_BUF_BITS-1:0]),
+    .rdata(dma_raddr[63:32])
+);
+end
+endgenerate
 
 localparam TBUFFER_WIDTH = BUFFER_SIZE_BITS + MAX_BUSRTS_BITS;
 
