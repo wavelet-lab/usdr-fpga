@@ -187,6 +187,8 @@ wire [16:3] oldstyle_bytes         =
 
 
 reg dma_tx_ready;
+reg txdma_run;        // circ_dma / dma_tx_pcie out of reset
+reg circ_run;         // txdma_run as seen by circ_dma (its dma_rst is one cycle later)
 reg [BURSTS_BITS-1:0]             nb_rbrst;
 assign                            nb_bursts = (TX_EX_CORE) ? nb_rbrst : 5'h0;
 
@@ -216,6 +218,11 @@ end
 wire [USER_BUF_CONFIG_WIDTH-1:0]  bufcmd_data  = { nb_ts, axis_tm_len_data, nb_bursts, nb_samples, nb_raw_bytes };
 wire                              bufcmd_valid = TX_EX_CORE ? axis_ntsl_valid : axis_tm_len_valid;
 wire                              bufcmd_ready;
+wire                              circ_bufcmd_ready;
+// Buffer post only while circ_dma is out of reset (dma_rst follows txdma_run
+// one cycle later): a post taken during dma_rst is lost
+wire                              bufcmd_en    = txdma_run && circ_run;
+assign                            bufcmd_ready = circ_bufcmd_ready && bufcmd_en;
 assign                            axis_cnf_len_ready = TX_EX_CORE ? 1'b1 : dma_tx_ready; //1'b1;
 assign                            axis_tm_len_ready  = TX_EX_CORE ? 1'b1 : bufcmd_ready;
 assign                            axis_control_ready = 1'b1;
@@ -227,22 +234,58 @@ assign                            axis_ntsl_ready    = TX_EX_CORE ? bufcmd_ready
 
 wire control_ready;
 reg  control_valid;
-reg  txdma_active;
+reg  txdma_active;    // DMA state as set by the host
+reg  txdma_stop;      // stop requested, cores still running until the MRd shown to the mover is taken
+reg  tcq_pend;        // MRd shown to the mover and not taken yet (must not be withdrawn)
 assign                            txdma_nactive = !txdma_active;
+
+// MRds taken by the mover and not yet terminated through tag_nodelay_fifo.
+// Not cleared by a stop: a stopped DMA restarts only once every MRd of the
+// previous session has completed (its data written to the RAM, its tag
+// back), so no stale completion reaches the new session.
+reg [RAM_ADDR_WIDTH-DATA_BITS:0] tcq_inflight;
+wire                             tcq_cdone;    // tcq_cvalid && tcq_cready
+wire                             tcq_gate = txdma_run && !txdma_stop;
+
+always @(posedge clk) begin
+    if (rst) begin
+        tcq_inflight <= 0;
+        tcq_pend     <= 1'b0;
+    end else begin
+        tcq_inflight <= tcq_inflight + (m_tcq_valid && m_tcq_ready) - tcq_cdone;
+        tcq_pend     <= m_tcq_valid && !m_tcq_ready;
+    end
+end
 
 always @(posedge clk) begin
     if (rst) begin
         txdma_active  <= 1'b0;
+        txdma_run     <= 1'b0;
+        txdma_stop    <= 1'b0;
+        circ_run      <= 1'b0;
         fe_format     <= 2'b0;
         control_valid <= 1'b0;
         dma_tx_ready  <= 0;
     end else begin
         control_valid <= 1'b0;
+        circ_run      <= txdma_run;
         dma_tx_ready  <= !txdma_active || circ_core_ready && dma_core_ready /*|| tran_usb_active*/;
+
+        // Cores follow the host state: stop once no MRd is pending at the
+        // mover, start once all MRds of the previous session completed
+        if (txdma_run && txdma_stop && !m_tcq_valid) begin
+            control_valid <= !tran_usb_active;
+            txdma_run     <= 1'b0;
+            txdma_stop    <= 1'b0;
+        end else if (!txdma_run && txdma_stop) begin
+            txdma_stop    <= 1'b0;
+        end else if (!txdma_run && txdma_active && tcq_inflight == 0) begin
+            control_valid <= !tran_usb_active;
+            txdma_run     <= 1'b1;
+        end
 
         if (axis_control_valid && axis_control_ready) begin
             if (txdma_active == 1'b0 && axis_control_data[1:0] == 2'b11) begin
-                control_valid <= !tran_usb_active; //1'b1;
                 txdma_active  <= 1'b1;
                 fe_format       <= axis_control_data[4:3];
 
@@ -250,8 +293,8 @@ always @(posedge clk) begin
                 fe_mute       <= { axis_control_data[8], axis_control_data[9] };
                 fe_swap       <= axis_control_data[10];
             end else if (txdma_active == 1'b1 && axis_control_data[1:0] == 2'b00) begin
-                control_valid <= !tran_usb_active; //1'b1;
                 txdma_active  <= 1'b0;
+                txdma_stop    <= 1'b1;
             end else if (axis_control_data[11]) begin // Legacy
                 fe_mute       <= { axis_control_data[8], axis_control_data[9] };
                 fe_swap       <= axis_control_data[10];
@@ -260,7 +303,7 @@ always @(posedge clk) begin
     end
 end
 
-wire control_data = txdma_active;
+wire control_data = txdma_run;
 wire                               fifo_full;
 wire [RAM_ADDR_WIDTH:8]            fifo_used;
 wire [PCIE_TAG_BITS:0]             pcie_tags_avail;
@@ -279,6 +322,15 @@ wire  [RAM_ADDR_WIDTH:8]                   rc_fifomin;
 wire                                      tcq_cvalid;
 wire                                      tcq_cready;
 wire [PCIE_TAG_BITS-1:0]                  tcq_ctag;
+assign                                    tcq_cdone = tcq_cvalid && tcq_cready;
+
+// No new MRd once a stop is requested. A pending one is held until taken:
+// the 7-series mover already allocated its tag and sent DW0 on valid alone.
+// It is held here, since dma_tx_pcie may drop it when the FE read pointer
+// is reset by the stop (fifo_full); its fields do not change before the
+// cores are reset.
+wire                                      tcq_valid;
+assign                                    m_tcq_valid = tcq_valid && tcq_gate || tcq_pend;
 
 axis_fifo #(.DEEP(16), .WIDTH(PCIE_TAG_BITS), .EXTRA_REG(1'b1)) tag_nodelay_fifo (
     .clk(clk),
@@ -306,7 +358,7 @@ dma_tx_pcie #(
     .ULTRA_SCALE(ULTRA_SCALE)
 ) dma_tx_pcie (
     .clk(clk),
-    .rst(!txdma_active),
+    .rst(!txdma_run),
 
     .core_ready(dma_core_ready),
     .s_consume_ram_addr(s_fedma_ram_addr),
@@ -330,8 +382,8 @@ dma_tx_pcie #(
     .cfg_max_req_sz(cfg_max_req_sz),
 
     // memory op request
-    .m_tcq_valid(m_tcq_valid),
-    .m_tcq_ready(m_tcq_ready),
+    .m_tcq_valid(tcq_valid),
+    .m_tcq_ready(m_tcq_ready && (tcq_gate || tcq_pend)),
     .m_tcq_laddr(m_tcq_laddr),
     .m_tcq_raddr(m_tcq_raddr),
     .m_tcq_length(m_tcq_length),
@@ -374,8 +426,8 @@ circ_dma_tx_engine #(
     .s_dmacfg_wready(s_dmacfg_wready),
 
     // Buffer post  TS | bursts_cnt | length_sps | length_bytes (per burst)
-    .s_bufcmd_valid(bufcmd_valid),
-    .s_bufcmd_ready(bufcmd_ready),
+    .s_bufcmd_valid(bufcmd_valid && bufcmd_en),
+    .s_bufcmd_ready(circ_bufcmd_ready),
     .s_bufcmd_data(bufcmd_data),
 
     .s_control_valid(control_valid),
