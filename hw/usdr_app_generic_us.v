@@ -1380,6 +1380,8 @@ wire                     rxfe0_fifo_burst_release;
 wire                     rxfe0_fifo_burst_skip;
 wire                     rxfe0_fifo_burst_fill;
 wire                     rxfe0_fifo_burst_mlowmrk;
+wire                     rxfe0_fifo_burst_rst;
+wire                     rxfe0_fifo_burst_rst_ack;
 wire                     rx_timer_en;
 
 assign axis_rd_rxfe0_timeevent_valid = 1'b1;
@@ -1432,7 +1434,8 @@ end
 
     // FIFO control
     .fifo_burst_clk(pclk),
-    .fifo_burst_rst(~rx_dmaactive),
+    .fifo_burst_rst(rxfe0_fifo_burst_rst),
+    .fifo_burst_rst_ack(rxfe0_fifo_burst_rst_ack),
 
     .s_fifo_burst_cmd_data(rxfe0_wdata),
     .s_fifo_burst_cmd_valid(rxfe0_wvalid && (rxfe0_waddr == 0)),
@@ -1504,6 +1507,8 @@ dma_rxrq_us  #(
 
     .fifo_burst_avail_z(),
     .fifo_burst_release(rxfe0_fifo_burst_release),
+    .fifo_burst_rst(rxfe0_fifo_burst_rst),
+    .fifo_burst_rst_ack(rxfe0_fifo_burst_rst_ack),
     .fifo_burst_skip(rxfe0_fifo_burst_skip),
     .fifo_burst_fill(rxfe0_fifo_burst_fill),
     .fifo_burst_mlowmrk(rxfe0_fifo_burst_mlowmrk)

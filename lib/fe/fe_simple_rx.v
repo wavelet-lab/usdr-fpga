@@ -44,6 +44,7 @@ module fe_simple_rx #(
   // FIFO control for DMA
   input                            fifo_burst_clk,
   input                            fifo_burst_rst,
+  output                           fifo_burst_rst_ack,  // burst logic is in reset, fifo_burst_clk domain
 
   input [31:0]                     s_fifo_burst_cmd_data,
   input                            s_fifo_burst_cmd_valid,
@@ -404,8 +405,15 @@ axis_opt_cc_fifo #(.CLK_CC(ASYNC_BURST_CLOCK), .WIDTH(32)) cmd_queue (
 );
 
 
+// Registered with the burst logic: high once the burst logic is reset by
+// clk_burst_rst. The DMA releases fifo_burst_rst only after seeing this.
+reg burst_rst_q = 1'b1;
+always @(posedge clk)
+  burst_rst_q <= clk_burst_rst;
+
 generate
 if (ASYNC_BURST_CLOCK == 0) begin
+    assign fifo_burst_rst_ack    = burst_rst_q;
     reg [BUFFER_SIZE_ADDR - 6:0] rptr;
     reg [BUFFER_SIZE_ADDR - 6:0] wptr;
     assign rxclk_rptr          = rptr;
@@ -431,6 +439,13 @@ if (ASYNC_BURST_CLOCK == 0) begin
     assign rxtimer_rst_sync      = fifo_burst_timer_rst;
     assign clk_burst_rst         = fifo_burst_rst;
 end else begin
+
+    synchronizer #(.INIT(1'b1)) burst_rst_ack_sync (
+        .clk(fifo_burst_clk),
+        .rst(1'b0),
+        .a_in(burst_rst_q),
+        .s_out(fifo_burst_rst_ack)
+    );
 
     // RPT
     cc_counter #(

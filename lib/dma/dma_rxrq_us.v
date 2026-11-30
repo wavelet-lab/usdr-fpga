@@ -9,6 +9,13 @@
 // USB in-place trailer) and host confirmation. Register map, protocol and
 // formal results: dma_rxrq_us.md.
 //
+// Start / stop (axis_control) are accepted at any time; rx_dmaactive shows
+// the applied state. Stop waits until nothing is in flight (m_tcq request
+// and its completion, pending interrupts, USB in-place trailer). The FE
+// burst logic reset is a 4-phase handshake (fifo_burst_rst /
+// fifo_burst_rst_ack, FE clock may be much slower than clk); a start is
+// latched until the FE has acknowledged the reset.
+//
 // Usage limits (not checked by the RTL):
 //   - A DMA buffer must span at least 2 FIFO words: with 1 burst per buffer
 //     (group 2 = 0) the burst must be >= 2 words (group 1 > 0). Two DMA
@@ -97,6 +104,8 @@ module dma_rxrq_us #(
 
     // Burst IF to FE
     output                          fifo_burst_release,
+    output                          fifo_burst_rst,       // FE burst logic reset
+    input                           fifo_burst_rst_ack,   // FE is in reset (synchronized back)
     input  [BUFFER_SIZE_BITS - 6:0] fifo_burst_avail_z,
     input                           fifo_burst_skip,
     input                           fifo_burst_fill,
@@ -385,11 +394,40 @@ reg       m_tcq_dma_done;
 reg  req_tag_busy;
 wire tag_avaliable = m_tcq_cvalid || !req_tag_busy;
 
+// Stop is deferred until the PCIe request in flight is done: nothing is
+// presented on m_tcq and its completion has come back (req_tag_busy also
+// covers a pending noop). No new request is issued meanwhile, so m_tcq
+// keeps its AXI-S payload and no stale completion reaches the next session.
+// The notifications already owed are handed off first as well: the
+// interrupts of completed buffers (int_valid) and the USB in-place trailer
+// (inplace_cnf_valid; dropping it mid-handshake leaves the USB mover with
+// s_usbtx_ntfy_ready stuck). A stop therefore completes only once the
+// mover and the notification consumers have taken what was in flight.
+//
+// The FE burst logic reset (fifo_burst_rst) is a 4-phase handshake with the
+// FE, whose burst clock can be much slower than clk:
+//  - it is raised after the DMA stops, once fifo_burst_rst_ack shows the FE
+//    has left the previous reset (so the FE cannot miss a short reset);
+//  - it is released on start, once fifo_burst_rst_ack shows the FE is in
+//    reset and has been for FE_RST_MIN cycles, so the FE toggles (fill /
+//    skip / mlowmrk) are back at 0 and bsig_to_burstbuffer sees no event.
+// Start is latched until then. With a stopped FE clock the start waits.
+localparam FE_RST_MIN = 7;
+reg       stop_pend;
+reg       start_pend;
+reg       fe_rst;
+reg [2:0] off_cnt;
+wire      stop_done = stop_pend && !m_tcq_valid && !req_tag_busy &&
+                      outstanding_interrupts == 0 && !int_valid && !inplace_cnf_valid;
+wire      fe_in_rst = fe_rst && fifo_burst_rst_ack;
+wire      off_ok    = fe_in_rst && off_cnt == FE_RST_MIN;
+assign    fifo_burst_rst = fe_rst;
+
 // Buffer check on 4KiB boundary
 wire [TBUFFER_WIDTH:12] dma_buf_orun    =  {1'b0, cfg_dma_buf_limit_z} - dma_buffer_req_sent[TBUFFER_WIDTH:12];
 wire                    dma_no_space    =  dma_buf_orun[TBUFFER_WIDTH];
 
-wire      mem_wr_event = !dma_no_space && !interrupts_busy && ~inplace_cnf_valid && ~m_tcq_valid && dma_buff_avail && (pcie_transfer_avail || pcie_transfer_done) && ~full_buffer_filled_z_reset && tag_avaliable && stat_cycle_valid && dma_cycle_valid;
+wire      mem_wr_event = !stop_pend && !dma_no_space && !interrupts_busy && ~inplace_cnf_valid && ~m_tcq_valid && dma_buff_avail && (pcie_transfer_avail || pcie_transfer_done) && ~full_buffer_filled_z_reset && tag_avaliable && stat_cycle_valid && dma_cycle_valid;
 
 
 // DMA control and PCIe data movement process
@@ -401,6 +439,10 @@ always @(posedge clk) begin
     req_tag_dummy                <= 1'b0;
     rx_streamingready            <= 1'b0;
     noop_send                    <= 1'b0;
+    stop_pend                    <= 1'b0;
+    start_pend                   <= 1'b0;
+    off_cnt                      <= 0;
+    fe_rst                       <= 1'b1;
 
   end else begin
 
@@ -425,8 +467,25 @@ always @(posedge clk) begin
       end
     end
 
-    if (stop_rx) begin
+    if (dma_en && stop_rx) begin
+      stop_pend     <= 1'b1;
+    end
+    if (stop_done) begin
       dma_en        <= 1'b0;
+      stop_pend     <= 1'b0;
+    end
+    if (start_rx && (!dma_en || stop_pend)) begin
+      start_pend    <= 1'b1;
+    end else if (stop_rx) begin
+      start_pend    <= 1'b0;   // stop cancels a start not applied yet
+    end
+    if (!dma_en && !fe_rst && !fifo_burst_rst_ack) begin
+      fe_rst        <= 1'b1;   // the FE saw the release, now reset it
+    end
+    if (!fe_in_rst) begin
+      off_cnt       <= 0;
+    end else if (off_cnt != FE_RST_MIN) begin
+      off_cnt       <= off_cnt + 1'b1;
     end
 
     if (p_stream_ready) begin
@@ -445,9 +504,11 @@ always @(posedge clk) begin
       req_tag_busy        <= 1'b0;
       inplace_cnf_valid   <= 1'b0;
 
-      if (start_rx) begin
+      if (start_pend && off_ok && !stop_rx) begin
         dma_en            <= 1'b1;
         req_trans_last    <= 1'b1;
+        start_pend        <= 1'b0;
+        fe_rst            <= 1'b0;
       end
 
       rx_streamingready   <= 1'b0;
