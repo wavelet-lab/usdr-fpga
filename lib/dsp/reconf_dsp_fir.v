@@ -13,7 +13,8 @@ module reconf_dsp_fir #(
 	parameter BACKPRESSURE = 0,
 	parameter HAS_C_PORT = 1,
 	parameter EXTERNAL_OMUX = 0,
-	parameter ULTRA_SCALE = 0
+	parameter ULTRA_SCALE = 0,
+	parameter ROUNDING = 1      // round-half-up at P[16] instead of truncating (CADpBxp, ADpBx with C addr 1)
 )(
 	input rst,
 	input clk,
@@ -150,7 +151,8 @@ for (i = 0; i < STAGES; i = i + 1) begin: dsp_stage
 		.EXT_STALL(1),
 		.BACKPRESSURE(BACKPRESSURE),
 		.LAST(i == STAGES - 1),
-		.ULTRA_SCALE(ULTRA_SCALE)
+		.ULTRA_SCALE(ULTRA_SCALE),
+		.ROUNDING(ROUNDING)
 	) element (
 		.rst(rst /* cfg_rst */),
 		.clk(clk),

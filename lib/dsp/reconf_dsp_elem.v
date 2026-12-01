@@ -21,7 +21,8 @@ module reconf_dsp_elem #(
 	parameter EXT_STALL = 0,
 	parameter BACKPRESSURE = 0,
 	parameter LAST = 0,
-	parameter ULTRA_SCALE = 0
+	parameter ULTRA_SCALE = 0,
+	parameter ROUNDING = 0
 )(
 	input rst,
 	input clk,
@@ -81,19 +82,23 @@ localparam STAGES = 5;
 
 localparam [16:0]
 	DSP_OP_ADpBx     = 17'b00_0_0000101_0000_010,
-	DSP_OP_CADpBxp   = 17'b00_0_0110101_0000_010,
+	DSP_OP_CADpBxp   = 17'b00_0_0110101_0000_010 | ((ROUNDING != 0) ? 17'h04000 : 17'h0), // bit 14 = round -> CARRYIN
 	DSP_OP_PADpBxp   = 17'b00_0_0100101_0000_010,
 	DSP_OP_IADpBxp   = 17'b00_0_0010101_0000_010,
 	DSP_OP_PIp       = 17'b00_0_0010010_0000_001,
 	DSP_OP_ABx       = 17'b00_0_0000101_0000_000,
 	DSP_OP_CIp       = 17'b00_0_0011100_0000_001,
 	DSP_OP_PCp       = 17'b00_0_0001110_0000_001,
-	DSP_OP_PIADpBxpp = 17'b01_0_0010101_0000_010; //Available only on UltraScale devices
+	DSP_OP_PIADpBxpp = 17'b01_0_0010101_0000_010, //Available only on UltraScale devices
+	DSP_OP_RADpBx    = 17'b00_1_0110101_0000_010; // P = RND + (A+D)*B: Z = C with data part zeroed, C[15:0] = FFFF, CARRYIN = 1
+
+// ADpBx -> RADpBx overlay: Z mux = C, CARRYIN = 1
+localparam [16:0] DSP_OP_RND_OVL = DSP_OP_RADpBx & ~DSP_OP_ADpBx;
 
 localparam CMD_WIDTH_EX = 3;
 
 
-localparam [17 * (1 << CMD_WIDTH_EX) - 1 : 0] DSP_ALL_CMDS = { DSP_OP_PCp,     DSP_OP_CIp,     DSP_OP_ABx,     ULTRA_SCALE ? DSP_OP_PIADpBxpp : DSP_OP_PIp,
+localparam [17 * (1 << CMD_WIDTH_EX) - 1 : 0] DSP_ALL_CMDS = { DSP_OP_PCp,     DSP_OP_CIp,     DSP_OP_ABx,         ULTRA_SCALE ? DSP_OP_PIADpBxpp : DSP_OP_PIp,
                                                                DSP_OP_IADpBxp, DSP_OP_PADpBxp, DSP_OP_CADpBxp, DSP_OP_ADpBx };
 
 localparam [(1 << CMD_WIDTH_EX) - 1 : 0]      DSP_LOAD_C   = { 1'b1,           1'b1,           1'b0,           1'b0,
@@ -145,14 +150,27 @@ always @(posedge clk) begin
   end
 end
 wire [CMD_WIDTH_EX - 1:0]   dsp_cmd_raw = (FIFO_PIPELINE) ? dsp_cmd_s0 : exe_cmd_ex;
-wire [16:0]                 dsp_cmd;
+wire [16:0]                 dsp_cmd_tab;
+
+// Rounded ADpBx (RADpBx) is encoded as ADpBx with C address 1; the stock compiler always
+// emits C address 0 for ADpBx, so old tables never hit it. Decoded into its own flop so the
+// command register and the sequencer outputs keep their original fan-out.
+wire                        rnd_cmd = (ROUNDING != 0) && (exe_cmd_ex == 0) && (pf_addr[1:0] == 2'b01);
+reg                         rnd_s0;
+always @(posedge clk) begin
+  if (wait_data_n) begin
+  	rnd_s0 <= rnd_cmd;
+  end
+end
+wire                        rnd_raw = (FIFO_PIPELINE) ? rnd_s0 : rnd_cmd;
 
 genvar i;
 generate
 for (i = 0; i < 17; i = i + 1) begin
-	assign dsp_cmd[i] = DSP_ALL_CMDS[17 * dsp_cmd_raw + i];
+	assign dsp_cmd_tab[i] = DSP_ALL_CMDS[17 * dsp_cmd_raw + i];
 end
 endgenerate
+wire [16:0]                 dsp_cmd = dsp_cmd_tab | (rnd_raw ? DSP_OP_RND_OVL : 17'h0);
 
 localparam LOAD_NCOND = 1'b0;
 wire ce_pad = wait_data_n && (LOAD_NCOND || DSP_LOAD_AD[exe_cmd_ex]);
@@ -196,13 +214,13 @@ reg [WIDTH * CHANS - 1:0]   pc_data_d1;
 // never high together and CREG keeps a stale value.
 always @(posedge clk) begin
   if (wait_data_n && dsp_p_svalid[0])
-  	pc_data_d0 <= pf_data;
+  	pc_data_d0 <= rnd_raw ? {(WIDTH * CHANS){1'b0}} : pf_data;
   if ((wait_data_n || !BACKPRESSURE) && dsp_p_svalid[1])
   	pc_data_d1 <= pc_data_d0;
 end
 assign pc_data = (C_PIPELINE_NOE2) ? pc_data_l : pc_data_d1;
 end else begin
-    assign pc_data      = {(WIDTH * CHANS){1'b1}};
+    assign pc_data      = {(WIDTH * CHANS){1'b0}};
 end
 endgenerate
 
@@ -244,7 +262,9 @@ for (ch = 0; ch < CHANS; ch = ch + 1) begin: gen_dsp
 
 wire [DSP_WIDTH_PA-1:0] dsp_a = { {(DSP_WIDTH_PA - WIDTH){pa_data[WIDTH * (ch + 1) - 1]}}, pa_data[WIDTH * (ch + 1) - 1:WIDTH * ch] };
 wire [DSP_WIDTH_PD-1:0] dsp_d = { {(DSP_WIDTH_PD - WIDTH){pd_data[WIDTH * (ch + 1) - 1]}}, pd_data[WIDTH * (ch + 1) - 1:WIDTH * ch] };
-wire [DSP_WIDTH_PC-1:0] dsp_c = (DSP_C_P) ? { {(DSP_WIDTH_PC - WIDTH - WIDTH_B + 2){pc_data[WIDTH * (ch + 1) - 1]}}, pc_data[WIDTH * (ch + 1) - 1:WIDTH * ch], {(WIDTH_B-2){1'b0}} } : 48'hxxxx_xxxx_xxxx;
+// C = x*2^16 (centre tap 0.5*x); with ROUNDING the free low bits carry 2^16-1, and the
+// CARRYIN of the C ops completes it to 2^16 = 0.5 output LSB (round half up at P[16]).
+wire [DSP_WIDTH_PC-1:0] dsp_c = (DSP_C_P || ROUNDING) ? { {(DSP_WIDTH_PC - WIDTH - WIDTH_B + 2){pc_data[WIDTH * (ch + 1) - 1]}}, pc_data[WIDTH * (ch + 1) - 1:WIDTH * ch], {(WIDTH_B-2){ROUNDING != 0}} } : 48'hxxxx_xxxx_xxxx;
 
 wire [DSP_WIDTH_PB-1:0] dsp_b = { {(DSP_WIDTH_PB - WIDTH_B + 1){pb_data[WIDTH_B * (ch + 1) - 1]}}, pb_data[WIDTH_B * (ch + 1) - 2:WIDTH_B * ch] };
 wire [DSP_WIDTH_PP-1:0] dsp_out_data;
@@ -277,7 +297,7 @@ dsp48e2_pipeline #(.ID(DSP_ID), .NO_STALL(!BACKPRESSURE)) dsp(
 
 	// Async C update
 	.s_c_data(dsp_c),
-	.s_c_valid((DSP_C_P) ? dsp_p_svalid[2] : 1'b0),
+	.s_c_valid((DSP_C_P) ? dsp_p_svalid[2] : (ROUNDING != 0)),
 
 	.m_p_data(dsp_out_data),
 	.m_p_valid(dsp_ovalid_data[ch]),
@@ -305,7 +325,7 @@ dsp48e1_pipeline #(.ID(DSP_ID), .NO_STALL(!BACKPRESSURE)) dsp(
 
 	// Async C update
 	.s_c_data(dsp_c),
-	.s_c_valid((DSP_C_P) ? dsp_p_svalid[2] : 1'b0),
+	.s_c_valid((DSP_C_P) ? dsp_p_svalid[2] : (ROUNDING != 0)),
 
 	.m_p_data(dsp_out_data),
 	.m_p_valid(dsp_ovalid_data[ch]),

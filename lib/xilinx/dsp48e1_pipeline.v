@@ -193,7 +193,7 @@ DSP48E1 #(
 	.PCIN(dspcasc_p_i),               // 48-bit input: P cascade input
 
 	.ALUMODE(OPMODE_ALUMODE_e1[3:0]), // 4-bit input: ALU control input
-	.CARRYINSEL(ROUND_MUL_e1 ? 3'b110 : 3'b000),              // 3-bit input: Carry select input
+	.CARRYINSEL(3'b000),             // 3-bit input: Carry select input (CARRYIN)
 	.CLK(clk),                        // 1-bit input: Clock input
 	.INMODE({1'b0, s_adb_cmd[2:0], 1'b0}), // 5-bit input: INMODE control input
 	.OPMODE(OPMODE_ALUMODE_e1[10:4]), // 7-bit input: Operation mode input
@@ -201,7 +201,7 @@ DSP48E1 #(
 	.A(s_adb_data[29+25+18:25+18]),   // 30-bit input: A data input
 	.B(s_adb_data[17:0]),             // 18-bit input: B data input
 	.C(s_c_data),                     // 48-bit input: C data input
-	.CARRYIN(1'b0),                   // 1-bit input: Carry input signal
+	.CARRYIN(ROUND_MUL_e1),          // 1-bit input: Carry input signal (round: C[15:0]=FFFF + 1 = 2^16)
 	.D(s_adb_data[24+18:18]),         // 25-bit input: D data input
 
 	.CEA1(dspr_stall_n && 1'b0),                      // 1-bit input: Clock enable input for 1st stage AREG
