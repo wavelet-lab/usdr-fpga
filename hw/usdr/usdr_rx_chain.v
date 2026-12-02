@@ -223,6 +223,40 @@ dsp_dc_corr #(.WIDTH(OUT_WIDTH)) dc_corr (
 );
 
 
+// IQ imbalance correction (iq_corr, as in usdr_tx_chain), CFG_REG_IQIMB_0..3 = AMP_I, AMP_Q,
+// TAN_I, TAN_Q written by the host (usdr_ctrl.c usdr_calc_iqimb()):
+//   I' = AMP_I * I + TAN_Q * Q
+//   Q' = AMP_Q * Q + TAN_I * I
+// 24-bit signed coefficients. The 17-bit output (CORDIC input width) takes product bits
+// [38:22], so 0x400000 = 1.0, i.e. the host's RX scale AMP_COMP_2CH_0DB is unity gain.
+// Power-up value: identity. iq_corr has IQ_LATENCY clocks of latency; the NCOs start at
+// -IQ_LATENCY * inc so every sample still gets the same NCO phase as without it.
+localparam IQ_CFG_WIDTH = 24;
+localparam IQ_LATENCY   = 2;
+
+reg  [IQ_CFG_WIDTH-1:0] cfg_amp_i;      // cfg_clk domain, quasi-static (as usdr_tx_chain)
+reg  [IQ_CFG_WIDTH-1:0] cfg_amp_q;
+reg  [IQ_CFG_WIDTH-1:0] cfg_tan_i;
+reg  [IQ_CFG_WIDTH-1:0] cfg_tan_q;
+
+wire [OUT_WIDTH:0]      adc_iqcorr_i;
+wire [OUT_WIDTH:0]      adc_iqcorr_q;
+wire                    adc_iqcorr_valid;
+
+iq_corr #(.WIDTH(OUT_WIDTH), .CFG_WIDTH(IQ_CFG_WIDTH), .OUT_WIDTH(OUT_WIDTH + 1)) iq_corr (
+    .clk(adc_clk),
+    .rst(ddr_reset_adc),
+
+    .cfg_amp({cfg_amp_q, cfg_amp_i}),
+    .cfg_tan({cfg_tan_q, cfg_tan_i}),
+
+    .in_data({ adc_dccorr_q, adc_dccorr_i }),
+    .in_valid(adc_dccorr_valid),
+
+    .out_data({ adc_iqcorr_q, adc_iqcorr_i }),
+    .out_valid(adc_iqcorr_valid)
+);
+
 // Cordic
 localparam DSP_WIDTH = OUT_WIDTH;
 
@@ -235,17 +269,18 @@ localparam CORDIC_WIDTH = 17;
 generate
 for (i = 0; i < L_RX_CHANS; i=i+1) begin: ncos
     reg  [DSPPHASE_WIDTH-1:0] nco_value;
+    wire [DSPPHASE_WIDTH-1:0] nco_inc = adc_dsp_cordic_phase[DSPPHASE_WIDTH * (i + 1) - 1:DSPPHASE_WIDTH * i];
 
     always @(posedge adc_clk) begin
         if (ddr_reset_adc) begin
-            nco_value <= 0;
+            nco_value <= -(IQ_LATENCY * nco_inc);
         end else begin
-            nco_value <= nco_value + adc_dsp_cordic_phase[DSPPHASE_WIDTH * (i + 1) - 1:DSPPHASE_WIDTH * i];
+            nco_value <= nco_value + nco_inc;
         end
     end
 
-    wire [DSP_WIDTH:0] ncoi_adcclk_data_i = { adc_dccorr_i[DSP_WIDTH - 1], adc_dccorr_i };
-    wire [DSP_WIDTH:0] ncoi_adcclk_data_q = { adc_dccorr_q[DSP_WIDTH - 1], adc_dccorr_q };
+    wire [DSP_WIDTH:0] ncoi_adcclk_data_i = adc_iqcorr_i;
+    wire [DSP_WIDTH:0] ncoi_adcclk_data_q = adc_iqcorr_q;
     wire [CORDIC_WIDTH - 1:0] nco_phase = { nco_value[31], nco_value[31], nco_value[31:34 - CORDIC_WIDTH] };
 
     if (CORDIC_WIDTH == 16) begin
@@ -256,9 +291,9 @@ for (i = 0; i < L_RX_CHANS; i=i+1) begin: ncos
             .aclk(adc_clk),
             .aresetn(!ddr_reset_adc),
             .s_axis_phase_tdata(nco_phase),
-            .s_axis_phase_tvalid(adc_dccorr_valid),
+            .s_axis_phase_tvalid(adc_iqcorr_valid),
             .s_axis_cartesian_tdata(ncoi_adcclk_data_native),
-            .s_axis_cartesian_tvalid(adc_dccorr_valid),
+            .s_axis_cartesian_tvalid(adc_iqcorr_valid),
             .m_axis_dout_tdata(ncoo_adcclk_data_native),
             .m_axis_dout_tvalid(ncoo_adcclk_valid[i])
         );
@@ -271,9 +306,9 @@ for (i = 0; i < L_RX_CHANS; i=i+1) begin: ncos
             .aclk(adc_clk),
             .aresetn(!ddr_reset_adc),
             .s_axis_phase_tdata(nco_phase),
-            .s_axis_phase_tvalid(adc_dccorr_valid),
+            .s_axis_phase_tvalid(adc_iqcorr_valid),
             .s_axis_cartesian_tdata(ncoi_adcclk_data_native),
-            .s_axis_cartesian_tvalid(adc_dccorr_valid),
+            .s_axis_cartesian_tvalid(adc_iqcorr_valid),
             .m_axis_dout_tdata(ncoo_adcclk_data_native),
             .m_axis_dout_tvalid(ncoo_adcclk_valid[i])
         );
@@ -404,6 +439,10 @@ always @(posedge cfg_clk) begin
     if (cfg_rst) begin
         ddr_reset_cfg   <= 1'b1;
         igp_dsp_cfg_rst <= 1'b1;
+        cfg_amp_i       <= 24'h400000;
+        cfg_amp_q       <= 24'h400000;
+        cfg_tan_i       <= 24'h000000;
+        cfg_tan_q       <= 24'h000000;
     end else begin
         if (cfg_wvalid) begin
             if (rd_reg_update) begin
@@ -416,6 +455,10 @@ always @(posedge cfg_clk) begin
                         ddr_resete_cfg  <= cfg_wdata[3];
                     end
                     CFG_REG_DCCTRL: adc_dc_corr_en_cfg <= cfg_wdata[0];
+                    CFG_REG_IQIMB_0: cfg_amp_i <= cfg_wdata[IQ_CFG_WIDTH-1:0];
+                    CFG_REG_IQIMB_1: cfg_amp_q <= cfg_wdata[IQ_CFG_WIDTH-1:0];
+                    CFG_REG_IQIMB_2: cfg_tan_i <= cfg_wdata[IQ_CFG_WIDTH-1:0];
+                    CFG_REG_IQIMB_3: cfg_tan_q <= cfg_wdata[IQ_CFG_WIDTH-1:0];
                     CFG_REG_NCO0_L: reg_nco0_l <= cfg_wdata;
                     CFG_REG_NCO0_H: reg_nco0_h <= cfg_wdata;
                     CFG_REG_NCO1_L: reg_nco1_l <= cfg_wdata;
