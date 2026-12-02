@@ -22,7 +22,8 @@ module reconf_dsp_elem #(
 	parameter BACKPRESSURE = 0,
 	parameter LAST = 0,
 	parameter ULTRA_SCALE = 0,
-	parameter ROUNDING = 0
+	parameter ROUNDING = 0,
+	parameter SAT_WIDTH = 0      // >0: saturate the output to SAT_WIDTH bits (sign-extended back to OWIDTH)
 )(
 	input rst,
 	input clk,
@@ -386,11 +387,29 @@ end
 endgenerate
 
 
+wire [OWIDTH * CHANS - 1:0] out_mux = (exe_cfg_omux) ? din_data : o_data;
+wire [OWIDTH * CHANS - 1:0] out_sat;
+
+generate
+if (SAT_WIDTH > 0 && SAT_WIDTH < OWIDTH) begin
+	for (ch = 0; ch < CHANS; ch = ch + 1) begin: gen_sat
+		wire [OWIDTH - 1:0] x   = out_mux[OWIDTH * (ch + 1) - 1:OWIDTH * ch];
+		// in range if all bits from SAT_WIDTH-1 up to the MSB are equal
+		wire                inr = (x[OWIDTH - 1:SAT_WIDTH - 1] == {(OWIDTH - SAT_WIDTH + 1){1'b0}}) ||
+		                          (x[OWIDTH - 1:SAT_WIDTH - 1] == {(OWIDTH - SAT_WIDTH + 1){1'b1}});
+		assign out_sat[OWIDTH * (ch + 1) - 1:OWIDTH * ch] = inr ? x :
+		    { {(OWIDTH - SAT_WIDTH + 1){x[OWIDTH - 1]}}, {(SAT_WIDTH - 1){~x[OWIDTH - 1]}} };
+	end
+end else begin
+	assign out_sat = out_mux;
+end
+endgenerate
+
 axis_opt_pipeline #(.WIDTH(OWIDTH * CHANS), .PIPELINE(1'b1), .REG_READY(BACKPRESSURE)) out_reg (
   .clk(clk),
   .rst(rst),
 
-  .s_rx_tdata((exe_cfg_omux) ? din_data : o_data),
+  .s_rx_tdata(out_sat),
   .s_rx_tvalid(data_ovalid && exe_cout_ready),
   .s_rx_tready(data_oready),
 

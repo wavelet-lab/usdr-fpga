@@ -14,7 +14,8 @@ module reconf_dsp_fir #(
 	parameter HAS_C_PORT = 1,
 	parameter EXTERNAL_OMUX = 0,
 	parameter ULTRA_SCALE = 0,
-	parameter ROUNDING = 1      // round-half-up at P[16] instead of truncating (CADpBxp, ADpBx with C addr 1)
+	parameter ROUNDING = 1,     // round-half-up at P[16] instead of truncating (CADpBxp, ADpBx with C addr 1)
+	parameter EXT_RANGE = 1     // extra MSBs carried through the chain (input sign-extended); output saturated to OUT_WIDTH; 0 = wrap per stage
 )(
 	input rst,
 	input clk,
@@ -58,20 +59,36 @@ localparam [127:0] CMD_DUMMY_NO_RST  =                      (1 << CMD_OMUX_OFF) 
 localparam [127:0] CMD_DUMMY         = (1 << CMD_RST_OFF) | (1 << CMD_OMUX_OFF) | (1 << (CMD_FIFO_CMDS_OFF + 3));
 
 localparam WIDTH_P = 48;
+// Internal sample width: tiles, delay lines and the sample cascade run at DW bits, so an
+// intermediate stage may exceed the IN_WIDTH range by a factor of 2^EXT_RANGE without wrapping. The
+// last tile saturates to OUT_WIDTH.
+localparam DW = IN_WIDTH + EXT_RANGE;
 
 wire  [WIDTH_P * CHANS * (STAGES + 1) - 1:0]  pc_cascade;
 
-wire  [IN_WIDTH * CHANS * (STAGES + 1) - 1:0] cascade_data;
+wire  [DW * CHANS * (STAGES + 1) - 1:0]       cascade_data;
 wire  [STAGES:0]                              csscade_data_v;
 wire  [STAGES:0]                              csscade_data_r;
 
 assign csscade_data_v[0] = in_valid;
 assign in_ready = csscade_data_r[0];
-assign cascade_data[IN_WIDTH * CHANS - 1:0] = in_data;
+
+genvar i;
+generate
+if (EXT_RANGE == 0) begin
+	assign cascade_data[IN_WIDTH * CHANS - 1:0] = in_data;
+	assign out_data = cascade_data[IN_WIDTH * CHANS * (STAGES + 1) - 1:IN_WIDTH * CHANS * STAGES];
+end else begin
+	for (i = 0; i < CHANS; i = i + 1) begin: ext_ch
+		assign cascade_data[DW * (i + 1) - 1:DW * i] = { {EXT_RANGE{in_data[IN_WIDTH * (i + 1) - 1]}}, in_data[IN_WIDTH * (i + 1) - 1:IN_WIDTH * i] };
+		// already saturated to OUT_WIDTH by the last tile
+		assign out_data[OUT_WIDTH * (i + 1) - 1:OUT_WIDTH * i] = cascade_data[DW * CHANS * STAGES + DW * i + OUT_WIDTH - 1:DW * CHANS * STAGES + DW * i];
+	end
+end
+endgenerate
 
 assign out_valid = csscade_data_v[STAGES];
 assign csscade_data_r[STAGES] = out_ready;
-assign out_data = cascade_data[IN_WIDTH * CHANS * (STAGES + 1) - 1:IN_WIDTH * CHANS * STAGES];
 
 wire  [STAGES-1:0] elem_omux;
 wire  [STAGES  :0] exe_cready;
@@ -79,7 +96,6 @@ assign exe_cready[STAGES] = out_ready;
 
 localparam SLICE_CFG_W = CFG_WIDTH / STAGES;
 
-genvar i;
 generate
 for (i = 0; i < STAGES; i = i + 1) begin: dsp_stage
 	reg [SEQUENCER_DEEPBITS-1:0]    seq_pc_reg;
@@ -104,13 +120,13 @@ for (i = 0; i < STAGES; i = i + 1) begin: dsp_stage
 
 	wire [SLICE_CFG_W-1:0]          cfg_s_data = cfg_data[SLICE_CFG_W * (i + 1) - 1:SLICE_CFG_W * i];
 
-	wire [IN_WIDTH * CHANS - 1:0]   pdata_in   = cascade_data[IN_WIDTH * CHANS * (i + 1) - 1:IN_WIDTH * CHANS * i];
-	wire [IN_WIDTH * CHANS - 1:0]   pdata_out;
+	wire [DW * CHANS - 1:0]         pdata_in   = cascade_data[DW * CHANS * (i + 1) - 1:DW * CHANS * i];
+	wire [DW * CHANS - 1:0]         pdata_out;
 
 	// seq_omux is constant after reconfiguration, pipeline to relax timing
     reg                             seq_omux_r;
 
-	assign cascade_data[IN_WIDTH * CHANS * (i + 2) - 1:IN_WIDTH * CHANS * (i + 1)] = pdata_out;
+	assign cascade_data[DW * CHANS * (i + 2) - 1:DW * CHANS * (i + 1)] = pdata_out;
     assign elem_omux[i] = seq_omux_r;
 
 	srl_ra #(
@@ -139,8 +155,9 @@ for (i = 0; i < STAGES; i = i + 1) begin: dsp_stage
 
 	reconf_dsp_elem #(
 		.CHANS(CHANS),
-		.WIDTH(IN_WIDTH),
-		.OWIDTH(IN_WIDTH),
+		.WIDTH(DW),
+		.OWIDTH(DW),
+		.SAT_WIDTH((EXT_RANGE != 0 && i == STAGES - 1) ? OUT_WIDTH : 0),
 		.FIFO_PA_BITS(CMD_PAD_W),
 		.FIFO_PD_BITS(CMD_PAD_W),
 		.FIFO_PF_BITS(CMD_PC_W),
