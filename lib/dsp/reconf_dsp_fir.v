@@ -15,17 +15,22 @@ module reconf_dsp_fir #(
 	parameter EXTERNAL_OMUX = 0,
 	parameter ULTRA_SCALE = 0,
 	parameter ROUNDING = 1,     // round-half-up at P[16] instead of truncating (CADpBxp, ADpBx with C addr 1)
-	parameter EXT_RANGE = 1     // extra MSBs carried through the chain (input sign-extended); output saturated to OUT_WIDTH; 0 = wrap per stage
+	parameter EXT_RANGE = 1,    // extra MSBs carried through the chain (input sign-extended); output saturated to OUT_WIDTH; 0 = wrap per stage
+	parameter MULTIPLEX_BITS = 0, // 2^MULTIPLEX_BITS channels time-multiplexed on one stream (d0_ch0 d0_ch1 .. d1_ch0 ..), same microcode
+	parameter MUX_FB_WIDTH = 36,  // P bits in the per-channel accumulator feedback (MULTIPLEX_BITS > 0); >= IN_WIDTH + EXT_RANGE + 17
+	parameter MUX_CW = (MULTIPLEX_BITS > 0) ? MULTIPLEX_BITS : 1
 )(
 	input rst,
 	input clk,
 
 	input                                             in_valid,
 	input [IN_WIDTH * CHANS - 1:0]                    in_data,
+	input [MUX_CW - 1:0]                              in_channel,   // must follow 0, 1, .. NC-1, 0, .. from reset
 	output                                            in_ready,
 
 	output                                            out_valid,
 	output [OUT_WIDTH * CHANS - 1:0]                  out_data,
+	output [MUX_CW - 1:0]                             out_channel,
 	input                                             out_ready,
 
 	// input                                             cfg_rst,
@@ -64,6 +69,32 @@ localparam WIDTH_P = 48;
 // last tile saturates to OUT_WIDTH.
 localparam DW = IN_WIDTH + EXT_RANGE;
 
+// Time multiplexing: every tile issues each instruction NC times, once per channel, before
+// moving to the next one (seq_ch counts the issues). Delay lines are NC times deeper and
+// addressed {addr, channel offset}; accumulating ops take their channel's previous P via
+// CREG. The microcode is unchanged; a program compiled for f_in runs NC channels of
+// f_in / NC each.
+localparam NC = 1 << MULTIPLEX_BITS;
+wire [MUX_CW * STAGES - 1:0] elem_chan;
+assign out_channel = elem_chan[MUX_CW * (STAGES - 1) +: MUX_CW];
+
+`ifdef SYM
+generate
+if (MULTIPLEX_BITS > 0) begin : g_chk_in_chan
+	reg [MULTIPLEX_BITS-1:0] exp_in_chan;
+	always @(posedge clk) begin
+		if (rst)
+			exp_in_chan <= 0;
+		else if (in_valid && in_ready) begin
+			if (in_channel != exp_in_chan)
+				$display("%t: reconf_dsp_fir: in_channel %0d, expected %0d", $time, in_channel, exp_in_chan);
+			exp_in_chan <= exp_in_chan + 1'b1;
+		end
+	end
+end
+endgenerate
+`endif
+
 wire  [WIDTH_P * CHANS * (STAGES + 1) - 1:0]  pc_cascade;
 
 wire  [DW * CHANS * (STAGES + 1) - 1:0]       cascade_data;
@@ -100,6 +131,11 @@ generate
 for (i = 0; i < STAGES; i = i + 1) begin: dsp_stage
 	reg [SEQUENCER_DEEPBITS-1:0]    seq_pc_reg;
 	wire                            pipe_stall_n;
+	reg  [MUX_CW-1:0]               seq_ch;      // channel of the issued instruction
+	wire                            seq_last_ch = (MULTIPLEX_BITS == 0) || (seq_ch == NC - 1);
+	wire                            seq_next    = pipe_stall_n && seq_last_ch;
+	reg  [MUX_CW-1:0]               seq_sel_ad;  // delay-line offsets (see reconf_dsp_elem), registered
+	reg  [MUX_CW-1:0]               seq_sel_c;
 
 	wire [CMD_SLICE_WIDTH-1:0]      seq_ucode_s;
 	wire [CMD_SLICE_WIDTH-1:0]      seq_ucode;
@@ -136,20 +172,43 @@ for (i = 0; i < STAGES; i = i + 1) begin: dsp_stage
 		.INIT_REG(CMD_DUMMY),
 		.RST_REG(CMD_DUMMY)
 	) sequencer_fifo(
-	 	.clk(clk), .we(cfg_valid), .data_i(cfg_s_data), .addr_i(seq_pc_reg), .data_o(seq_ucode_s), .ce(pipe_stall_n), .rstq(rst /*cfg_rst*/), .dataq_o(seq_ucode)
+	 	.clk(clk), .we(cfg_valid), .data_i(cfg_s_data), .addr_i(seq_pc_reg), .data_o(seq_ucode_s), .ce(seq_next), .rstq(rst /*cfg_rst*/), .dataq_o(seq_ucode)
 	);
 
 	always @(posedge clk) begin
-	    seq_omux_r <= seq_omux;
+	    // With multiplexing, update only between instructions so that every channel of an
+	    // instruction sees the same value (otherwise the first issue after reset forwards a
+	    // sample for channel 0 only and the channel order of the stream slips).
+	    if (MULTIPLEX_BITS == 0 || rst || seq_next)
+	        seq_omux_r <= seq_omux;
 
 		if (/*cfg_rst ||*/ rst) begin
 			seq_pc_reg <= 0;
+			seq_ch     <= 0;
 		end else begin
-			if (pipe_stall_n) begin
+			if (pipe_stall_n && MULTIPLEX_BITS > 0)
+				seq_ch <= seq_ch + 1'b1;
+			if (seq_next) begin
 				seq_pc_reg <= seq_pc_reg + 1'b1;
 				if (seq_ucode_s[CMD_RST_OFF])
 					seq_pc_reg <= 1'b0;
 			end
+		end
+	end
+
+	// Offsets for the instruction issued in the next cycle: its load bits (the next
+	// instruction after the last channel) and the next channel.
+	wire [MUX_CW-1:0] seq_ch_nxt   = (MULTIPLEX_BITS == 0) ? 1'b0 : pipe_stall_n ? seq_ch + 1'b1 : seq_ch;
+	wire              seq_padl_nxt = seq_next ? seq_ucode_s[CMD_FIFO_CMDS_OFF + 0] : seq_fifo_padl;
+	wire              seq_pcl_nxt  = seq_next ? seq_ucode_s[CMD_FIFO_CMDS_OFF + 1] : seq_fifo_pcl;
+	always @(posedge clk) begin
+		if (rst) begin
+			// after reset: CMD_DUMMY (no loads), channel 0
+			seq_sel_ad <= {MUX_CW{1'b1}};
+			seq_sel_c  <= {MUX_CW{1'b1}};
+		end else begin
+			seq_sel_ad <= seq_padl_nxt ? {MUX_CW{1'b1}} : ~seq_ch_nxt;
+			seq_sel_c  <= seq_pcl_nxt  ? {MUX_CW{1'b1}} : ~seq_ch_nxt;
 		end
 	end
 
@@ -169,7 +228,9 @@ for (i = 0; i < STAGES; i = i + 1) begin: dsp_stage
 		.BACKPRESSURE(BACKPRESSURE),
 		.LAST(i == STAGES - 1),
 		.ULTRA_SCALE(ULTRA_SCALE),
-		.ROUNDING(ROUNDING)
+		.ROUNDING(ROUNDING),
+		.MUX_BITS(MULTIPLEX_BITS),
+		.MUX_FB_WIDTH(MUX_FB_WIDTH)
 	) element (
 		.rst(rst /* cfg_rst */),
 		.clk(clk),
@@ -181,6 +242,7 @@ for (i = 0; i < STAGES; i = i + 1) begin: dsp_stage
 
 		// Data stream output
 		.dout_data(pdata_out),
+		.dout_chan(elem_chan[MUX_CW * i +: MUX_CW]),
 		.dout_valid(csscade_data_v[i + 1]),
 		.dout_ready(csscade_data_r[i + 1]),
 
@@ -201,6 +263,8 @@ for (i = 0; i < STAGES; i = i + 1) begin: dsp_stage
 		.exe_pi_r(seq_fifo_pir),
 		.exe_pp_l(seq_fifo_ppl), // Push data signal to the next stage
 		.exe_cmd({ seq_cmd_dspex, seq_cmd_dsp }),
+		.exe_sel_ad(seq_sel_ad),
+		.exe_sel_c(seq_sel_c),
 		.exe_cfg_omux(elem_omux[i]),
         .exe_ready(pipe_stall_n),
 
