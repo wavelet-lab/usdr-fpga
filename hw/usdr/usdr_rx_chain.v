@@ -7,7 +7,8 @@ module usdr_rx_chain #(
     parameter L_RX_CHANS = 1,
     parameter ULTRA_SCALE = 1'b0,
     parameter NEG_POLARITY = 1'b1,
-    parameter HAS_DC_ESTIMATOR = 1'b1
+    parameter HAS_DC_ESTIMATOR = 1'b1,
+    parameter ROUNDING = 1'b1
 ) (
     input wire                                   i_clk,
     input wire [IN_WIDTH-1:0]                    i_data,
@@ -349,7 +350,7 @@ axis_cc_fifo #(
     .m_tx_tready(1'b1)
 );
 
-localparam ADC_STATIC_ERROR = 2;
+localparam ADC_STATIC_ERROR = ROUNDING ? 0 : 2;
 wire [2 * OUT_WIDTH * L_RX_CHANS-1:0] o_data_nc;
 generate
 for (i = 0; i < L_RX_CHANS * 2; i = i + 1) begin
@@ -363,7 +364,8 @@ reconf_dsp_fir #(
     .OUT_WIDTH(DSP_WIDTH),
     .CFG_WIDTH(CFG_WIDTH),
     .STAGES(STAGES),
-    .ULTRA_SCALE(ULTRA_SCALE)
+    .ULTRA_SCALE(ULTRA_SCALE),
+    .ROUNDING(ROUNDING)
 ) rx_reconf (
     .rst(ddr_reset_adc),
     .clk(adc_clk),
