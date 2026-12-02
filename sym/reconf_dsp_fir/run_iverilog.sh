@@ -6,6 +6,7 @@
 #   JOBS=4 ./run_iverilog.sh
 #   VCD=1 ./run_iverilog.sh x64_otog11
 #   EXT_RANGE=0 ./run_iverilog.sh  # build the DUT with EXT_RANGE=0 (default: RTL default)
+#   MULTIPLEX_BITS=2 ./run_iverilog.sh  # 4 time-multiplexed channels
 set -euo pipefail
 
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -63,7 +64,7 @@ SRCS=(
 for u in "${UCODES[@]}"; do
   read -r uname uid ratio <<<"$u"
   if ! iverilog -g2012 -DSYM -I"$TB_DIR" -s tb_reconf_dsp_fir \
-      -P tb_reconf_dsp_fir.UCODE="$uid" -P tb_reconf_dsp_fir.RATIO="$ratio" ${EXT_RANGE:+-P tb_reconf_dsp_fir.EXT_RANGE="$EXT_RANGE"} \
+      -P tb_reconf_dsp_fir.UCODE="$uid" -P tb_reconf_dsp_fir.RATIO="$ratio" ${EXT_RANGE:+-P tb_reconf_dsp_fir.EXT_RANGE="$EXT_RANGE"} ${MULTIPLEX_BITS:+-P tb_reconf_dsp_fir.MULTIPLEX_BITS="$MULTIPLEX_BITS"} \
       -o "$BUILD_DIR/tb_$uname.out" "${SRCS[@]}" > "$BUILD_DIR/tb_$uname.build.log" 2>&1; then
     grep -v "Extra digits" "$BUILD_DIR/tb_$uname.build.log"
     echo "build failed: $uname"; exit 1

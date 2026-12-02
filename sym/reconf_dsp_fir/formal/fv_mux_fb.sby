@@ -1,0 +1,54 @@
+# SymbiYosys flow for fv_mux_fb (P feedback through CREG, dsp48e1/e2_pipeline FB_DEPTH)
+#   sby -f fv_mux_fb.sby bmc_e1_n2_s1
+#
+# Task naming: <kind>_<e1|e2>_n<NC>_s<NO_STALL>_w<FB_WIDTH>
+[tasks]
+bmc_e1_n1_s1      bmc   e1 n1 s1 w48
+bmc_e1_n2_s1_w36  bmc   e1 n2 s1 w36
+bmc_e2_n2_s1_w36  bmc   e2 n2 s1 w36
+bmc_e1_n4_s1_w8   bmc   e1 n4 s1 w8
+bmc_e2_n4_s0_w8   bmc   e2 n4 s0 w8
+prove_e1_n2_s1_w36 prove e1 n2 s1 w36
+prove_e2_n2_s1_w36 prove e2 n2 s1 w36
+prove_e1_n4_s1_w36 prove e1 n4 s1 w36
+prove_e2_n4_s1_w36 prove e2 n4 s1 w36
+prove_e1_n4_s0_w36 prove e1 n4 s0 w36
+prove_e2_n4_s0_w36 prove e2 n4 s0 w36
+prove_e1_n4_s1_w8  prove e1 n4 s1 w8
+prove_e2_n4_s1_w8  prove e2 n4 s1 w8
+prove_e1_n2_s0_w8  prove e1 n2 s0 w8
+mut_e1_n2_s1_w36  bmc   e1 n2 s1 w36 mut
+mut_e2_n4_s1_w8   bmc   e2 n4 s1 w8 mut
+
+[options]
+bmc:   mode bmc
+bmc:   depth 18
+prove: mode prove
+
+[engines]
+bmc:   smtbmc bitwuzla
+prove: aiger rIC3
+
+[script]
+read_verilog -formal fv_dsp48_stub.v dsp48e1_pipeline.v dsp48e2_pipeline.v
+read_verilog -formal -sv fv_mux_fb.sv
+e1: chparam -set US 0 fv_mux_fb
+e2: chparam -set US 1 fv_mux_fb
+n1: chparam -set NC 1 fv_mux_fb
+n2: chparam -set NC 2 fv_mux_fb
+n4: chparam -set NC 4 fv_mux_fb
+s0: chparam -set NO_STALL 0 fv_mux_fb
+s1: chparam -set NO_STALL 1 fv_mux_fb
+mut: chparam -set MUT 1 fv_mux_fb
+w8: chparam -set FBW 8 fv_mux_fb
+w36: chparam -set FBW 36 fv_mux_fb
+w48: chparam -set FBW 48 fv_mux_fb
+prep -top fv_mux_fb
+techmap -map +/techmap.v t:$shiftx
+setundef -anyseq
+
+[files]
+fv_dsp48_stub.v
+../../../lib/xilinx/dsp48e1_pipeline.v
+../../../lib/xilinx/dsp48e2_pipeline.v
+fv_mux_fb.sv

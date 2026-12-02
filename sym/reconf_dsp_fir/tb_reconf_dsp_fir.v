@@ -27,6 +27,8 @@
 // Parameters:  UCODE  0:int(x2) 1:x2_S 2:x2_7 3:x4 4:x8 5:x16 6:x32 7:x64
 //              RATIO  expected interpolation ratio of the program
 //              EXT_RANGE  passed to both instances (extra internal MSBs, default 1)
+//              MULTIPLEX_BITS  passed to both instances (2^n channels interleaved on the
+//                     stream; input k is channel k % 2^n, out_channel is checked)
 // Plusargs:    +omode=N  0 always ready, 1 random (+opct), 2 periodic
 //                        (+pon/+poff), 3 random bursts, 4 periodic/free phases
 //              +imode=N  0 always valid, 1 random gaps (+ipct = % valid)
@@ -38,6 +40,9 @@ module tb_reconf_dsp_fir;
 parameter UCODE = 7;
 parameter RATIO = 64;
 parameter EXT_RANGE = 1;
+parameter MULTIPLEX_BITS = 0;
+localparam NC = 1 << MULTIPLEX_BITS;
+localparam CW = (MULTIPLEX_BITS > 0) ? MULTIPLEX_BITS : 1;
 
 localparam STAGES   = 8;
 localparam CHK_FROM = 700;   // first dut output index compared (past startup)
@@ -85,9 +90,9 @@ wire       ref_ovalid;
 wire [15:0] ref_odata;
 
 reconf_dsp_fir #(.IN_WIDTH(16), .CHANS(1), .OUT_WIDTH(16), .CFG_WIDTH(8), .STAGES(STAGES),
-                 .BACKPRESSURE(1), .HAS_C_PORT(1), .EXT_RANGE(EXT_RANGE)) ref_fir (
+                 .BACKPRESSURE(1), .HAS_C_PORT(1), .EXT_RANGE(EXT_RANGE), .MULTIPLEX_BITS(MULTIPLEX_BITS)) ref_fir (
   .rst(rst), .clk(clk),
-  .in_valid(ref_ivalid), .in_data(sample(ref_icnt)), .in_ready(ref_iready),
+  .in_valid(ref_ivalid), .in_data(sample(ref_icnt)), .in_channel(ref_icnt % NC), .in_ready(ref_iready),
   .out_valid(ref_ovalid), .out_data(ref_odata), .out_ready(1'b1),
   .cfg_valid(cfg_valid), .cfg_data(cfg_data), .cfg_e_omux({STAGES{1'b0}}), .alarm_ovf());
 
@@ -101,16 +106,18 @@ end
 integer    dut_icnt = 0, dut_ocnt = 0;
 reg        dut_ivalid;
 reg [15:0] dut_idata;
+reg [CW-1:0] dut_ichan;
+wire [CW-1:0] dut_ochan;
 wire       dut_iready;
 wire       dut_ovalid;
 wire [15:0] dut_odata;
 reg        dut_oready;
 
 reconf_dsp_fir #(.IN_WIDTH(16), .CHANS(1), .OUT_WIDTH(16), .CFG_WIDTH(8), .STAGES(STAGES),
-                 .BACKPRESSURE(1), .HAS_C_PORT(1), .EXT_RANGE(EXT_RANGE)) dut (
+                 .BACKPRESSURE(1), .HAS_C_PORT(1), .EXT_RANGE(EXT_RANGE), .MULTIPLEX_BITS(MULTIPLEX_BITS)) dut (
   .rst(rst), .clk(clk),
-  .in_valid(dut_ivalid), .in_data(dut_idata), .in_ready(dut_iready),
-  .out_valid(dut_ovalid), .out_data(dut_odata), .out_ready(dut_oready),
+  .in_valid(dut_ivalid), .in_data(dut_idata), .in_channel(dut_ichan), .in_ready(dut_iready),
+  .out_valid(dut_ovalid), .out_data(dut_odata), .out_channel(dut_ochan), .out_ready(dut_oready),
   .cfg_valid(cfg_valid), .cfg_data(cfg_data), .cfg_e_omux({STAGES{1'b0}}), .alarm_ovf());
 
 // AXI-S source with optional gaps
@@ -124,6 +131,7 @@ always @(posedge clk) begin
     ivgo = (imode == 0) ? 1'b1 : (($urandom(seed) % 100) < ipct);
     dut_ivalid <= ivgo;
     dut_idata  <= ivgo ? sample(dut_icnt) : 16'hxxxx;
+    dut_ichan  <= dut_icnt % NC;
   end
 end
 
@@ -140,14 +148,18 @@ always @(posedge clk) begin
   endcase
 end
 
+integer errs = 0;
 reg [15:0] dut_out [0:200000];
 always @(posedge clk) if (!rst && dut_ovalid && dut_oready) begin
   dut_out[dut_ocnt] <= dut_odata;
   dut_ocnt <= dut_ocnt + 1;
+  if (MULTIPLEX_BITS > 0 && dut_ochan != dut_ocnt % NC) begin
+    errs = errs + 1;
+    if (errs < 6) $display("ERROR %0t: out_channel %0d for output %0d, expected %0d", $time, dut_ochan, dut_ocnt, dut_ocnt % NC);
+  end
 end
 
 // ---------------------------------------------------------------- AXI-S monitors
-integer errs = 0;
 
 genvar g;
 generate for (g = 0; g <= STAGES; g = g + 1) begin : axis_mon
