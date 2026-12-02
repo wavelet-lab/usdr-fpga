@@ -26,6 +26,7 @@
 //
 // Parameters:  UCODE  0:int(x2) 1:x2_S 2:x2_7 3:x4 4:x8 5:x16 6:x32 7:x64
 //              RATIO  expected interpolation ratio of the program
+//              EXT_RANGE  passed to both instances (extra internal MSBs, default 1)
 // Plusargs:    +omode=N  0 always ready, 1 random (+opct), 2 periodic
 //                        (+pon/+poff), 3 random bursts, 4 periodic/free phases
 //              +imode=N  0 always valid, 1 random gaps (+ipct = % valid)
@@ -36,10 +37,12 @@ module tb_reconf_dsp_fir;
 
 parameter UCODE = 7;
 parameter RATIO = 64;
+parameter EXT_RANGE = 1;
 
 localparam STAGES   = 8;
 localparam CHK_FROM = 700;   // first dut output index compared (past startup)
 localparam MAX_OFF  = 600;   // startup offset search range, in samples
+localparam DW       = 16 + EXT_RANGE;  // width of one sample on the inter-stage links
 
 reg clk = 1'b0;
 always #4 clk = ~clk;
@@ -82,7 +85,7 @@ wire       ref_ovalid;
 wire [15:0] ref_odata;
 
 reconf_dsp_fir #(.IN_WIDTH(16), .CHANS(1), .OUT_WIDTH(16), .CFG_WIDTH(8), .STAGES(STAGES),
-                 .BACKPRESSURE(1), .HAS_C_PORT(1)) ref_fir (
+                 .BACKPRESSURE(1), .HAS_C_PORT(1), .EXT_RANGE(EXT_RANGE)) ref_fir (
   .rst(rst), .clk(clk),
   .in_valid(ref_ivalid), .in_data(sample(ref_icnt)), .in_ready(ref_iready),
   .out_valid(ref_ovalid), .out_data(ref_odata), .out_ready(1'b1),
@@ -104,7 +107,7 @@ wire [15:0] dut_odata;
 reg        dut_oready;
 
 reconf_dsp_fir #(.IN_WIDTH(16), .CHANS(1), .OUT_WIDTH(16), .CFG_WIDTH(8), .STAGES(STAGES),
-                 .BACKPRESSURE(1), .HAS_C_PORT(1)) dut (
+                 .BACKPRESSURE(1), .HAS_C_PORT(1), .EXT_RANGE(EXT_RANGE)) dut (
   .rst(rst), .clk(clk),
   .in_valid(dut_ivalid), .in_data(dut_idata), .in_ready(dut_iready),
   .out_valid(dut_ovalid), .out_data(dut_odata), .out_ready(dut_oready),
@@ -150,9 +153,9 @@ genvar g;
 generate for (g = 0; g <= STAGES; g = g + 1) begin : axis_mon
   wire        v = dut.csscade_data_v[g];
   wire        r = dut.csscade_data_r[g];
-  wire [15:0] d = dut.cascade_data[16 * g +: 16];
+  wire [DW-1:0] d = dut.cascade_data[DW * g +: DW];
   reg         pv = 1'b0, pr = 1'b0;
-  reg  [15:0] pd;
+  reg  [DW-1:0] pd;
   always @(posedge clk) begin
     if (!rst && pv && !pr) begin
       if (!v) begin
