@@ -68,6 +68,7 @@ import_ip $origin_dir/ip/blk_mem_gen_ntx/blk_mem_gen_ntx.xci -quiet
 import_ip $origin_dir/ip/blk_mem_gen_usb/blk_mem_gen_usb.xci -quiet
 import_ip $origin_dir/ip/blk_mem_gen_nrx_128_64/blk_mem_gen_nrx_128_64.xci -quiet
 import_ip $origin_dir/ip/blk_mem_gen_ntx_128_64_2/blk_mem_gen_ntx_128_64_2.xci -quiet
+import_ip $origin_dir/ip/blk_mem_gen_ntx_64_64_2/blk_mem_gen_ntx_64_64_2.xci -quiet
 import_ip $origin_dir/ip/xfft_0/xfft_0.xci -quiet
 import_ip $origin_dir/ip/vio_0/vio_0.xci -quiet
 import_ip $origin_dir/ip/vio_4/vio_4.xci -quiet
@@ -79,6 +80,7 @@ upgrade_ip [get_ips blk_mem_gen_ntx]
 upgrade_ip [get_ips blk_mem_gen_usb]
 upgrade_ip [get_ips blk_mem_gen_nrx_128_64]
 upgrade_ip [get_ips blk_mem_gen_ntx_128_64_2]
+upgrade_ip [get_ips blk_mem_gen_ntx_64_64_2]
 upgrade_ip [get_ips $pcie_core]
 upgrade_ip [get_ips xfft_0]
 upgrade_ip [get_ips vio_4]
