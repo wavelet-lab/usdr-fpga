@@ -397,6 +397,19 @@ set_false_path -from [get_clocks clk_div_ndiv] -to [get_clocks userclk1]
 set_false_path -from [get_clocks userclk1_u]  -to [get_clocks clk_div_ndiv]
 set_false_path -from [get_clocks clk_div_ndiv] -to [get_clocks userclk1_u]
 
+# lms_rxclk/lms_txclk <-> their /2 BUFR+BUFG clocks (clk_div_o, clk_div_o_1).
+# The clocks are related, so Vivado times these crossings as synchronous paths
+# with ~0.8 ns of BUFR/BUFG skew. Every path between each pair goes through a
+# CDC structure: the rx_chain/out_fifo and tx_chain/in_fifo axis_cc_fifo
+# (Gray-coded pointers through ASYNC_REG synchronizers; RAM data is read only
+# after the write pointer has crossed) and the enable_sync synchronizer.
+# Bound the data path to one fast-clock period. -datapath_only drops the
+# same-edge hold check, which does not apply to these crossings.
+set_max_delay -datapath_only -from [get_clocks lms_rxclk]   -to [get_clocks clk_div_o]   5.0
+set_max_delay -datapath_only -from [get_clocks clk_div_o]   -to [get_clocks lms_rxclk]   5.0
+set_max_delay -datapath_only -from [get_clocks lms_txclk]   -to [get_clocks clk_div_o_1] 5.0
+set_max_delay -datapath_only -from [get_clocks clk_div_o_1] -to [get_clocks lms_txclk]   5.0
+
 # DSP <-> USERCLK
 
 set_false_path -from [get_clocks userclk1] -to [get_clocks clk_dsp_e]
