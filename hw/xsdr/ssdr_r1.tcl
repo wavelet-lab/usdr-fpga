@@ -3,6 +3,7 @@ set project_name   "ssdr_r1_top"
 set sdr_top_module "ssdr_r0_top"
 set xdc_top_file   "io_ssdr_r1_ucf.xdc"
 set pcie_core      "pcie_7x_0"
+set impl_strategy  "Performance_ExplorePostRoutePhysOpt"
 
 source ./xsdr_common.tcl
 

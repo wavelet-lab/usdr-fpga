@@ -98,6 +98,12 @@ add_files -norecurse -fileset $obj $xdc_files
 set_property "file_type" "XDC" [get_files -of_objects [get_filesets constrs_1] $xdc_files]
 
 
+# Optional per-board implementation strategy (set impl_strategy before sourcing).
+# Apply it before step options below, since a strategy resets the step settings.
+if {[info exists impl_strategy] && [string trim $impl_strategy] ne ""} {
+    set_property strategy $impl_strategy [get_runs impl_1]
+}
+
 set_property STEPS.WRITE_BITSTREAM.ARGS.BIN_FILE true [get_runs impl_1]
 
 
