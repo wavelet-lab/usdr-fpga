@@ -3,7 +3,7 @@
 // Copyright 2022-2026 Wavelet Lab
 //
 //
-module xsdr_r10_ssdr_r0_top #(
+module xsdr_r3_top #(
     parameter [7:0] DEVICE_ID = 8'h30,
     parameter [7:0] DEVICE_REVISION = 1,
     parameter [0:0] STARTUP_DEBUG = 1
