@@ -8,6 +8,7 @@ if {![info exists fpga_part]}    { set fpga_part    "xc7a35tcpg236-2" }
 if {![info exists project_name]} { set project_name "usdr" }
 if {![info exists project_dir]}  { set project_dir  "$origin_dir/usdr" }
 if {![info exists usdr_defines]} { set usdr_defines { FE_TX_IPCORE=fe_ext_tx2 DEBUG_PCIE=1 } }
+# Board pinout/bitstream constraints; usdr_impl.xdc is always added after it.
 if {![info exists usdr_xdc]}     { set usdr_xdc     "usdr_ucf_r3.xdc" }
 # xfft_0 variant: ip/xfft_0_no_ramb/xfft_0.xci keeps the FFT out of block RAM
 # so the design fits the xc7a35t BRAM budget; the 50t uses the stock core.
@@ -94,9 +95,13 @@ upgrade_ip [get_ips vio_usb]
 
 set obj [get_filesets constrs_1]
 
-set xdc_file [file normalize "$origin_dir/$usdr_xdc"]
-add_files -norecurse -fileset $obj $xdc_file
-set_property "file_type" "XDC" [get_files -of_objects [get_filesets constrs_1] [list "*$xdc_file"]]
+# Board pinout and bitstream settings first, then the shared clocks and
+# timing exceptions; Vivado reads constraint files in this order.
+foreach xdc [list $usdr_xdc usdr_impl.xdc] {
+    set xdc_file [file normalize "$origin_dir/$xdc"]
+    add_files -norecurse -fileset $obj $xdc_file
+    set_property "file_type" "XDC" [get_files -of_objects [get_filesets constrs_1] [list "*$xdc_file"]]
+}
 
 
 # Set the strategy first: applying a strategy resets the run's step options.

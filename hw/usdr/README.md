@@ -19,11 +19,13 @@
 | `usdr_top_r2.sh`  | `xc7a35tcpg236-2`  | uSDR rev2            | `usdr_r2/`        |
 
 All scripts use the same sources and IP, apart from the FFT core (see below).
-The 35t and 50t builds use the `usdr_ucf_r3.xdc` constraints, which cover both
-rev3 and rev4 boards; the rev2 build uses `usdr_ucf_r2.xdc`. Each wrapper
-(`usdr_top_35t.tcl`, `usdr_top_50t.tcl`, `usdr_top_r2.tcl`) sets the part,
-project name, Verilog defines, constraints file, and FFT core, and then sources
-the shared `usdr_top.tcl`.
+The 35t and 50t builds use the `usdr_ucf_r3.xdc` pinout, which covers both rev3
+and rev4 boards; the rev2 build uses `usdr_ucf_r2.xdc`. These files hold only
+the board pinout and bitstream/flash settings. Clocks and timing exceptions are
+shared in `usdr_impl.xdc`, which `usdr_top.tcl` adds after the board file. Each
+wrapper (`usdr_top_35t.tcl`, `usdr_top_50t.tcl`, `usdr_top_r2.tcl`) sets the
+part, project name, Verilog defines, constraints file, and FFT core, and then
+sources the shared `usdr_top.tcl`.
 
 The xc7a35t builds (35t and rev2) use `ip/xfft_0_no_ramb/xfft_0.xci`. This is
 the same `xfft_0` core configured with no block RAM, so the design fits in the
