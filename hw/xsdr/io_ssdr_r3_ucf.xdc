@@ -28,7 +28,7 @@ set_property CONFIG_VOLTAGE 1.8 [current_design]
 
 create_clock -name cfg_mclk  -period 12      [get_pins common/STARTUPE3_inst/CFGMCLK]
 
-create_clock -name usb_clk   -period 16      [get_ports usb_clk]
+# usb_clk (60 MHz ULPI) and its I/O constraints are defined in xsdr_impl.xdc
 
 create_clock -name lms_rxclk -period 2.667   [get_ports lml1_clk_m]
 create_clock -name lms_txclk -period 2.667   [get_ports lml2_clk_m]
