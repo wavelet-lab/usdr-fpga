@@ -123,6 +123,9 @@ module app_usdr_pcie #(
     output       usb2_phy_doe
 );
 
+`define USDR_RX_CHAIN_EX
+`define USDR_TX_CHAIN_EX
+
 localparam L_CHANS = 2;
 
 wire   usb_bus_reset;
@@ -216,7 +219,11 @@ wire                      dac_rst_ext;
 generate
 if (USE_EXT_TXFE) begin
 
+`ifdef USDR_TX_CHAIN_EX
+    usdr_tx_chain_ex #( .L_TX_CHANS(L_CHANS) ) tx_chain (
+`else
     usdr_tx_chain #( .L_TX_CHANS(L_CHANS) ) tx_chain (
+`endif
         .o_clk(txclk_m_clk),
         .o_data(txd_iob_data),
         .o_sel(txd_iob_iqsel),
@@ -296,7 +303,11 @@ wire                      rx_streaming;
 
 generate
 if (USE_EXT_RXFE) begin
+`ifdef USDR_RX_CHAIN_EX
+    usdr_rx_chain_ex #( .L_RX_CHANS(L_CHANS) ) rx_chain (
+`else
     usdr_rx_chain #( .L_RX_CHANS(L_CHANS) ) rx_chain (
+`endif
         .i_clk(rxclk_f_clk),
         .i_data(rxd_iob_data),
         .i_sel(rxd_iob_iqsel),
