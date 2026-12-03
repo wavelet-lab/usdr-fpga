@@ -3,8 +3,11 @@ set_property BITSTREAM.CONFIG.EXTMASTERCCLK_EN Disable [current_design]
 set_property BITSTREAM.CONFIG.CONFIGRATE 66 [current_design]
 set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
 set_property BITSTREAM.CONFIG.SPI_FALL_EDGE YES [current_design]
-set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 1 [current_design]
-set_property BITSTREAM.config.SPI_opcode 0x0B [current_design ]
+#set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 1 [current_design]
+#set_property BITSTREAM.config.SPI_opcode 0x0B [current_design ]
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH     4         [current_design]
+set_property BITSTREAM.config.SPI_opcode       0x6B      [current_design ]
+
 
 set_property CFGBVS GND [current_design]
 set_property CONFIG_VOLTAGE 1.8 [current_design]
