@@ -165,11 +165,62 @@ set_false_path -to [get_pins {xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/S1}]
 
 create_clock -name cfg_mclk -period 12  [get_pins STARTUPE2_inst/CFGMCLK]
 
-create_clock -name usb_clk   -period 16 [get_ports usb_clk]
+# create_clock -name usb_clk   -period 16 [get_ports usb_clk]
 create_clock -name lms_rxclk -period 5  [get_ports rxclk_f]
 create_clock -name lms_txclk -period 5  [get_ports txclk_ref]
 
 create_clock -name sysref_clk -period 10 [get_ports sys_clk_p]
+
+
+# USB3333 and USB3317 share these constraints in ULPI clock-output mode.
+# Both PHYs drive 60 MHz CLKOUT and transfer data on the rising edge.
+# A 26 MHz board REFCLK works for both PHYs with USB3333 REF[0] set to 1.
+set ulpi_period 16.666
+create_clock -name usb_clk -period $ulpi_period [get_ports usb_clk]
+
+# Datasheet values below are in ns, ordered USB3333 then USB3317
+# (DS00001880A Table 4-4 and DS00002366A Table 4-3, clock-output mode).
+# Use 0 ns for the unspecified USB3333 minimum clock-to-out.
+set ulpi_tco_min [expr {min(0.0, 1.5)}]
+set ulpi_tco_max [expr {max(6.0, 3.5)}]
+set ulpi_phy_setup 5.0
+set ulpi_phy_hold  0.0
+set ulpi_pcb_trace_max 0.6
+
+# Input arrival is PHY clock-to-out plus signal flight minus clock flight.
+# Bound each PCB trace from 0 to ulpi_pcb_trace_max pending board timing data.
+set ulpi_inputs [get_ports {usb_d[*] usb_dir usb_nxt}]
+set_input_delay -clock [get_clocks usb_clk] -min [expr {$ulpi_tco_min - $ulpi_pcb_trace_max}] $ulpi_inputs
+set_input_delay -clock [get_clocks usb_clk] -max [expr {$ulpi_tco_max + $ulpi_pcb_trace_max}] $ulpi_inputs
+
+# For FPGA outputs, CLKOUT travels to the FPGA before DATA/STP travels back.
+# Add both maximum trace delays to setup. The minimum flight budget is zero.
+# STP is driven or tri-stated by the FPGA and its input buffer is unused.
+set ulpi_outputs [get_ports {usb_d[*] usb_stp}]
+set_output_delay -clock [get_clocks usb_clk] -min [expr {0.0 - $ulpi_phy_hold}] $ulpi_outputs
+set_output_delay -clock [get_clocks usb_clk] -max [expr {$ulpi_phy_setup + 2 * $ulpi_pcb_trace_max}] $ulpi_outputs
+
+# DIR directly switches the DATA output enables during the one-clock bus
+# turnaround (Section 6.1.1). Vivado includes the output delay above in
+# set_max_delay, so add back the 5 ns PHY data setup for these enable paths.
+set ulpi_tristate_pins [get_pins \
+    -of_objects [get_cells -hier -filter {REF_NAME == IOBUF || REF_NAME == OBUFT}] \
+    -filter {REF_PIN_NAME == T}]
+set_max_delay [expr {$ulpi_period + $ulpi_phy_setup}] -from [get_ports usb_dir] \
+    -through $ulpi_tristate_pins -to [get_ports {usb_d[*]}]
+# Pair the max exception with the same-edge hold requirement. Without the
+# explicit min exception, Vivado reports usb_dir as partially constrained.
+set_min_delay 0.0 -from [get_ports usb_dir] \
+    -through $ulpi_tristate_pins -to [get_ports {usb_d[*]}]
+
+# RESETB is asynchronous on both PHYs. Reset sequencing requires a low pulse
+# of at least 1 us on either part.
+set_false_path -to [get_ports usb_nrst]
+
+# Pack the ULPI DATA output registers into the I/O blocks for clock-to-out timing.
+set_property IOB TRUE [get_cells -hier -filter {NAME =~ */usb2_phy_chirp/phy_do_reg*}]
+# set_property IOB TRUE [get_cells {common/app/gen_app/usb2_present.usb2_core/usb2_ulpi_usbeps/usb2_phy_chirp/phy_stp_reg}]
+
 
 
 #create_generated_clock -name clk_125mhz_x0y0 [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT0]
