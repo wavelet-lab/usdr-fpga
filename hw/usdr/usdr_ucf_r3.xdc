@@ -15,10 +15,10 @@ set_property CONFIG_VOLTAGE 1.8 [current_design]
 set_property BITSTREAM.CONFIG.USR_ACCESS         timestamp [current_design]
 
 # Bitstream configuration GOLDEN
- set_property BITSTREAM.CONFIG.NEXT_CONFIG_ADDR   0x1C0000   [current_design]
- set_property BITSTREAM.CONFIG.NEXT_CONFIG_REBOOT ENABLE     [current_design]
- set_property BITSTREAM.CONFIG.TIMER_CFG          0x002fbd0 [current_design]
- set_property BITSTREAM.CONFIG.CONFIGFALLBACK     ENABLE     [current_design]
+set_property BITSTREAM.CONFIG.NEXT_CONFIG_ADDR   0x1C0000   [current_design]
+set_property BITSTREAM.CONFIG.NEXT_CONFIG_REBOOT ENABLE     [current_design]
+set_property BITSTREAM.CONFIG.TIMER_CFG          0x002fbd0 [current_design]
+set_property BITSTREAM.CONFIG.CONFIGFALLBACK     ENABLE     [current_design]
 
 # operational.
 # set_property BITSTREAM.CONFIG.TIMER_CFG        0x4001fbd0  [current_design]
@@ -425,3 +425,7 @@ set_false_path -from [get_clocks cfg_mclk] -to [get_clocks usb_clk]
 
 # We need a free running clock for proper debug hub initialization
 connect_debug_port dbg_hub/clk [get_nets user_clk_pcie]
+
+
+
+
