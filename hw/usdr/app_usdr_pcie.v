@@ -794,6 +794,30 @@ clock_measurement #(.POSEDGE_ONLY(1'b1), .GEN_WIDTH(4), .CNT_WIDTH(28)) clk_1pps
 */
 assign uart_txd     = alt_uart_tx ? 1'b0 : sel_uart_txd;
 
+`ifdef HAVE_VIO_CLKMEAS
+wire [31:0] rx_clkmeas;
+wire [31:0] tx_clkmeas;
+
+vio_clks vio_clks(
+    .clk(igp_clk),
+    .probe_in0(rx_clkmeas),
+    .probe_in1(tx_clkmeas)
+);
+
+clock_measurement #(.POSEDGE_ONLY(1'b1), .GEN_WIDTH(4), .CNT_WIDTH(28)) tx_meas(
+    .meas_clk_i(txclk_m_clk),
+    .ref_pulse_i(ref_clk_trgigger),
+    .ref_rst_i(igp_rst),
+    .meas_data_o(tx_clkmeas)
+);
+clock_measurement #(.POSEDGE_ONLY(1'b1), .GEN_WIDTH(4), .CNT_WIDTH(28)) rx_meas(
+    .meas_clk_i(rxclk_f_clk),
+    .ref_pulse_i(ref_clk_trgigger),
+    .ref_rst_i(igp_rst),
+    .meas_data_o(rx_clkmeas)
+);
+`endif
+
 
 ////////////////////////////////////////////////////////////////////////////////
 // USB2 PHY
