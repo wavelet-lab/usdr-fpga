@@ -494,14 +494,13 @@ xlnx_lml_phy #(
 ////////////////////////////////////////////////////////////////////////////////
 // USB2 PHY ULPI
 
+// Always buffer the ULPI clock explicitly. On 7-series the IBUF output also
+// feeds the PCIe MMCM reference BUFG, so synthesis may skip automatic BUFG
+// insertion and leave the USB logic clocked through fabric routing.
 wire        phy_clk;
-generate if (ULTRA_SCALE) begin
 wire        usb_clk_ibuf;
 IBUF   phy_clk_ibuf (.O(usb_clk_ibuf), .I(usb_clk));
 BUFG   phy_clk_bufg (.O(phy_clk), .I(usb_clk_ibuf));
-end else begin
-IBUF   phy_clk_ibuf (.O(phy_clk), .I(usb_clk));
-end endgenerate
 
 wire        phy_nrst;
 wire        phy_dir;
@@ -829,7 +828,7 @@ if (!ULTRA_SCALE) begin
       .PCIE_ALT_CLOCK(1'b1)
   ) xilinx_pci_mmcm (
       .rst_n_i(pipe_mmcm_rst_n),
-      .refclk_i({ phy_clk, pipe_txoutclk_in }),
+      .refclk_i({ usb_clk_ibuf, pipe_txoutclk_in }),
       .refclk_sel_i( pci_mmcm_sel ),
       .pclk_sel_i(pipe_pclk_sel_in),
       .pipeclk_en_i(~pci_mmcm_sel),
