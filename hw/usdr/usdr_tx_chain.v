@@ -321,7 +321,7 @@ wire ddr_reset_cfg_s;
     wire [OUT_WIDTH-1:0] serder_q_f;
     wire                 serder_rdy;
     wire                 serder_valid;
-  
+`ifdef DEBUG_USDR_TX_CHAIN
     ila_1 ila_1(
         .clk(dac_clk),
         .probe0(i_enable),
@@ -335,7 +335,7 @@ wire ddr_reset_cfg_s;
         .probe3(ddr_reset_dac),
         .probe4(ddr_reset_cfg_s)
     );
-  
+`endif
     BUFG in_bufg(.I(o_clk), .O(full_clk));
     
     synchronizer  #(.INIT(1)) ddr_reset_full_clk(.clk(full_clk), .rst(1'b0), .a_in(ddr_reset_dac),  .s_out(full_rst));

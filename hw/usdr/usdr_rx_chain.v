@@ -503,7 +503,7 @@ assign o_clk = adc_clk;
 
 assign cfg_rx_rst = ddr_resete_cfg;
 
-
+`ifdef DEBUG_USDR_RX_CHAIN
 ila_0 ila_0(
     .clk(cfg_clk),
     .probe0(clk_div_ndiv),
@@ -513,7 +513,7 @@ ila_0 ila_0(
     .probe4(ncoo_adcclk_valid),
     .probe5(adc_clk)
 );
-
+`endif
 
 if (HAS_DC_ESTIMATOR) begin
     wire [7:0]         count;
