@@ -2,12 +2,18 @@ set origin_dir [file dirname [info script]]
 set root_dir [file normalize "$origin_dir/../.."]
 set lib_dir [file normalize "$root_dir/lib"]
 
-# Variant wrappers (usdr_top_35t.tcl, usdr_top_50t.tcl) set these before
-# sourcing this file; the defaults keep standalone use working.
+# Variant wrappers (usdr_top_35t.tcl, usdr_top_50t.tcl, usdr_top_r2.tcl) set
+# these before sourcing this file; the defaults keep standalone use working.
 if {![info exists fpga_part]}    { set fpga_part    "xc7a35tcpg236-2" }
 if {![info exists project_name]} { set project_name "usdr" }
 if {![info exists project_dir]}  { set project_dir  "$origin_dir/usdr" }
 if {![info exists usdr_defines]} { set usdr_defines { FE_TX_IPCORE=fe_ext_tx2 DEBUG_PCIE=1 } }
+if {![info exists usdr_xdc]}     { set usdr_xdc     "usdr_ucf_r3.xdc" }
+# xfft_0 variant: ip/xfft_0_no_ramb/xfft_0.xci keeps the FFT out of block RAM
+# so the design fits the xc7a35t BRAM budget; the 50t uses the stock core.
+if {![info exists usdr_xfft_xci]} { set usdr_xfft_xci "ip/xfft_0/xfft_0.xci" }
+# Implementation strategy for impl_1; empty keeps the Vivado default.
+if {![info exists usdr_impl_strategy]} { set usdr_impl_strategy "" }
 
 create_project $project_name $project_dir
 
@@ -67,7 +73,7 @@ import_ip $origin_dir/ip/blk_mem_gen_ntx_64_64_2/blk_mem_gen_ntx_64_64_2.xci -qu
 import_ip $origin_dir/ip/cordic_0/cordic_0.xci -quiet
 import_ip $origin_dir/ip/cordic_1/cordic_1.xci -quiet
 import_ip $origin_dir/ip/pcie_7x_0/pcie_7x_0.xci -quiet
-import_ip $origin_dir/ip/xfft_0/xfft_0.xci -quiet
+import_ip $origin_dir/$usdr_xfft_xci -quiet
 
 import_ip $origin_dir/ip/vio_usb/vio_usb.xci -quiet
 import_ip $origin_dir/ip/vio_startup/vio_startup.xci -quiet
@@ -88,11 +94,15 @@ upgrade_ip [get_ips vio_usb]
 
 set obj [get_filesets constrs_1]
 
-set xdc_file [file normalize "$origin_dir/usdr_ucf_r3.xdc"]
+set xdc_file [file normalize "$origin_dir/$usdr_xdc"]
 add_files -norecurse -fileset $obj $xdc_file
 set_property "file_type" "XDC" [get_files -of_objects [get_filesets constrs_1] [list "*$xdc_file"]]
 
 
+# Set the strategy first: applying a strategy resets the run's step options.
+if {$usdr_impl_strategy ne ""} {
+    set_property strategy $usdr_impl_strategy [get_runs impl_1]
+}
 set_property STEPS.WRITE_BITSTREAM.ARGS.BIN_FILE true [get_runs impl_1]
 
 

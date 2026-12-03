@@ -12,23 +12,44 @@
 
 ## Board variants
 
-| Script            | FPGA part          | Board     | Project directory |
-|-------------------|--------------------|-----------|-------------------|
-| `usdr_top_35t.sh` | `xc7a35tcpg236-2`  | uSDR      | `usdr_35t/`       |
-| `usdr_top_50t.sh` | `xc7a50tcpg236-2`  | uSDR PRO  | `usdr_50t/`       |
+| Script            | FPGA part          | Board                | Project directory |
+|-------------------|--------------------|----------------------|-------------------|
+| `usdr_top_35t.sh` | `xc7a35tcpg236-2`  | uSDR (rev3/rev4)     | `usdr_35t/`       |
+| `usdr_top_50t.sh` | `xc7a50tcpg236-2`  | uSDR PRO (rev3/rev4) | `usdr_50t/`       |
+| `usdr_top_r2.sh`  | `xc7a35tcpg236-2`  | uSDR rev2            | `usdr_r2/`        |
 
-Both scripts use the same sources, IP, and constraints (`usdr_ucf_r3.xdc`).
-Only the FPGA part is different. Each wrapper (`usdr_top_35t.tcl`,
-`usdr_top_50t.tcl`) sets the part, project name, and Verilog defines, and then
-sources the shared `usdr_top.tcl`.
+All scripts use the same sources and IP, apart from the FFT core (see below).
+The 35t and 50t builds use the `usdr_ucf_r3.xdc` constraints, which cover both
+rev3 and rev4 boards; the rev2 build uses `usdr_ucf_r2.xdc`. Each wrapper
+(`usdr_top_35t.tcl`, `usdr_top_50t.tcl`, `usdr_top_r2.tcl`) sets the part,
+project name, Verilog defines, constraints file, and FFT core, and then sources
+the shared `usdr_top.tcl`.
+
+The xc7a35t builds (35t and rev2) use `ip/xfft_0_no_ramb/xfft_0.xci`. This is
+the same `xfft_0` core configured with no block RAM, so the design fits in the
+35t's block RAM. The 50t build uses the stock `ip/xfft_0/xfft_0.xci`.
+
+With the FFT in LUTs, the xc7a35t is about 90% full. The 35t and rev2 wrappers
+set `usdr_impl_strategy` to `Congestion_SpreadLogic_high`, which meets setup
+and hold timing there; the default strategy fails hold. The 50t uses the Vivado
+default strategy.
+
+### Telling rev2 from rev3/rev4
+
+A rev2 board has a **green** soldermask. Rev3 and rev4 boards have a **blue**
+soldermask.
+
+> **uSDR rev2 limitation:** rev2 has a USB clock routing bug, so USB startup
+> mode does not work on this board.
 
 ## 1. Create the Vivado project
 
 Run the script for your board. You can run it from any directory:
 
 ```sh
-./usdr_top_35t.sh    # uSDR
-./usdr_top_50t.sh    # uSDR PRO
+./usdr_top_35t.sh    # uSDR (rev3/rev4)
+./usdr_top_50t.sh    # uSDR PRO (rev3/rev4)
+./usdr_top_r2.sh     # uSDR rev2
 ```
 
 The script creates the project, adds the sources from `lib/` and `hw/`,
@@ -39,7 +60,7 @@ The script fails if the project directory already exists. To recreate the
 project, delete the directory first:
 
 ```sh
-rm -rf usdr_35t    # or usdr_50t
+rm -rf usdr_35t    # or usdr_50t, usdr_r2
 ```
 
 ## 2. Build the bitstream
@@ -47,7 +68,7 @@ rm -rf usdr_35t    # or usdr_50t
 ### GUI
 
 ```sh
-vivado usdr_35t/usdr_35t.xpr    # or usdr_50t/usdr_50t.xpr
+vivado usdr_35t/usdr_35t.xpr    # or usdr_50t/usdr_50t.xpr, usdr_r2/usdr_r2.xpr
 ```
 
 Then click **Generate Bitstream**.
@@ -63,7 +84,8 @@ EOF
 vivado -mode batch -nojournal -nolog -source build.tcl
 ```
 
-For uSDR PRO, use `usdr_50t/usdr_50t.xpr` instead.
+For uSDR PRO, use `usdr_50t/usdr_50t.xpr` instead. For uSDR rev2, use
+`usdr_r2/usdr_r2.xpr`.
 
 ## Output
 
@@ -73,7 +95,8 @@ The top module is `usdr_top_all`. The build writes these files to
 - `usdr_top_all.bit`: bitstream for JTAG programming
 - `usdr_top_all.bin`: image for the SPI flash
 
-The SPI flash is configured for x4 boot (see `usdr_ucf_r3.xdc`).
+The SPI flash is configured for x4 boot on rev3/rev4 (see `usdr_ucf_r3.xdc`)
+and x1 boot on rev2 (see `usdr_ucf_r2.xdc`).
 
 ## Build options
 
