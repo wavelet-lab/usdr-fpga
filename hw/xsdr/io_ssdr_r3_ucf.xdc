@@ -16,14 +16,9 @@ set_property BITSTREAM.CONFIG.RDWR_B_FCS_B  PULLUP     [current_design]
 set_property CFGBVS GND [current_design]
 set_property CONFIG_VOLTAGE 1.8 [current_design]
 
-# Bitstream configuration GOLDEN
- set_property BITSTREAM.CONFIG.NEXT_CONFIG_ADDR   0x7B0000   [current_design]
- set_property BITSTREAM.CONFIG.NEXT_CONFIG_REBOOT ENABLE     [current_design]
- set_property BITSTREAM.CONFIG.TIMER_CFG          0x002fbd0  [current_design]
- set_property BITSTREAM.CONFIG.CONFIGFALLBACK     ENABLE     [current_design]
+# Multiboot (gold / master image) settings are in the *_boot_gold.xdc and
+# *_boot_master.xdc files next to this one.
 
-# set_property BITSTREAM.CONFIG.TIMER_CFG        0x4001fbd0  [current_design]
-# set_property BITSTREAM.CONFIG.CONFIGFALLBACK   ENABLE      [current_design]
 
 
 create_clock -name cfg_mclk  -period 12      [get_pins common/STARTUPE3_inst/CFGMCLK]

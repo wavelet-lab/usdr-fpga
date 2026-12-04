@@ -10,6 +10,10 @@ if {![info exists project_dir]}  { set project_dir  "$origin_dir/usdr" }
 if {![info exists usdr_defines]} { set usdr_defines { FE_TX_IPCORE=fe_ext_tx2 DEBUG_PCIE=1 } }
 # Board pinout/bitstream constraints; usdr_impl.xdc is always added after it.
 if {![info exists usdr_xdc]}     { set usdr_xdc     "usdr_ucf_r3.xdc" }
+# Multiboot settings the project's own bitstream is written with:
+# usdr_boot_gold.xdc or usdr_boot_master.xdc. scripts/build_all.sh -m writes
+# both images from one routed design, whatever is selected here.
+if {![info exists usdr_boot_xdc]} { set usdr_boot_xdc "usdr_boot_gold.xdc" }
 # xfft_0 variant: ip/xfft_0_no_ramb/xfft_0.xci keeps the FFT out of block RAM
 # so the design fits the xc7a35t BRAM budget; the 50t uses the stock core.
 if {![info exists usdr_xfft_xci]} { set usdr_xfft_xci "ip/xfft_0/xfft_0.xci" }
@@ -96,8 +100,9 @@ upgrade_ip [get_ips vio_usb]
 set obj [get_filesets constrs_1]
 
 # Board pinout and bitstream settings first, then the shared clocks and
-# timing exceptions; Vivado reads constraint files in this order.
-foreach xdc [list $usdr_xdc usdr_impl.xdc] {
+# timing exceptions, then the multiboot settings; Vivado reads constraint
+# files in this order.
+foreach xdc [list $usdr_xdc usdr_impl.xdc $usdr_boot_xdc] {
     set xdc_file [file normalize "$origin_dir/$xdc"]
     add_files -norecurse -fileset $obj $xdc_file
     set_property "file_type" "XDC" [get_files -of_objects [get_filesets constrs_1] [list "*$xdc_file"]]

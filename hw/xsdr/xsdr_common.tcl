@@ -90,9 +90,16 @@ upgrade_ip [get_ips vio_startup]
 upgrade_ip [get_ips vio_usb]
 set obj [get_filesets constrs_1]
 
+# Multiboot settings the project's own bitstream is written with: a
+# *_boot_gold.xdc or *_boot_master.xdc file (set boot_xdc_file before
+# sourcing). scripts/build_all.sh -m writes both images from one routed
+# design, whatever is selected here.
+if {![info exists boot_xdc_file]} { set boot_xdc_file "xsdr_boot_gold.xdc" }
+
 set xdc_files [list \
      [file normalize "$origin_dir/xsdr_impl.xdc"] \
      [file normalize "$origin_dir/$xdc_top_file"] \
+     [file normalize "$origin_dir/$boot_xdc_file"] \
 ]
 add_files -norecurse -fileset $obj $xdc_files
 set_property "file_type" "XDC" [get_files -of_objects [get_filesets constrs_1] $xdc_files]

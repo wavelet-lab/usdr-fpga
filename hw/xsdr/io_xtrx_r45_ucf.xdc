@@ -11,15 +11,9 @@ set_property CFGBVS           VCCO [current_design]
 set_property CONFIG_VOLTAGE   3.3  [current_design]
 
 
-# Bitstream configuration GOLDEN
- set_property BITSTREAM.CONFIG.NEXT_CONFIG_ADDR   0x1C0000    [current_design]
- set_property BITSTREAM.CONFIG.NEXT_CONFIG_REBOOT ENABLE      [current_design]
- set_property BITSTREAM.CONFIG.TIMER_CFG          0x002fbd0   [current_design]
- set_property BITSTREAM.CONFIG.CONFIGFALLBACK     ENABLE      [current_design]
+# Multiboot (gold / master image) settings are in the *_boot_gold.xdc and
+# *_boot_master.xdc files next to this one.
 
-# operational
-# set_property BITSTREAM.CONFIG.TIMER_CFG           0x4001fbd0  [current_design]
-# set_property BITSTREAM.CONFIG.CONFIGFALLBACK      ENABLE      [current_design]
 
 
 set_property BITSTREAM.CONFIG.USR_ACCESS           timestamp   [current_design]

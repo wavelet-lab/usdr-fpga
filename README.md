@@ -115,6 +115,7 @@ The header of each script lists its options.
 | `scripts/create_projects.sh`  | Creates the Vivado projects of all boards, or of the boards you select. |
 | `scripts/build_all.sh`        | Builds the bitstreams of all boards, or of the boards you select, and reports timing. |
 | `scripts/build_project.tcl`   | Builds one project. `build_all.sh` calls it. |
+| `scripts/write_images.tcl`    | Writes the gold and master flash images of one board from its routed design. `build_all.sh -m` calls it. |
 
 Run the scripts from any directory. Both scripts take regular expressions that
 select boards by name. `-l` lists the names and `-h` shows the options.
@@ -124,6 +125,8 @@ scripts/create_projects.sh                 # create every project that does not 
 scripts/create_projects.sh -f 'usdr_.*'    # recreate the uSDR projects
 scripts/build_all.sh -p 4                  # build all boards, four at a time
 scripts/build_all.sh xsdr_r3 'xtrx.*'      # build xSDR and both XTRX boards
+scripts/build_all.sh -m -p 4               # build all boards and write their gold and master flash images
+scripts/build_all.sh -M -p 4               # write the flash images of the boards already built, without building
 ```
 
 `build_all.sh` creates any missing project, runs synthesis and implementation
@@ -131,6 +134,22 @@ to the bitstream, and copies `<board>.bit`, `<board>.bin` and the routed
 timing summary to `out/<board>/`. It writes a table with the status, WNS, WHS
 and pulse-width slack of each board to `out/summary.txt`. Git ignores `out/`
 and the project directories.
+
+With `-m`, `build_all.sh` also writes the two multiboot flash images of each
+board to `out/images/`: `<board>_<fpga>_gold.bin`, the fallback image at flash
+address 0, and `<board>_<fpga>_master.bin`, the operational image the gold
+image jumps to. An example is `usdr_r3_35T_gold.bin`. `boards.sh` sets the
+board name and FPGA type of each image. The settings that differ between the
+two images are in the `*_boot_gold.xdc` and `*_boot_master.xdc` files in
+`hw/usdr/` and `hw/xsdr/`. The script applies them to the routed design and
+runs only `write_bitstream`, so it does not synthesize or implement the design
+a second time, and both images hold the same logic. `-M` writes the images of
+projects that are already built and builds nothing.
+
+Each project also includes one of the two files, so a bitstream written from
+the Vivado GUI is a gold image, or a master image for `usdr_r2`. A project
+created before these files existed has no multiboot settings: recreate it with
+`create_projects.sh -f`.
 
 ### `tools/`: host-side tools
 
