@@ -2323,7 +2323,7 @@ if (USB2_PRESENT) begin: usb2_present
 
         // In-place EOB notification
         .s_usbtx_ntfy_valid( usb_inplace_cnf_valid ),
-        .s_usbtx_ntfy_data({ axis_rd_txdma_statm_data, usb_tx_dfrm_stat , axis_rd_rxdma_bursts_data, axis_rd_rxdma_buffs_data }),
+        .s_usbtx_ntfy_data({ fetx_stat, axis_rd_rxdma_bursts_data, axis_rd_rxdma_buffs_data }),
         .s_usbtx_ntfy_dual( usb_inplace_cnf_dual ),
         .s_usbtx_ntfy_ready( usb_inplace_cnf_ready ),
 
