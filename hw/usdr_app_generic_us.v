@@ -1559,8 +1559,6 @@ assign hclk_axis_rq_txdma_tvalid = 1'b0;
 
 assign txdma_nactive = 1'b1;
 
-assign m_axis_rc_tready = 1'b1;
-
 assign m3_al_wready = 1'b1;
 assign txfe0_wready = 1'b1;
 
