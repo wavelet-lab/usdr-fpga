@@ -6,3 +6,7 @@
 /xsim.dir/
 /xvlog.pb
 .Xil/
+
+# Python bytecode
+__pycache__/
+*.pyc
