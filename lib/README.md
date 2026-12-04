@@ -463,6 +463,10 @@ shifts `CFG_WIDTH / STAGES` bits into every stage. `rst` does not clear the
 program. With `BACKPRESSURE = 0` (RX) a blocked output is dropped and flagged
 on `alarm_ovf`; with `BACKPRESSURE = 1` (TX) the pipeline stalls.
 
+The engine is described in [dsp/reconf_dsp_fir.md](dsp/reconf_dsp_fir.md). Programs are
+built by the microcode compiler in `tools/firc/`, see
+[tools/firc/doc/firc.md](../tools/firc/doc/firc.md).
+
 ### `dsp_fft/`
 
 | Module | Description |
