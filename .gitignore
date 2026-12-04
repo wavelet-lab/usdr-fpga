@@ -1,0 +1,8 @@
+# build_all.sh / create_projects.sh output
+/out/
+
+# Vivado and xsim files written when a tool runs from the repository root
+/*.gen/
+/xsim.dir/
+/xvlog.pb
+.Xil/
