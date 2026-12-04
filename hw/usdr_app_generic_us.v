@@ -316,6 +316,8 @@ if (C_DATA_WIDTH == 256) begin
         end
     end
     assign a_sw = a_sw_r;
+end else begin
+    assign a_sw = 1'b0;
 end
 endgenerate
 `else
@@ -432,6 +434,8 @@ axis_opt_cc_fifo #(
   .m_tx_tvalid(p_axis_rx_al_tvalid),
   .m_tx_tready(p_axis_rx_al_tready)
 );
+// only first/last BE bits are passed through the clock crossing
+assign p_axis_rx_al_tuser[AXI4_CC_TUSER_WIDTH-1:4] = 0;
 
 // TODO: combine fifo_pkt to cc_fifo_pkt
 axis_fifo_pkt #(
@@ -797,6 +801,7 @@ if (I2C_COUNT > 1) begin
 end else begin
     assign axis_wr_i2c2_ready = 1'b1;
     assign axis_rd_i2c2_valid = 1'b1;
+    assign axis_rd_i2c2_data  = 32'h0;
     assign axis_int_i2c2_valid = 1'b0;
 end
 endgenerate
@@ -1146,9 +1151,6 @@ pci_msi_intrrupt #(
     .interrupt_mmenable(cfg_interrupt_mmenable),
     .cap_interrupt_msgnum(cfg_pciecap_interrupt_msgnum)
 );
-
-assign axis_rd_interrupts_valid = 1'b1;
-assign axis_rd_interrupts_data  = 32'h0;
 
 // ==========================================================================
 // RX Streaming
@@ -1542,7 +1544,13 @@ if (NO_TX) begin
 
 assign dac_realigned = 0;
 assign dac_fifo_valid = 0;
+assign dac_frame = 1'b0;
 assign tx_streaming = 0;
+
+assign fedma_ts = 0;
+assign fedma_ram_addr = 0;
+assign fetx_cfg_format = 0;
+assign txusb_descr_ready = 1'b1;
 assign tx_streamingready = 1'b1;
 assign rx_streamingready = 1'b1;
 
@@ -1596,8 +1604,6 @@ wire                              txs_bram_en    = tran_usb_active ? usb_bram_en
 wire [RAM_TX_ADDR_W-1:DATA_BITS]  txs_bram_addr  = tran_usb_active ? usb_bram_addr  : txdma_bram_addr;
 wire [C_DATA_WIDTH-1:0]           txs_bram_wdata = tran_usb_active ? usb_bram_wdata : txdma_bram_wdata;
 wire [C_DATA_WIDTH/8-1:0]         txs_bram_wbe   = tran_usb_active ? usb_bram_wbe   : txdma_bram_wbe;
-
-wire                              fe_aux_tvalid; // = 1'b0;
 
 wire                                   fe_txdma_ten;
 wire [RAM_TX_ADDR_W-1:FEDATA_TX_BITS]  fe_txdma_taddr;
@@ -1727,11 +1733,12 @@ assign                   fe_txdma_tdata_rd_ext = {
 };
 
 // DSP write channel
-wire                             fe_aux_tvalid; // = 1'b0;
+// No loopback DSP: the write channel is tied off
+wire                             fe_aux_tvalid = 1'b0;
 wire                             fe_aux_tready;
-wire [RAM_TX_ADDR_W-1:3]         fe_aux_taddr;
-wire [WIDTH_TX-1:0]              fe_aux_tdata;
-wire [5:0]                       fe_aux_tkeep;
+wire [RAM_TX_ADDR_W-1:3]         fe_aux_taddr  = 0;
+wire [WIDTH_TX-1:0]              fe_aux_tdata  = 0;
+wire [5:0]                       fe_aux_tkeep  = 0;
 
 //Multiplexed access to TX ram
 wire                              ntx_fifo_enb  = fe_txdma_ten || (fe_aux_tvalid && fe_aux_tready);
@@ -2336,6 +2343,7 @@ end else begin
     assign uul_wdata = 0;
 
     assign uul_arvalid = 1'b0;
+    assign uul_araddr = 0;
     assign uul_rready = 1'b1;
 
     assign phy_do = 8'h00;
@@ -2358,6 +2366,13 @@ end else begin
     assign rxusb_tcq_ctag   = 1'b1;
 
     assign usb_inplace_cnf_ready = 1'b0;
+
+    assign evd_f_usb2_ready = 1'b1;
+
+    assign al_rxusbs_arvalid = 1'b0;
+    assign al_rxusbs_araddr  = 0;
+    assign al_rxusbs_arid    = 0;
+    assign al_rxusbs_rready  = 1'b1;
 
 end
 endgenerate
@@ -2432,7 +2447,6 @@ end
 endgenerate
 
 // NO LB
-assign fe_aux_tvalid = 1'b0;
 assign axis_rd_lbdsp_data = 32'h0;
 assign axis_rd_lbdsp_valid = 1'b1;
 assign axis_wr_lbdsp_ready = 1'b1;
@@ -2454,6 +2468,3 @@ assign cfg_port_clk = pclk;
 assign cfg_port_rst = prst;
 
 endmodule
-
-
-
