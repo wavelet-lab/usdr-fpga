@@ -295,6 +295,13 @@ set_property DRIVE $VIO_CMOS_LML_DRIVE [get_ports {lml2_diq[*] lml2_clk_f lml2_i
 # implementation
 set_false_path -from [get_ports sys_rst_n]
 
+# XTRX builds ddr_reciver with EXTERNAL_CLOCKS=0 (SINGLE_MMCM=0), so
+# xlnx_ddr_clock keeps iserdese2_clk, which samples the lml1_clk_m clock on its
+# D input with the BUFIO copy of the same clock. The samples are the clock
+# phase readback (clk_data_l); they are not synchronous data, so do not time
+# them.
+set_false_path -to [get_pins common/ddr_r/clk/iserdese2_clk/D]
+
 # set_property LOC IN_FIFO_X0Y0    [get_cells common/lml_tx/rx_fifo.in_fifo]
 # set_property LOC OUT_FIFO_X1Y1   [get_cells common/lml_rx/tx_fifo.out_fifo]
 
