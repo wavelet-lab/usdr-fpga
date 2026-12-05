@@ -44,6 +44,7 @@ The host tells the boards apart by these IDs:
 | Run the testbenches   | Icarus Verilog. A few testbenches need the Vivado simulator (xsim). |
 | Run the formal proofs | OSS CAD Suite: SymbiYosys (`sby`), Yosys, `yosys-abc`, Yices, rIC3. |
 | Program and debug     | Vivado hardware manager and a JTAG cable.                         |
+| Simulate a board for the host library | Verilator 5 (tested with 5.020), CMake 3.16, a C++17 compiler, and a clone of usdr-lib. |
 
 ## Repository layout
 
@@ -54,7 +55,7 @@ The host tells the boards apart by these IDs:
 | `sym/`   | Testbenches and formal harnesses, one directory per module. |
 | `debug/` | Board-independent debug tools. See [debug/README.md](debug/README.md). |
 | `scripts/` | Scripts that create the Vivado projects and build the bitstreams of all boards. |
-| `tools/` | Host-side tools that generate data for the RTL. See [`tools/`](#tools-host-side-tools). |
+| `tools/` | Host-side tools: generators of data for the RTL, and the simulation of a whole board for the host software. See [`tools/`](#tools-host-side-tools). |
 
 ### `hw/`: board designs
 
@@ -156,9 +157,11 @@ created before these files existed has no multiboot settings: recreate it with
 | Path          | Contents |
 |---------------|----------|
 | `tools/firc/` | FIR compiler. It turns a chain of decimating or interpolating FIR filters into the microcode of the `reconf_dsp_fir` engine. See [tools/firc/doc/firc.md](tools/firc/doc/firc.md). |
+| `tools/verilator/` | Simulation daemons `vsim_usdr` and `vsim_xsdr`: the application core of a board in Verilator, with models of the chips around it, as a device for the host library. See [tools/verilator/README.md](tools/verilator/README.md). |
 
-The tools are Python 3 scripts and run on the host, not in the FPGA. For
-example, list the filters the FIR compiler knows and compile one chain:
+The tools run on the host, not in the FPGA. The FIR compiler is a set of
+Python 3 scripts. For example, list the filters it knows and compile one
+chain:
 
 ```sh
 tools/firc/firc.py --list
@@ -167,6 +170,25 @@ tools/firc/firc.py -c i128x -o prog.bin
 
 The engine that runs the microcode is described in
 [lib/dsp/reconf_dsp_fir.md](lib/dsp/reconf_dsp_fir.md).
+
+The simulation daemons let host software run against the gateware without
+hardware. A daemon simulates `app_usdr_pcie` or `app_xsdr` with the
+parameters of the real top level and is reached in one of two ways:
+
+- **PCIe**: through the `verilator` transport of usdr-lib, with a trace of
+  the TLPs.
+- **USB** (`--usb`): through models of the ULPI PHY and a USB host, exported
+  over USB/IP. The device is attached system wide with the kernel's
+  `vhci-hcd`, or to a single program with a preloaded libusb stand-in. The
+  host can be limited to full speed and can inject lost tokens and broken
+  CRCs.
+
+```sh
+cmake -S tools/verilator -B build-vsim -DUSDR_LIB_DIR=/path/to/usdr-lib
+cmake --build build-vsim -j
+build-vsim/vsim_usdr &                  # then, in the same directory:
+usdr_dm_create -D bus=verilator -r 4e6 -b 0 -c 8 -f rx.dat
+```
 
 ## Architecture
 
@@ -235,6 +257,8 @@ Follow these rules when you add or change RTL:
 | Application core `usdr_app_generic_us`   | [hw/usdr_app_generic_us.md](hw/usdr_app_generic_us.md) |
 | FIR compiler (`tools/firc/`)            | [tools/firc/doc/firc.md](tools/firc/doc/firc.md) |
 | Reconfigurable FIR engine               | [lib/dsp/reconf_dsp_fir.md](lib/dsp/reconf_dsp_fir.md) |
+| Board simulation for the host library (`tools/verilator/`) | [tools/verilator/README.md](tools/verilator/README.md) |
+| Simulated USB: PHY, host scheduler, USB/IP, attaching | [tools/verilator/usb/usb.md](tools/verilator/usb/usb.md) |
 | TX front end formal proof               | [sym/fe_ext_tx2/formal/README.md](sym/fe_ext_tx2/formal/README.md) |
 | PCIe link diagnostics over JTAG         | [debug/README.md](debug/README.md) |
 
