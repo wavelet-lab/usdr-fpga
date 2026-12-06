@@ -104,6 +104,13 @@ an output sample.
 
 This is the model the compiler works with; the RTL is the authority.
 
+The two figures below are the RTL view of this model. They use the RTL signal names; the
+compiler's names for the same things are:
+
+| Compiler | A, D, C lines | consume | load A/D | load C | produce | bypass | rst | B |
+|---|---|---|---|---|---|---|---|---|
+| Figures | `PA`, `PD`, `PC` | `pi_r` | `pa_l = pd_l` | `pc_l` | `pp_l` | `cfg_omux` | `reset_seq` | `dbin` |
+
 ### 3.1 Tile row
 
 The filter is a row of `stages` identical DSP tiles (8 by default). Every tile runs its own
@@ -116,6 +123,13 @@ Samples enter tile 0 and leave the last tile. Two things connect neighbouring ti
 * the cascade `PCIN`: the accumulator P of the tile on the left, used to add partial sums
   across tiles.
 
+![reconf_dsp_fir: chain of tiles, sequencer and tile skew](../../../lib/dsp/reconf_dsp_fir.svg)
+
+*The tile row. Every tile adds one register to the sample stream and one to the cascade, so
+the columns of one stage run the same program one clock apart (card "One clock per tile").
+The layouts of section 7 rely on this: row k of a column finds in `PCIN` the sum that row k
+of the column on its left has just produced.*
+
 ### 3.2 One tile
 
 A tile has three sample delay lines and one DSP48 slice:
@@ -127,6 +141,12 @@ A tile has three sample delay lines and one DSP48 slice:
 * coefficient B, signed `b_width` bits (18), part of the instruction;
 * accumulator P. The tile output is `P >> (b_width - 1)`, so `B = 2^(b_width-2)` (65536) with
   `a = d` passes a sample unchanged. `Target.unity` is this value.
+
+![reconf_dsp_elem: pipeline of one DSP tile](../../../lib/dsp/reconf_dsp_elem.svg)
+
+*One tile. The delay lines are read before the load of the same instruction (section 6.3),
+and a result reaches the next tile 6 clocks after its instruction issues, or 1 clock in
+bypass.*
 
 ### 3.3 Operations
 

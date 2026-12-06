@@ -1,0 +1,453 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1520 1034" width="1520" height="1034" role="img" aria-label="reconf_dsp_fir: chain of DSP tiles with sequencers and cascades">
+<title>reconf_dsp_fir: chain of DSP tiles with sequencers and cascades</title>
+<desc>Tiles 0, 1 and N-1 of the reconf_dsp_fir chain with their sequencers, the sample cascade, the PCOUT to PCIN cascade and the ready chain; a detail of the instruction fetch and load unit; and a timing chart showing that neighbouring tiles run one clock apart.</desc>
+<style>
+text { font-family: Montserrat, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial, sans-serif; fill: #16222e; }
+.cn-f, .cb-f, .cn-s, .cn-c, .rl, .tm, .tmb, .nt, .wl, .wlb, .wlp, .pl, .bs { font-family: 'DejaVu Sans Mono', Consolas, Menlo, monospace; }
+.h   { font-size: 22px; font-weight: 700; }
+.hs  { font-size: 14px; fill: #4a5a68; }
+.st  { font-size: 12.5px; font-weight: 700; fill: #1c2f5e; }
+.sd  { font-size: 11.5px; font-weight: 500; fill: #4a5a68; }
+.en  { font-size: 10.5px; font-weight: 700; fill: #fff; }
+.cn-f { font-size: 12px; font-weight: 700; fill: #fff; }
+.cb-f { font-size: 10.5px; fill: #b7c3dc; }
+.cn-s { font-size: 12px; font-weight: 700; fill: #fff; }
+.rl  { font-size: 9.5px; fill: #7b8894; }
+.halo { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.dl  { font-size: 13px; font-weight: 700; fill: #fff; }
+.opg { font-size: 19px; font-weight: 600; fill: #1c2f5e; }
+.bt  { font-size: 12px; font-weight: 700; fill: #fff; }
+.bs  { font-size: 9.5px; fill: #cfe6ea; }
+.pl  { font-size: 10px; fill: #e4f1f3; }
+.cap { font-size: 11.5px; font-weight: 600; fill: #4a5a68; }
+.capn { font-size: 11.5px; font-weight: 700; fill: #1b7fb3; }
+.wl  { font-size: 10.5px; fill: #4a5a68; }
+.wlb { font-size: 10.5px; fill: #7b4bc9; font-weight: 700; }
+.wlp { font-size: 10.5px; fill: #9a6410; font-weight: 700; }
+.nt  { font-size: 10px; fill: #4a5a68; }
+.alu { font-size: 10px; font-weight: 700; fill: #1c2f5e; }
+.tm  { font-size: 11px; fill: #16222e; }
+.tmb { font-size: 11px; font-weight: 700; fill: #1c2f5e; }
+.pt  { font-size: 14.5px; font-weight: 700; fill: #16222e; }
+.ps  { font-size: 11.5px; fill: #4a5a68; }
+.tx  { font-size: 11.5px; fill: #16222e; }
+.txc { font-size: 12px; fill: #4a5a68; }
+.nb  { font-size: 11.5px; font-weight: 700; fill: #1c2f5e; }
+.lg  { font-size: 11.5px; fill: #4a5a68; }
+.cw  { font-size: 11px; font-weight: 700; fill: #fff; }
+.cd  { font-size: 11px; font-weight: 600; fill: #1c2f5e; }
+.w   { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.d   { stroke: #1f3b57; stroke-width: 2.2; }
+.c   { stroke: #8492a0; stroke-width: 1.5; }
+.b   { stroke: #7b4bc9; stroke-width: 2.2; }
+.p   { stroke: #c47f17; stroke-width: 2.2; }
+.r   { stroke: #8492a0; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chip-f { fill: #1c2f5e; }
+.chip-s { fill: #1b7fb3; }
+.reg  { fill: #d6e9f7; stroke: #1b7fb3; stroke-width: 1.5; }
+.clk  { fill: none; stroke: #1b7fb3; stroke-width: 1.3; }
+.dreg { fill: #1c2f5e; }
+.dclk { fill: none; stroke: #9fb3df; stroke-width: 1.3; }
+.op   { fill: #fff; stroke: #1c2f5e; stroke-width: 2; }
+.srl  { fill: #0a6378; }
+.srli { fill: #37848f; }
+.dsp  { fill: #e9f3fa; stroke: #1b7fb3; stroke-width: 1.6; }
+.blk  { fill: #fff; stroke: #1c2f5e; stroke-width: 2; }
+.box  { fill: #fff; stroke: #aab5c0; stroke-width: 1.3; }
+.seq  { fill: #f4f7fa; stroke: #c9d2da; stroke-width: 1.2; }
+.elem { fill: #fff; stroke: #1c2f5e; stroke-width: 1.6; }
+.fold { fill: #f4f7fa; stroke: #9aa7b4; stroke-width: 1.4; stroke-dasharray: 6 5; }
+.card { fill: #fff; stroke: #d3dbe3; stroke-width: 1.2; }
+.rule { stroke: #e3e8ed; stroke-width: 1; }
+.cell { fill: #d6e9f7; stroke: #1b7fb3; stroke-width: 1.2; }
+</style>
+<defs>
+<marker id="m-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#1f3b57"/></marker>
+<marker id="m-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#8492a0"/></marker>
+<marker id="m-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#7b4bc9"/></marker>
+<marker id="m-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#c47f17"/></marker>
+<marker id="m-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#8492a0"/></marker>
+</defs>
+<rect width="1520" height="1034" fill="#ffffff"/>
+<text x="24" y="40" class="h">reconf_dsp_fir<tspan class="hs" dx="12">chain of N = STAGES tiles (8), each with its own sequencer · drawn for MULTIPLEX_BITS = 0</tspan></text>
+<path d="M24,60 h26" class="w d" marker-end="url(#m-d)"/>
+<text x="58" y="64" class="lg">sample stream (data · valid · ready)</text>
+<path d="M290,60 h26" class="w c" marker-end="url(#m-c)"/>
+<text x="324" y="64" class="lg">control / config</text>
+<path d="M438,60 h26" class="w b" marker-end="url(#m-b)"/>
+<text x="472" y="64" class="lg">bypass</text>
+<path d="M532,60 h26" class="w p" marker-end="url(#m-p)"/>
+<text x="566" y="64" class="lg">PCOUT → PCIN cascade</text>
+<path d="M716,60 h26" class="w r" marker-end="url(#m-r)"/>
+<text x="750" y="64" class="lg">ready chain</text>
+<rect x="838" y="49" width="14" height="18" rx="3" class="reg"/>
+<text x="859" y="64" class="lg">wrapper flop</text>
+<rect x="949" y="49" width="18" height="18" rx="4" class="dreg"/>
+<text x="974" y="64" class="lg">DSP48 P register</text>
+<circle cx="1106" cy="59" r="10" fill="#1b7fb3"/>
+<text x="1106" y="62.8" class="en" text-anchor="middle">+1</text>
+<text x="1123" y="64" class="lg">one clock between neighbouring tiles</text>
+<text x="340.0" y="108" class="st" text-anchor="middle">tile 0<tspan class="sd" dx="8">step k issues at clock t</tspan></text>
+<rect x="170" y="148" width="340" height="88" rx="9" class="seq"/>
+<rect x="170" y="260" width="340" height="244" rx="9" class="elem"/>
+<rect x="308" y="330" width="116" height="126" rx="8" class="dsp"/>
+<text x="716.0" y="108" class="st" text-anchor="middle">tile 1<tspan class="sd" dx="8">step k issues at clock t + 1</tspan></text>
+<rect x="546" y="148" width="340" height="88" rx="9" class="seq"/>
+<rect x="546" y="260" width="340" height="244" rx="9" class="elem"/>
+<rect x="684" y="330" width="116" height="126" rx="8" class="dsp"/>
+<text x="1208.0" y="108" class="st" text-anchor="middle">tile N−1<tspan class="sd" dx="8">step k issues at clock t + N − 1</tspan></text>
+<rect x="1038" y="148" width="340" height="88" rx="9" class="seq"/>
+<rect x="1038" y="260" width="340" height="244" rx="9" class="elem"/>
+<rect x="1176" y="330" width="116" height="126" rx="8" class="dsp"/>
+<rect x="922" y="148" width="80" height="356" rx="9" class="fold"/>
+<text x="962.0" y="108" class="st" text-anchor="middle">⋯</text>
+<text x="962.0" y="196" class="cap" text-anchor="middle">tiles</text>
+<text x="962.0" y="212" class="cap" text-anchor="middle">2 … N−2</text>
+<circle cx="950.0" cy="360" r="2.2" fill="#1f3b57"/>
+<circle cx="962.0" cy="360" r="2.2" fill="#1f3b57"/>
+<circle cx="974.0" cy="360" r="2.2" fill="#1f3b57"/>
+<circle cx="950.0" cy="430" r="2.2" fill="#c47f17"/>
+<circle cx="962.0" cy="430" r="2.2" fill="#c47f17"/>
+<circle cx="974.0" cy="430" r="2.2" fill="#c47f17"/>
+<circle cx="950.0" cy="482" r="2.2" fill="#8492a0"/>
+<circle cx="962.0" cy="482" r="2.2" fill="#8492a0"/>
+<circle cx="974.0" cy="482" r="2.2" fill="#8492a0"/>
+<path d="M148,130 L1190,130 Q1197,130 1197,137 L1197,178.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M329,130 L329,178.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="329" cy="130" r="3.4" fill="#8492a0"/>
+<path d="M705,130 L705,178.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="705" cy="130" r="3.4" fill="#8492a0"/>
+<path d="M962,130 L962,146.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="962.0" cy="130" r="3.4" fill="#8492a0"/>
+<text x="336" y="143" class="nt">slice 0</text>
+<text x="712" y="143" class="nt">slice 1</text>
+<text x="1204" y="143" class="nt">slice N−1</text>
+<path d="M190,260 L190,207 Q190,200 197,200 L207.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M235,200 L260.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M396,200 L417.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M445,200 L469,200 Q476,200 476,207 L476,258.5" class="w c" marker-end="url(#m-c)"/>
+<text x="197" y="252" class="nt">exe_ready</text>
+<text x="469" y="252" class="nt" text-anchor="end">instruction</text>
+<path d="M186,360 L186,311 Q186,304 193,304 L431,304 Q438,304 438,311 L438,337 Q438,344 445,344 L452.5,344" class="w b" marker-end="url(#m-b)"/>
+<text x="320" y="297" class="wlb" text-anchor="middle">bypass (cfg_omux)</text>
+<path d="M274,360 L321.5,360" class="w d" marker-end="url(#m-d)"/>
+<path d="M353,360 L358.5,360 Q364,360 364,365.5 L364,413.5" class="w d" marker-end="url(#m-d)"/>
+<path d="M379,430 L391.5,430" class="w d" marker-end="url(#m-d)"/>
+<path d="M419,376 L452.5,376" class="w d" marker-end="url(#m-d)"/>
+<path d="M484,360 L495.5,360" class="w d" marker-end="url(#m-d)"/>
+<text x="194" y="422" class="wlp">PCIN</text>
+<text x="432" y="422" class="wlp">PCOUT</text>
+<path d="M275,494 L275,520.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M566,260 L566,207 Q566,200 573,200 L583.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M611,200 L636.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M772,200 L793.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M821,200 L845,200 Q852,200 852,207 L852,258.5" class="w c" marker-end="url(#m-c)"/>
+<text x="573" y="252" class="nt">exe_ready</text>
+<text x="845" y="252" class="nt" text-anchor="end">instruction</text>
+<path d="M562,360 L562,311 Q562,304 569,304 L807,304 Q814,304 814,311 L814,337 Q814,344 821,344 L828.5,344" class="w b" marker-end="url(#m-b)"/>
+<text x="696" y="297" class="wlb" text-anchor="middle">bypass (cfg_omux)</text>
+<path d="M650,360 L697.5,360" class="w d" marker-end="url(#m-d)"/>
+<path d="M729,360 L734.5,360 Q740,360 740,365.5 L740,413.5" class="w d" marker-end="url(#m-d)"/>
+<path d="M755,430 L767.5,430" class="w d" marker-end="url(#m-d)"/>
+<path d="M795,376 L828.5,376" class="w d" marker-end="url(#m-d)"/>
+<path d="M860,360 L871.5,360" class="w d" marker-end="url(#m-d)"/>
+<text x="570" y="422" class="wlp">PCIN</text>
+<text x="808" y="422" class="wlp">PCOUT</text>
+<path d="M651,494 L651,520.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M1058,260 L1058,207 Q1058,200 1065,200 L1075.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M1103,200 L1128.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M1264,200 L1285.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M1313,200 L1337,200 Q1344,200 1344,207 L1344,258.5" class="w c" marker-end="url(#m-c)"/>
+<text x="1065" y="252" class="nt">exe_ready</text>
+<text x="1337" y="252" class="nt" text-anchor="end">instruction</text>
+<path d="M1054,360 L1054,311 Q1054,304 1061,304 L1299,304 Q1306,304 1306,311 L1306,337 Q1306,344 1313,344 L1320.5,344" class="w b" marker-end="url(#m-b)"/>
+<text x="1188" y="297" class="wlb" text-anchor="middle">bypass (cfg_omux)</text>
+<path d="M1142,360 L1189.5,360" class="w d" marker-end="url(#m-d)"/>
+<path d="M1221,360 L1226.5,360 Q1232,360 1232,365.5 L1232,413.5" class="w d" marker-end="url(#m-d)"/>
+<path d="M1247,430 L1259.5,430" class="w d" marker-end="url(#m-d)"/>
+<path d="M1287,376 L1320.5,376" class="w d" marker-end="url(#m-d)"/>
+<path d="M1352,360 L1363.5,360" class="w d" marker-end="url(#m-d)"/>
+<text x="1062" y="422" class="wlp">PCIN</text>
+<text x="1300" y="422" class="wlp">PCOUT</text>
+<path d="M1143,494 L1143,520.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M140,360 L202.5,360" class="w d" marker-end="url(#m-d)"/>
+<circle cx="186" cy="360" r="3.4" fill="#1f3b57"/>
+<path d="M523,360 L578.5,360" class="w d" marker-end="url(#m-d)"/>
+<circle cx="562" cy="360" r="3.4" fill="#1f3b57"/>
+<path d="M899,360 L920.5,360" class="w d" marker-end="url(#m-d)"/>
+<path d="M1002,360 L1070.5,360" class="w d" marker-end="url(#m-d)"/>
+<circle cx="1054" cy="360" r="3.4" fill="#1f3b57"/>
+<path d="M1391,360 L1402.5,360" class="w d" marker-end="url(#m-d)"/>
+<path d="M118,430 L347.5,430" class="w p" marker-end="url(#m-p)"/>
+<circle cx="114" cy="430" r="4" fill="#fff" stroke="#c47f17" stroke-width="2"/>
+<text x="108" y="450" class="nt" text-anchor="middle">not driven</text>
+<path d="M419,430 L723.5,430" class="w p" marker-end="url(#m-p)"/>
+<path d="M795,430 L920.5,430" class="w p" marker-end="url(#m-p)"/>
+<path d="M1002,430 L1215.5,430" class="w p" marker-end="url(#m-p)"/>
+<path d="M1287,430 L1400,430" class="w p"/>
+<circle cx="1404" cy="430" r="4" fill="#fff" stroke="#c47f17" stroke-width="2"/>
+<text x="1404" y="450" class="nt" text-anchor="middle">not used</text>
+<path d="M1452,391 L1452,475 Q1452,482 1445,482 L1189.5,482" class="w r" marker-end="url(#m-r)"/>
+<path d="M1098,482 L1003.5,482" class="w r" marker-end="url(#m-r)"/>
+<path d="M922,482 L697.5,482" class="w r" marker-end="url(#m-r)"/>
+<path d="M606,482 L321.5,482" class="w r" marker-end="url(#m-r)"/>
+<text x="1288" y="475" class="nt" text-anchor="middle">exe_cready[N]</text>
+<text x="796" y="475" class="nt" text-anchor="middle">exe_cready[2]</text>
+<text x="420" y="475" class="nt" text-anchor="middle">exe_cready[1]</text>
+<text x="182" y="165" class="cap">sequencer</text>
+<rect x="209" y="183.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M217,217.0 l5,-7 l5,7" class="clk"/>
+<text x="222" y="229.0" class="rl" text-anchor="middle">PC</text>
+<rect x="262" y="180" width="134" height="40" rx="7" class="srl"/>
+<text x="329" y="198" class="bt" text-anchor="middle">microcode</text>
+<text x="329" y="212" class="bs" text-anchor="middle">32 steps × 40 bits</text>
+<rect x="419" y="183.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M427,217.0 l5,-7 l5,7" class="clk"/>
+<text x="432" y="229.0" class="rl" text-anchor="middle">IR</text>
+<text x="182" y="280" class="capn">reconf_dsp_elem</text>
+<rect x="204" y="328" width="70" height="64" rx="7" class="srl"/>
+<text x="239" y="352" class="bt" text-anchor="middle">PA · PD</text>
+<text x="239" y="368" class="bt" text-anchor="middle">PC</text>
+<text x="239" y="383" class="bs" text-anchor="middle">delay lines</text>
+<text x="386" y="346" class="alu" text-anchor="middle">DSP48</text>
+<circle cx="338" cy="360" r="15" class="op"/>
+<text x="338" y="366.5" class="opg" text-anchor="middle">×</text>
+<circle cx="364" cy="430" r="15" class="op"/>
+<text x="364" y="436.5" class="opg" text-anchor="middle">+</text>
+<rect x="393" y="362.0" width="26" height="86" rx="5" class="dreg"/>
+<path d="M401,448.0 l5,-7 l5,7" class="dclk"/>
+<text x="406" y="409.5" class="dl" text-anchor="middle">P</text>
+<path d="M454,324 L484,336 V384 L454,396 Z" class="blk" stroke-linejoin="round"/>
+<text x="463" y="347.5" class="alu" text-anchor="middle">1</text>
+<text x="463" y="379.5" class="alu" text-anchor="middle">0</text>
+<rect x="497" y="343.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M505,377.0 l5,-7 l5,7" class="clk"/>
+<text x="510" y="338.0" class="rl halo" text-anchor="middle">out_reg</text>
+<rect x="230" y="470" width="90" height="24" rx="6" class="box"/>
+<text x="275" y="485.5" class="alu" text-anchor="middle">issue control</text>
+<rect x="210" y="522" width="130" height="24" rx="5" class="chip-s"/>
+<text x="220" y="538" class="cn-s">alarm_ovf[0]</text>
+<text x="558" y="165" class="cap">sequencer</text>
+<rect x="585" y="183.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M593,217.0 l5,-7 l5,7" class="clk"/>
+<text x="598" y="229.0" class="rl" text-anchor="middle">PC</text>
+<rect x="638" y="180" width="134" height="40" rx="7" class="srl"/>
+<text x="705" y="198" class="bt" text-anchor="middle">microcode</text>
+<text x="705" y="212" class="bs" text-anchor="middle">32 steps × 40 bits</text>
+<rect x="795" y="183.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M803,217.0 l5,-7 l5,7" class="clk"/>
+<text x="808" y="229.0" class="rl" text-anchor="middle">IR</text>
+<text x="558" y="280" class="capn">reconf_dsp_elem</text>
+<rect x="580" y="328" width="70" height="64" rx="7" class="srl"/>
+<text x="615" y="352" class="bt" text-anchor="middle">PA · PD</text>
+<text x="615" y="368" class="bt" text-anchor="middle">PC</text>
+<text x="615" y="383" class="bs" text-anchor="middle">delay lines</text>
+<text x="762" y="346" class="alu" text-anchor="middle">DSP48</text>
+<circle cx="714" cy="360" r="15" class="op"/>
+<text x="714" y="366.5" class="opg" text-anchor="middle">×</text>
+<circle cx="740" cy="430" r="15" class="op"/>
+<text x="740" y="436.5" class="opg" text-anchor="middle">+</text>
+<rect x="769" y="362.0" width="26" height="86" rx="5" class="dreg"/>
+<path d="M777,448.0 l5,-7 l5,7" class="dclk"/>
+<text x="782" y="409.5" class="dl" text-anchor="middle">P</text>
+<path d="M830,324 L860,336 V384 L830,396 Z" class="blk" stroke-linejoin="round"/>
+<text x="839" y="347.5" class="alu" text-anchor="middle">1</text>
+<text x="839" y="379.5" class="alu" text-anchor="middle">0</text>
+<rect x="873" y="343.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M881,377.0 l5,-7 l5,7" class="clk"/>
+<text x="886" y="338.0" class="rl halo" text-anchor="middle">out_reg</text>
+<rect x="606" y="470" width="90" height="24" rx="6" class="box"/>
+<text x="651" y="485.5" class="alu" text-anchor="middle">issue control</text>
+<rect x="586" y="522" width="130" height="24" rx="5" class="chip-s"/>
+<text x="596" y="538" class="cn-s">alarm_ovf[1]</text>
+<text x="1050" y="165" class="cap">sequencer</text>
+<rect x="1077" y="183.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M1085,217.0 l5,-7 l5,7" class="clk"/>
+<text x="1090" y="229.0" class="rl" text-anchor="middle">PC</text>
+<rect x="1130" y="180" width="134" height="40" rx="7" class="srl"/>
+<text x="1197" y="198" class="bt" text-anchor="middle">microcode</text>
+<text x="1197" y="212" class="bs" text-anchor="middle">32 steps × 40 bits</text>
+<rect x="1287" y="183.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M1295,217.0 l5,-7 l5,7" class="clk"/>
+<text x="1300" y="229.0" class="rl" text-anchor="middle">IR</text>
+<text x="1050" y="280" class="capn">reconf_dsp_elem</text>
+<rect x="1072" y="328" width="70" height="64" rx="7" class="srl"/>
+<text x="1107" y="352" class="bt" text-anchor="middle">PA · PD</text>
+<text x="1107" y="368" class="bt" text-anchor="middle">PC</text>
+<text x="1107" y="383" class="bs" text-anchor="middle">delay lines</text>
+<text x="1254" y="346" class="alu" text-anchor="middle">DSP48</text>
+<circle cx="1206" cy="360" r="15" class="op"/>
+<text x="1206" y="366.5" class="opg" text-anchor="middle">×</text>
+<circle cx="1232" cy="430" r="15" class="op"/>
+<text x="1232" y="436.5" class="opg" text-anchor="middle">+</text>
+<rect x="1261" y="362.0" width="26" height="86" rx="5" class="dreg"/>
+<path d="M1269,448.0 l5,-7 l5,7" class="dclk"/>
+<text x="1274" y="409.5" class="dl" text-anchor="middle">P</text>
+<path d="M1322,324 L1352,336 V384 L1322,396 Z" class="blk" stroke-linejoin="round"/>
+<text x="1331" y="347.5" class="alu" text-anchor="middle">1</text>
+<text x="1331" y="379.5" class="alu" text-anchor="middle">0</text>
+<rect x="1365" y="343.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M1373,377.0 l5,-7 l5,7" class="clk"/>
+<text x="1378" y="338.0" class="rl halo" text-anchor="middle">out_reg</text>
+<rect x="1098" y="470" width="90" height="24" rx="6" class="box"/>
+<text x="1143" y="485.5" class="alu" text-anchor="middle">issue control</text>
+<rect x="1078" y="522" width="130" height="24" rx="5" class="chip-s"/>
+<text x="1088" y="538" class="cn-s">alarm_ovf[N−1]</text>
+<circle cx="529" cy="395" r="10.5" fill="#1b7fb3"/>
+<text x="529" y="398.8" class="en" text-anchor="middle">+1</text>
+<circle cx="904" cy="395" r="10.5" fill="#1b7fb3"/>
+<text x="904" y="398.8" class="en" text-anchor="middle">+1</text>
+<circle cx="1020" cy="395" r="10.5" fill="#1b7fb3"/>
+<text x="1020" y="398.8" class="en" text-anchor="middle">+1</text>
+<rect x="24" y="118" width="124" height="24" rx="5" class="chip-f"/>
+<text x="34" y="134" class="cn-f">cfg_valid/data</text>
+<rect x="24" y="329.0" width="116" height="62" rx="6" class="chip-s"/>
+<text x="34" y="349.0" class="cn-s">in_data</text>
+<text x="34" y="367.0" class="cn-s">in_valid</text>
+<text x="34" y="385.0" class="cn-s">in_ready</text>
+<text x="24" y="306" class="nt">sign-extended to</text>
+<text x="24" y="318" class="nt">IN_WIDTH + EXT_RANGE</text>
+<rect x="1404" y="329.0" width="96" height="62" rx="6" class="chip-s"/>
+<text x="1414" y="349.0" class="cn-s">out_data</text>
+<text x="1414" y="367.0" class="cn-s">out_valid</text>
+<text x="1414" y="385.0" class="cn-s">out_ready</text>
+<text x="1500" y="306" class="nt" text-anchor="end">tile N−1 saturates</text>
+<text x="1500" y="318" class="nt" text-anchor="end">to OUT_WIDTH</text>
+<text x="24" y="574" class="txc">Every tile puts one register into each cascade: out_reg on the sample stream, P on PCOUT → PCIN. Tiles that form the columns of one filter run the same program one clock apart, so PCIN always carries the partial sum of the same step.</text>
+<rect x="24" y="596" width="806" height="418" rx="10" class="card"/>
+<text x="42" y="624" class="pt">Sequencer<tspan class="ps" dx="10">instruction fetch and microcode load · one per tile</tspan></text>
+<path d="M690,668 L359,668 Q352,668 352,675 L352,711.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M650,668 L650,711.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="650" cy="668" r="3.4" fill="#8492a0"/>
+<text x="366" y="661" class="wl">seq_next = exe_ready</text>
+<text x="360" y="706" class="nt">ce</text>
+<text x="658" y="706" class="nt">ce</text>
+<path d="M392,730 L392,759 Q392,766 385,766 L306.25,766 Q300,766 300,759.75 L300,753.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="392" cy="730" r="3.4" fill="#8492a0"/>
+<path d="M420,786 L257,786 Q250,786 250,779 L250,753.5" class="w c" marker-end="url(#m-c)"/>
+<text x="335" y="799" class="wl" text-anchor="middle">reset_seq</text>
+<path d="M316,730 L337.5,730" class="w c" marker-end="url(#m-c)"/>
+<path d="M365,730 L418.5,730" class="w c" marker-end="url(#m-c)"/>
+<path d="M560,730 L635.5,730" class="w c" marker-end="url(#m-c)"/>
+<text x="598" y="723" class="rl" text-anchor="middle">seq_ucode_s</text>
+<path d="M663,730 L688.5,730" class="w c" marker-end="url(#m-c)"/>
+<path d="M174,816 L418.5,816" class="w c" marker-end="url(#m-c)"/>
+<path d="M174,846 L228.5,846" class="w c" marker-end="url(#m-c)"/>
+<path d="M380,846 L418.5,846" class="w c" marker-end="url(#m-c)"/>
+<path d="M530,870 L530,887 Q530,894 523,894 L312,894 Q305,894 305,887 L305,861.5" class="w c" marker-end="url(#m-c)"/>
+<text x="418" y="887" class="wl" text-anchor="middle">word leaving position 31</text>
+<rect x="690" y="656" width="130" height="24" rx="5" class="chip-s"/>
+<text x="700" y="672" class="cn-s">exe_ready</text>
+<text x="755" y="694" class="nt" text-anchor="middle">from reconf_dsp_elem</text>
+<rect x="690" y="718" width="130" height="24" rx="5" class="chip-f"/>
+<text x="700" y="734" class="cn-f">seq_ucode</text>
+<text x="812" y="734" class="cb-f" text-anchor="end">[39:0]</text>
+<text x="755" y="756" class="nt" text-anchor="middle">to reconf_dsp_elem</text>
+<rect x="28" y="804" width="146" height="24" rx="5" class="chip-f"/>
+<text x="38" y="820" class="cn-f">cfg_valid</text>
+<rect x="28" y="834" width="146" height="24" rx="5" class="chip-f"/>
+<text x="38" y="850" class="cn-f">cfg_s_data</text>
+<text x="166" y="850" class="cb-f" text-anchor="end">w bits</text>
+<rect x="176" y="708" width="140" height="44" rx="7" class="box"/>
+<text x="246" y="727" class="alu" text-anchor="middle">next PC</text>
+<text x="246" y="742" class="rl" text-anchor="middle">reset_seq ? 0 : PC + 1</text>
+<rect x="339" y="713.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M347,747.0 l5,-7 l5,7" class="clk"/>
+<text x="344" y="694" class="rl" text-anchor="end">seq_pc_reg</text>
+<rect x="420" y="700" width="140" height="170" rx="8" class="srl"/>
+<text x="428" y="733.5" class="pl">addr</text>
+<text x="552" y="733.5" class="pl" text-anchor="end">data</text>
+<text x="428" y="789.5" class="pl">data[39]</text>
+<text x="428" y="819.5" class="pl">we</text>
+<text x="428" y="849.5" class="pl">din</text>
+<text x="530" y="864" class="pl" text-anchor="middle">Q31</text>
+<text x="504" y="758" class="bt" text-anchor="middle">microcode store</text>
+<text x="504" y="772" class="bs" text-anchor="middle">srl_ra · 32 × 40</text>
+<rect x="230" y="832" width="150" height="28" rx="6" class="box"/>
+<text x="305" y="850" class="tm" text-anchor="middle">{pos31[39−w:0], cfg}</text>
+<rect x="637" y="713.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M645,747.0 l5,-7 l5,7" class="clk"/>
+<text x="650" y="759.0" class="rl" text-anchor="middle">instruction</text>
+<text x="650" y="770" class="rl" text-anchor="middle">register</text>
+<text x="42" y="928" class="nb">Fetch</text>
+<text x="96" y="928" class="tx">the store is read at PC. The word enters the instruction register when the current step issues.</text>
+<text x="42" y="947" class="nb">Loop</text>
+<text x="96" y="947" class="tx">reset_seq is taken from the fetched word, so a program of L steps repeats every L issue slots.</text>
+<text x="42" y="966" class="nb">Load</text>
+<text x="96" y="966" class="tx">under rst, each cfg_valid write rotates the store by one step and shifts w = CFG_WIDTH / STAGES new bits into</text>
+<text x="96" y="983" class="tx">that word. With 1 bit per tile: 40 × 32 = 1280 writes, MSB first, last step first.</text>
+<text x="42" y="1000" class="nb">Reset</text>
+<text x="96" y="1000" class="tx">PC = 0 and the instruction register holds a bypass step (pi_r, cfg_omux, reset_seq). The store powers up with it too.</text>
+<rect x="846" y="596" width="650" height="418" rx="10" class="card"/>
+<text x="864" y="624" class="pt">One clock per tile<tspan class="ps" dx="10">three columns of one filter, same program</tspan></text>
+<text x="983.0" y="668" class="tmb" text-anchor="middle">t</text>
+<path d="M950,678 V880" class="rule"/>
+<text x="1049.0" y="668" class="tmb" text-anchor="middle">t+1</text>
+<path d="M1016,678 V880" class="rule"/>
+<text x="1115.0" y="668" class="tmb" text-anchor="middle">t+2</text>
+<path d="M1082,678 V880" class="rule"/>
+<text x="1181.0" y="668" class="tmb" text-anchor="middle">t+3</text>
+<path d="M1148,678 V880" class="rule"/>
+<text x="1247.0" y="668" class="tmb" text-anchor="middle">t+4</text>
+<path d="M1214,678 V880" class="rule"/>
+<text x="1313.0" y="668" class="tmb" text-anchor="middle">t+5</text>
+<path d="M1280,678 V880" class="rule"/>
+<text x="1379.0" y="668" class="tmb" text-anchor="middle">t+6</text>
+<path d="M1346,678 V880" class="rule"/>
+<text x="1445.0" y="668" class="tmb" text-anchor="middle">t+7</text>
+<path d="M1412,678 V880" class="rule"/>
+<path d="M1478,678 V880" class="rule"/>
+<text x="864" y="710" class="nb">column c</text>
+<rect x="953" y="691.0" width="60" height="30" rx="5" fill="#1b7fb3"/>
+<text x="983.0" y="710" class="cw" text-anchor="middle">issue k</text>
+<rect x="1019" y="691.0" width="60" height="30" rx="5" class="cell"/>
+<text x="1049.0" y="710" class="cd" text-anchor="middle" xml:space="preserve">s1</text>
+<rect x="1085" y="691.0" width="60" height="30" rx="5" class="cell"/>
+<text x="1115.0" y="710" class="cd" text-anchor="middle" xml:space="preserve">s2  +</text>
+<rect x="1151" y="691.0" width="60" height="30" rx="5" class="cell"/>
+<text x="1181.0" y="710" class="cd" text-anchor="middle" xml:space="preserve">s3  ×</text>
+<rect x="1217" y="691.0" width="60" height="30" rx="5" class="blk"/>
+<text x="1247.0" y="710" class="cd" text-anchor="middle" xml:space="preserve">s4  Σ</text>
+<rect x="1283" y="691.0" width="60" height="30" rx="5" fill="#1c2f5e"/>
+<text x="1313.0" y="710" class="cw" text-anchor="middle">P(k)</text>
+<text x="864" y="784" class="nb">column c+1</text>
+<rect x="1019" y="765.0" width="60" height="30" rx="5" fill="#1b7fb3"/>
+<text x="1049.0" y="784" class="cw" text-anchor="middle">issue k</text>
+<rect x="1085" y="765.0" width="60" height="30" rx="5" class="cell"/>
+<text x="1115.0" y="784" class="cd" text-anchor="middle" xml:space="preserve">s1</text>
+<rect x="1151" y="765.0" width="60" height="30" rx="5" class="cell"/>
+<text x="1181.0" y="784" class="cd" text-anchor="middle" xml:space="preserve">s2  +</text>
+<rect x="1217" y="765.0" width="60" height="30" rx="5" class="cell"/>
+<text x="1247.0" y="784" class="cd" text-anchor="middle" xml:space="preserve">s3  ×</text>
+<rect x="1283" y="765.0" width="60" height="30" rx="5" class="blk"/>
+<text x="1313.0" y="784" class="cd" text-anchor="middle" xml:space="preserve">s4  Σ</text>
+<rect x="1349" y="765.0" width="60" height="30" rx="5" fill="#1c2f5e"/>
+<text x="1379.0" y="784" class="cw" text-anchor="middle">P(k)</text>
+<text x="864" y="858" class="nb">column c+2</text>
+<rect x="1085" y="839.0" width="60" height="30" rx="5" fill="#1b7fb3"/>
+<text x="1115.0" y="858" class="cw" text-anchor="middle">issue k</text>
+<rect x="1151" y="839.0" width="60" height="30" rx="5" class="cell"/>
+<text x="1181.0" y="858" class="cd" text-anchor="middle" xml:space="preserve">s1</text>
+<rect x="1217" y="839.0" width="60" height="30" rx="5" class="cell"/>
+<text x="1247.0" y="858" class="cd" text-anchor="middle" xml:space="preserve">s2  +</text>
+<rect x="1283" y="839.0" width="60" height="30" rx="5" class="cell"/>
+<text x="1313.0" y="858" class="cd" text-anchor="middle" xml:space="preserve">s3  ×</text>
+<rect x="1349" y="839.0" width="60" height="30" rx="5" class="blk"/>
+<text x="1379.0" y="858" class="cd" text-anchor="middle" xml:space="preserve">s4  Σ</text>
+<rect x="1415" y="839.0" width="60" height="30" rx="5" fill="#1c2f5e"/>
+<text x="1445.0" y="858" class="cw" text-anchor="middle">P(k)</text>
+<path d="M983,721 L983,736 Q983,743 990,743 L1042,743 Q1049,743 1049,750 L1049,763.5" class="w b" marker-end="url(#m-b)"/>
+<text x="1057.0" y="738.0" class="wlb">out_reg</text>
+<path d="M1313,721 L1313,763.5" class="w p" marker-end="url(#m-p)"/>
+<text x="1321.0" y="747.0" class="wlp">PCIN</text>
+<path d="M1049,795 L1049,810 Q1049,817 1056,817 L1108,817 Q1115,817 1115,824 L1115,837.5" class="w b" marker-end="url(#m-b)"/>
+<text x="1123.0" y="812.0" class="wlb">out_reg</text>
+<path d="M1379,795 L1379,837.5" class="w p" marker-end="url(#m-p)"/>
+<text x="1387.0" y="821.0" class="wlp">PCIN</text>
+<text x="864" y="912" class="tx">A column forwards each consumed sample through out_reg (bypass), so the next column</text>
+<text x="864" y="928" class="tx">consumes it, and issues the same step, one clock later.</text>
+<text x="864" y="949" class="tx">The partial sum takes the same one clock through P → PCOUT → PCIN: step k of column c+1</text>
+<text x="864" y="965" class="tx">adds the sum that step k of column c has just produced.</text>
+<text x="864" y="986" class="tx">Input stalls reach the columns one clock apart; with BACKPRESSURE = 1 an output stall</text>
+<text x="864" y="1002" class="tx">stops them together through the ready chain. The skew is kept.</text>
+</svg>

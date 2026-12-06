@@ -31,6 +31,13 @@ The engine is a linear chain of `STAGES` identical **tiles** (default 8). Each t
 * an optional 16-deep delay line (`PC`) feeding the DSP C port. The decimating half-band
   filters use it to add the centre tap.
 
+![reconf_dsp_fir: chain of tiles, sequencer and tile skew](reconf_dsp_fir.svg)
+
+*Figure 1. The chain: tiles 0, 1 and N−1 with their sequencers, the sample stream, the
+`PCOUT → PCIN` cascade and the ready chain. The cards below it show the sequencer
+(instruction fetch and microcode load, §3.1 and §8) and the one-clock skew between the
+columns of one filter (§4).*
+
 Tiles are connected by three cascades (`DW` = sample width in the chain, §2.3;
 `NC` = number of multiplexed channels, 1 unless `MULTIPLEX_BITS > 0`, §2.4):
 
@@ -102,6 +109,17 @@ How the real designs instantiate it:
 ---
 
 ## 2. Datapath and number format
+
+![reconf_dsp_elem: pipeline of one DSP tile](reconf_dsp_elem.svg)
+
+*Figure 2. One tile (`reconf_dsp_elem`), drawn for `MULTIPLEX_BITS = 0`. Registers sit on the
+stage boundaries; the numbers count clock edges after the instruction issues (6 through the
+DSP, 1 through the bypass). The figure uses the port names of `reconf_dsp_elem`; they map to
+the microcode fields of §3.1 as follows:*
+
+| Figure | `faa` | `fad` | `fac` | `pa_l = pd_l` | `pc_l` | `pp_l` | `pi_r` | `cfg_omux` | `cmd` | `reset_seq` | `dbin` |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| §3.1 | `ADDR_A` | `ADDR_D` | `ADDR_C` | `PADL` | `PCL` | `PPL` | `PIR` | `OMUX` | `DSPC` | `RST` | `B` |
 
 | DSP port | Source | Format |
 |---|---|---|
@@ -299,6 +317,7 @@ Sequencer: `PC → SRL read → instruction register → execute`. The PC advanc
 the current instruction issues (`exe_ready`). `RST` is checked at fetch, so a program of
 *L* instructions runs as a loop of exactly *L* issue slots. Each tile has its own loop
 length, and different filters in the chain can use different lengths.
+The sequencer is drawn in Figure 1 (card *Sequencer*).
 
 Issue condition (`reconf_dsp_elem`):
 
@@ -377,6 +396,8 @@ Notes:
 ---
 
 ## 4. Multi-tile filters: the cascade skew
+
+Figure 1 (card *One clock per tile*) shows the timing described here.
 
 When a filter needs more multiplies per output than one tile can issue in its time budget,
 the compiler spreads it over several adjacent tiles (**columns**):
@@ -553,6 +574,8 @@ filter set.
 ## 8. Loading the microcode
 
 ### 8.1 Stream format
+
+The load path of one tile's store is drawn in Figure 1 (card *Sequencer*).
 
 Writing the store is bit-serial and transposed:
 
