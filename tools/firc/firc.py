@@ -7,6 +7,7 @@ Examples
     firc.py -c 8x --ratio 2 --c fir_8x.h --verilog fir_8x.vh -v
     firc.py --chain dec3_1,dec2_0 --fin 100e6 --fdsp 400e6 --family 7series --listing -
     firc.py -c 5x --addr-ad-width 6 --no-encode --stream raw.bin
+    firc.py --c-lib fir_std --grade std,rej --family 7series
 
 See doc/firc.md.
 """
@@ -19,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from fircomp import Backend, FirError, Target, compile_chain, load_library  # noqa: E402
+from fircomp.cgen import generate as generate_c_lib, parse_grades  # noqa: E402
 
 DEFAULT_FILTERS = os.path.join(HERE, "fir_filters.py")
 log = logging.getLogger("firc")
@@ -68,6 +70,16 @@ def parse_args(argv):
                    help="do not RLE-compress the configuration stream (--stream, --c, --verilog)")
     g.add_argument("--name", metavar="SYM", help="C / Verilog symbol (default: comp_fir_data, or orig_fir_data with --no-encode)")
 
+    g = p.add_argument_group("C library of all configurations")
+    g.add_argument("--c-lib", metavar="BASE",
+                   help="write BASE.h and BASE.c with every configuration of the grades given by --grade: "
+                        "tables of the supported decimation and interpolation ratios and the RLE-compressed "
+                        "configuration stream of each (symbol prefix: --name, default firc). The pair is data only "
+                        "and is used with firc_generic.h / firc_generic.c")
+    g.add_argument("--grade", metavar="G1[,G2..]", default="std",
+                   help="grades for --c-lib: std, rej, flat. One entry per ratio; where several grades have "
+                        "the ratio the one listed first is taken (default: %(default)s)")
+
     g = p.add_argument_group("diagnostics")
     g.add_argument("-v", "--verbose", action="count", default=0,
                    help="-v: stages and schedule grids, -vv: also the listing and scheduler debug")
@@ -97,8 +109,8 @@ def list_library(lib, out):
                   (s.name, s.kind, "x" if s.is_interp else "/", s.ratio, s.length(), s.mul_count(), s.doc))
     out.write("\nConfigurations:\n")
     for c in lib.configs.values():
-        out.write("  %-8s %-7s fdsp/fin=%-5g %s%s\n" %
-                  (c.name, c.rate_change(), c.ratio, " -> ".join(s.name for s in c.chain) or "(bypass)",
+        out.write("  %-8s %-7s %-4s fdsp/fin=%-5g %s%s\n" %
+                  (c.name, c.rate_change(), c.grade or "-", c.ratio, " -> ".join(s.name for s in c.chain) or "(bypass)",
                    "   # " + c.doc if c.doc else ""))
 
 
@@ -122,6 +134,31 @@ def write_out(path, data):
     log.info("wrote %s", path)
 
 
+def write_c_lib(args, lib):
+    if args.config is not None or args.chain is not None:
+        raise FirError("--c-lib takes every configuration of the data file: do not give --config or --chain")
+    if args.fin is not None or args.ratio is not None:
+        raise FirError("--c-lib compiles every configuration at its own ratio: do not give --fin or --ratio")
+    if args.c_lib == "-":
+        raise FirError("--c-lib writes two files: give a file name without extension")
+    base = args.c_lib[:-2] if args.c_lib.endswith((".h", ".c")) else args.c_lib
+    target = make_target(args, lib)
+    grades = parse_grades(args.grade)
+    log.info("target: %s", target.describe())
+    h, c, entries, skipped = generate_c_lib(lib, target, grades, base, args.name or "firc", args.fdsp, args.pad_idle)
+    write_out(base + ".h", h)
+    write_out(base + ".c", c)
+    for cfg, why in skipped:
+        log.info("left out %s (%s): %s", cfg.name, cfg.grade or "-", why)
+    if not args.quiet:
+        ndec = sum(1 for cfg, _, _ in entries if cfg.decim > 1)
+        nint = sum(1 for cfg, _, _ in entries if cfg.interp > 1)
+        sys.stderr.write("%s.h, %s.c: grades %s, %s, %d decimators, %d interpolators, %d bytes of filter data%s\n" % (
+            base, base, ",".join(grades), target.family, ndec, nint, sum(len(st) for _, _, st in entries),
+            ", %d configurations left out (-v lists them)" % len(skipped) if skipped else ""))
+    return 0
+
+
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     level = logging.ERROR if args.quiet else (logging.WARNING, logging.INFO, logging.DEBUG)[min(args.verbose, 2)]
@@ -132,8 +169,10 @@ def main(argv=None):
         if args.list:
             list_library(lib, sys.stdout)
             return 0
+        if args.c_lib is not None:
+            return write_c_lib(args, lib)
         if (args.config is None) == (args.chain is None):
-            raise FirError("give one of --config or --chain (or --list)")
+            raise FirError("give one of --config or --chain (or --list, --c-lib)")
         if args.config is not None:
             cfg = lib.config(args.config)
         else:

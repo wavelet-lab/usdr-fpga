@@ -106,14 +106,21 @@ class Stage:
                                                        self.ratio, self.length(), self.mul_count())
 
 
+# Config.grade: "std" meets the default requirements of the library (flat passband, full
+# rejection, fits the tiles); "rej" misses them and favours rejection over passband flatness;
+# "flat" misses them and favours passband flatness over rejection.
+GRADES = ("std", "rej", "flat")
+
+
 class Config:
     """A named chain of stages, first stage first, and its default clock ratio."""
 
-    def __init__(self, name, chain, ratio=1, doc=""):
+    def __init__(self, name, chain, ratio=1, doc="", grade=None):
         self.name = name
         self.chain = list(chain)
         self.ratio = ratio
         self.doc = doc
+        self.grade = grade      # one of GRADES, or None if the data file does not say
 
     @property
     def decim(self):
@@ -185,7 +192,7 @@ def load_library(path):
     for name, c in ns.get("CONFIGS", {}).items():
         if not isinstance(c, dict):
             c = dict(chain=c)
-        extra = set(c) - {"chain", "ratio", "doc"}
+        extra = set(c) - {"chain", "ratio", "doc", "grade"}
         if extra or "chain" not in c:
             raise DataError("%s: CONFIGS[%r]: need chain; unknown keys: %s" % (path, name, ", ".join(sorted(extra)) or "none"))
         chain = []
@@ -193,7 +200,10 @@ def load_library(path):
             if fn not in filters:
                 raise DataError("%s: CONFIGS[%r] refers to unknown filter %r" % (path, name, fn))
             chain.append(filters[fn])
-        configs[name] = Config(name, chain, c.get("ratio", 1), c.get("doc", ""))
+        grade = c.get("grade")
+        if grade is not None and grade not in GRADES:
+            raise DataError("%s: CONFIGS[%r]: grade must be one of %s" % (path, name, ", ".join(GRADES)))
+        configs[name] = Config(name, chain, c.get("ratio", 1), c.get("doc", ""), grade)
 
     target = ns.get("TARGET", {})
     if not isinstance(target, dict):

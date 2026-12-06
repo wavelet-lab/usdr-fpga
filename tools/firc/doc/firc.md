@@ -30,6 +30,8 @@ Paths are relative to `tools/firc/`.
 | `fircomp/layout.py` | `Layout` (universal scheduling grid) and the strategies |
 | `fircomp/compiler.py` | `compile_chain`: stages side by side on the tile row, `Program` |
 | `fircomp/backend.py` | `Backend`: instruction encoding, binary streams, RLE, C / Verilog text |
+| `fircomp/cgen.py` | `--c-lib`: C tables of all configurations of the selected grades |
+| `firc_generic.h`, `firc_generic.c` | C types, table search and RLE decoder the `--c-lib` tables are used with |
 | `test_firc_rtl.py` | RTL simulation: padded and compact interpolator schedules give the same samples |
 | `doc/plot_s21_int.py` | Plots \|S21\| of chains from the data file: configurations (`-c`), single filters (`-s`), ad-hoc chains (`--chain`), or a selection by `--type int\|dec`, `--kind` and `-n N`. `--help` lists the options |
 
@@ -75,6 +77,8 @@ firc.py -c 5x --addr-ad-width 6 --no-encode --stream raw.bin
 | `--listing FILE` | program listing |
 | `--no-encode` | do not RLE-compress the configuration stream (`--stream`, `--c`, `--verilog`) |
 | `--name SYM` | C / Verilog symbol; default `comp_fir_data`, `orig_fir_data` with `--no-encode` |
+| `--c-lib BASE` | write `BASE.h` and `BASE.c` with every configuration of the selected grades (section 8.5); symbol prefix `--name`, default `firc` |
+| `--grade G1[,G2..]` | grades for `--c-lib`: `std`, `rej`, `flat`; default `std` |
 | `-v` | per-stage report and the schedule grid of every stage; `-vv` adds the listing |
 | `-q` | errors only |
 
@@ -780,6 +784,67 @@ bits and `_` every `cmd_depth` bytes.
 One block per stage (`GROUPn`) and tile (`DSPn`), one line per instruction: operation,
 `[A] [D] [C]` addresses, B, load flags and mask, `consume:produce`, bypass, and the encoded
 word.
+
+### 8.5 C library of all configurations (`--c-lib`)
+
+`--c-lib BASE` compiles every configuration of the data file that has one of the grades given
+by `--grade` (section 4.2) and writes `BASE.h` and `BASE.c`, to be compiled into other
+programs. It needs no `--config`; each configuration is compiled at its own default ratio for
+the target given by the usual options, so the two families need two runs:
+
+```
+firc.py --c-lib fir_us --name fir_us --grade std
+firc.py --c-lib fir_7s --name fir_7s --grade std,rej --family 7series
+```
+
+**Selection.** The tables have one entry per ratio. `--grade` is a list in order of
+preference: with `std,rej` a ratio takes its `std` configuration if it has one and its `rej`
+configuration otherwise (`3x`, `9x`, ...); with `rej` alone only the eight `rej` configurations
+are written. Where one grade has two configurations of a ratio, the one that comes first in
+`CONFIGS` wins. `-v` lists what was left out.
+
+**Contents.** The generated pair is data only. With `--name firc`:
+
+| Symbol | |
+|---|---|
+| `FIRC_STAGES`, `FIRC_CMD_DEPTH`, `FIRC_INSTR_WIDTH`, `FIRC_ULTRASCALE`, `FIRC_ROUNDING` | the target the programs were compiled for |
+| `FIRC_STREAM_SIZE` | bytes of a decoded configuration stream (1280) |
+| `firc_decimators[FIRC_DECIMATOR_COUNT]` | supported decimation ratios, sorted by ratio |
+| `firc_interpolators[FIRC_INTERPOLATOR_COUNT]` | supported interpolation ratios, sorted by ratio |
+| `firc_bypass` | the bypass program, if the data file has one |
+
+The types and the code do not depend on the target or on the selection, so they are not
+generated: they are `firc_generic.h` and `firc_generic.c` next to `firc.py`. The generated
+header includes `firc_generic.h`. A program compiles `firc_generic.c` once, with as many
+generated pairs as it needs (one per family, for example).
+
+| `firc_generic.h` | |
+|---|---|
+| `enum firc_grade` | `FIRC_GRADE_STD`, `FIRC_GRADE_REJ`, `FIRC_GRADE_FLAT` |
+| `struct firc_filter` | a table entry |
+| `firc_find(table, count, ratio)` | entry of a ratio, `NULL` if not supported |
+| `firc_decode(filter, out, out_size)` | decodes the stream of an entry; returns the bytes written (`*_STREAM_SIZE` of its table), or -1 if `out` is too small or the data is damaged |
+
+```c
+struct firc_filter {
+    uint16_t ratio;        /* decimation or interpolation ratio, 1 for the bypass */
+    uint16_t clk_ratio;    /* tile clock / input sample rate the program is compiled for */
+    uint8_t grade;         /* enum firc_grade */
+    uint8_t tiles;         /* DSP tiles the program uses */
+    uint16_t size;         /* bytes in data */
+    const uint8_t *data;   /* RLE-compressed configuration stream */
+    const char *name;      /* configuration name */
+};
+
+uint8_t stream[FIRC_STREAM_SIZE];
+const struct firc_filter *f = firc_find(firc_decimators, FIRC_DECIMATOR_COUNT, 6);
+
+if (f && firc_decode(f, stream, sizeof stream) == FIRC_STREAM_SIZE)
+    /* shift stream[] into the filter */;
+```
+
+`data` is the stream of section 8.3 in its RLE form, the same bytes `--c` writes for one
+configuration. The generator is `fircomp/cgen.py`.
 
 ## 9. Testing
 
