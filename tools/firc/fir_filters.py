@@ -130,6 +130,11 @@ fir2x_i59  = [ 8, 0, -30, 0, 80, 0, -179, 0, 354, 0, -644, 0, 1095, 0, -1772, 0,
 # the instruction budget, not the design, sets that limit.
 fir2x_i39  = [ -180, 0, 437, 0, -942, 0, 1800, 0, -3129, 0, 5215, 0, -8455, 0, 14052, 0, -26146, 0, 82884, 131072 ]
 fir3x_i23l = [ -486, -259, 0, 2520, 1927, 0, -8156, -8234, 0, 27270, 50954, 65536, 50954, 27270, 0, -8234, -8156, 0, 1927, 2520, 0, -259, -486 ]
+# x6 with full rejection: the 59-tap half-band int2_59 in three tiles, then a general (not
+# third-band) 18-tap x3 in five. Dropping the third-band property lets the x3 reach the
+# rejection with 15 products at the cost of passband ripple: +0.18 / -0.19 dB, 91.0 dB anywhere
+# above 0.6 of the input rate. Units 2^-17, every phase sums to 131072 (DC gain 1, no images of DC).
+fir3x_i18r = [ -500, -2349, -6050, -9222, -6137, 9858, 39552, 74022, 97434, 97434, 74022, 39552, 9858, -6137, -9222, -6050, -2349, -500 ]
 fir3x_i47 = [ -275, -286, 0, 519, 652, 0, -983, -1217, 0, 1831, 2198, 0, -3113, -3721, 0, 5367, 6483, 0, -9885, -12774, 0, 26724, 54016, 65536, 54016, 26724, 0, -12774, -9885, 0, 6483, 5367, 0, -3721, -3113, 0, 2198, 1831, 0, -1217, -983, 0, 652, 519, 0, -286, -275 ]
 
 # x4 fourth-band (Nyquist) prototype for a signal oversampled by 4 (after int2_0 -> int2_1):
@@ -207,6 +212,7 @@ FILTERS = {
     "int3_29":  dict(kind="nyquist", interp=3, coeffs=fir3x_i29,  doc="29-tap x3, second stage after int2_0"),
     "int3_23":  dict(kind="nyquist", interp=3, coeffs=fir3x_i23,  doc="23-tap x3, third stage after int2_0 -> int2_1"),
     "int3_23l": dict(kind="nyquist", interp=3, coeffs=fir3x_i23l, doc="23-tap x3, last stage of x6 after int2_39"),
+    "int3_18r": dict(kind="polyphase", interp=3, coeffs=fir3x_i18r, doc="18-tap general x3, last stage of x6 after int2_59"),
     "int3_81":  dict(kind="nyquist", interp=3, coeffs=fir3x_i81, doc="81-tap x3, 87.8 dB"),
 
     # x4 fourth-band
@@ -469,9 +475,9 @@ CONFIGS = {
     "i128x":  _int([ "int2_59", "int2_1" ] + [ "int2_2" ] * 5, 128),
     "i256x":  _int([ "int2_59", "int2_1" ] + [ "int2_2" ] * 5 + [ "int2_4" ], 256),
 
-    # x3 polyphase stage first, then half-bands
-    "i3x":    _int([ "int3_65" ], 6,                                "needs fin <= fdsp / 6", grade=FLAT),
-    "i6x":    _int([ "int2_39", "int3_23l" ], 6,                    "8 tiles, 70.0 dB", grade=FLAT),
+    # x2 then x3 at the tile clock (a standalone x3 would need fdsp / fin = 6, so there is no i3x)
+    "i6x":    _int([ "int2_59", "int3_18r" ], 6,                    "8 tiles, +-0.19 dB, 91.0 dB", grade=REJ),
+    "i6xF":   _int([ "int2_39", "int3_23l" ], 6,                    "flat passband, 70.0 dB, 8 tiles", grade=FLAT),
     # exception: 89.9 dB is 0.8 dB short of the 90.7 dB requirement (the most 29 taps of int3_29
     # give in 8 tiles), everything else is met; close enough to be graded STD
     "i12x":   _int([ "int2_59", "int3_29", "int2_2" ], 12,           "8 tiles, 89.9 dB (STD by exception)"),

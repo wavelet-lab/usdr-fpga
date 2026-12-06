@@ -11,6 +11,8 @@ kind
                  centre tap (every second value is zero); used for /2 and x2
     "symmetric"  even-length linear phase, coeffs = first half of the impulse response; decimation
     "nyquist"    L-th band interpolator, coeffs = the full impulse response
+    "polyphase"  linear-phase interpolator without the L-th band property, coeffs = the full
+                 (symmetric) impulse response in units of 2^-17
 ratio
     default fdsp / fin of the configuration (first stage input rate), 1 if omitted
 """
@@ -22,7 +24,8 @@ from .target import DataError
 HALFBAND = "halfband"
 SYMMETRIC = "symmetric"
 NYQUIST = "nyquist"
-KINDS = (HALFBAND, SYMMETRIC, NYQUIST)
+POLYPHASE = "polyphase"
+KINDS = (HALFBAND, SYMMETRIC, NYQUIST, POLYPHASE)
 
 
 class Stage:
@@ -36,8 +39,8 @@ class Stage:
         n = decim if decim is not None else interp
         if not isinstance(n, int) or n < 2:
             raise DataError("filter %s: rate change must be an integer >= 2" % name)
-        if kind == NYQUIST and interp is None:
-            raise DataError("filter %s: a nyquist filter is an interpolator" % name)
+        if kind in (NYQUIST, POLYPHASE) and interp is None:
+            raise DataError("filter %s: a %s filter is an interpolator" % (name, kind))
         if kind == SYMMETRIC and decim is None:
             raise DataError("filter %s: symmetric interpolators are not supported" % name)
         if kind == HALFBAND and n != 2:
@@ -52,6 +55,8 @@ class Stage:
         self.interp = interp or 0
         self.ratio = n
         self.doc = doc
+        if kind == POLYPHASE:
+            self.phase_products()       # checks the coefficients
 
     @property
     def is_interp(self):
@@ -66,13 +71,15 @@ class Stage:
         (decimators add it through C, interpolators copy the sample)."""
         if self.kind == NYQUIST:
             return sum(1 for v in self.coeffs if v != 0)
+        if self.kind == POLYPHASE:
+            return sum(len(q) for q in self.phase_products())
         if self.kind == HALFBAND:
             return (len(self.coeffs) + 1) // 2
         return len(self.coeffs)
 
     def length(self):
         """Impulse response length in samples at the high rate."""
-        if self.kind == NYQUIST:
+        if self.kind in (NYQUIST, POLYPHASE):
             return len(self.coeffs)
         if self.kind == HALFBAND:
             return 2 * len(self.coeffs) - 1
@@ -90,12 +97,40 @@ class Stage:
             return [(fc[2 * k], k, len(fc) - 1 - k) for k in range(self.mul_count())]
         if self.kind == SYMMETRIC:
             return [(fc[k], k, 2 * len(fc) - 1 - k) for k in range(len(fc))]
-        raise DataError("filter %s: a nyquist filter has no symmetric pairs" % self.name)
+        raise DataError("filter %s: a %s filter has no symmetric pairs" % (self.name, self.kind))
+
+    def phase_products(self):
+        """Products of a polyphase interpolator, one list per output phase p:
+        y[L*n + p] = sum of (x[n - a] + x[n - d]) * B >> 17 over the entries (B, a, d).
+
+        A tap whose mirror tap belongs to the same phase shares one product with it
+        (B = coefficient). Any other tap is a product with a = d, B = coefficient / 2, so its
+        coefficient must be even.
+        """
+        if self.kind != POLYPHASE:
+            raise DataError("filter %s: not a polyphase filter" % self.name)
+        fc, L = self.coeffs, self.ratio
+        n = len(fc)
+        if fc != fc[::-1]:
+            raise DataError("filter %s: a polyphase filter must be symmetric" % self.name)
+        out = [[] for _ in range(L)]
+        for i, v in enumerate(fc):
+            m = n - 1 - i
+            if v == 0 or (m % L == i % L and m < i):
+                continue
+            if m % L == i % L and m != i:
+                out[i % L].append((v, i // L, m // L))
+            elif v % 2:
+                raise DataError("filter %s: coefficient %d (tap %d) has no mirror tap in its phase and must be even" %
+                                (self.name, v, i))
+            else:
+                out[i % L].append((v // 2, i // L, i // L))
+        return out
 
     def impulse(self):
         """Full impulse response."""
         fc = self.coeffs
-        if self.kind == NYQUIST:
+        if self.kind in (NYQUIST, POLYPHASE):
             return list(fc)
         if self.kind == HALFBAND:
             return fc + fc[-2::-1]

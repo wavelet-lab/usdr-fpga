@@ -10,10 +10,11 @@ A Layout is a grid, `columns` (tiles) by `rows` (instructions executed in a loop
 
 doc/firc.md describes every strategy in detail; the class docstrings here are the short form.
 """
+import itertools
 import logging
 import math
 
-from .filters import HALFBAND, SYMMETRIC, NYQUIST
+from .filters import HALFBAND, SYMMETRIC, NYQUIST, POLYPHASE
 from .ir import Instr, Op, LOAD_A, LOAD_D, LOAD_C
 from .target import AddressError, LayoutError
 
@@ -995,10 +996,135 @@ def plan_polyphase(lay):
     return InterpPOLY(cols, L * R, R, blk, slots)
 
 
+class InterpGPOLY(Strategy):
+    """Polyphase xL interpolator for a general linear-phase prototype (kind "polyphase").
+
+    Like POLY, but no phase is a copy of the input: every output phase is a sum chain that
+    ends in the last column at row s*R. A phase whose taps mirror onto themselves pairs them
+    in the pre-adder, (x[a] + x[d]) * B, and needs half the products of the other phases. The
+    phases therefore need different numbers of cells, and a chain may start in a later column
+    than column 0: a column splits its T rows among the phases that have started, each block
+    ending in the row where the next column takes the sum over. Only opcodes 0..3 are used, so
+    one table serves 7-series and UltraScale.
+    """
+    name = "GPOLY"
+
+    def __init__(self, cols, rows, R, blocks, slots):
+        super().__init__(cols, rows)
+        self.R = R
+        self.blocks = blocks
+        self.slots = slots
+
+    @staticmethod
+    def schedule(cols, L, R, start):
+        """blk[col] = {phase: (first row, last row)} for the phases that have started in that
+        column (start[phase] <= col); rows may be negative (previous input periods)."""
+        T = L * R
+        blk = [None] * cols
+        blk[cols - 1] = {s: ((s - 1) * R + 1, s * R) for s in range(L)}
+        for c in range(cols - 2, -1, -1):
+            ends = sorted((blk[c + 1][s][0], s) for s in range(L) if start[s] <= c)
+            if not ends:
+                return None
+            prev = ends[-1][0] - T
+            blk[c] = {}
+            for e, s in ends:
+                blk[c][s] = (prev + 1, e)
+                prev = e
+        return blk
+
+    def place(self, lay):
+        st = lay.stage
+        L, R, T = st.ratio, self.R, self.rows
+        cols, blk, slots = self.cols, self.blocks, self.slots
+
+        # cells[(col, row)] = (kind, coefficient, delay of A, delay of D, t)
+        cells = {}
+        for s in range(L):
+            # oldest samples first: early columns run ahead of the output, which keeps the addresses small
+            taps = sorted(slots[s], key=lambda q: -max(q[1], q[2]))
+            pos = [(c, t) for c in range(cols) if s in blk[c] for t in range(blk[c][s][0], blk[c][s][1] + 1)]
+            pos.sort(key=lambda q: q[1] + q[0])
+            first = min(c for c in range(cols) if s in blk[c])
+            for j, (c, t) in enumerate(pos):
+                v, da, dd = taps[j] if j < len(taps) else (0, None, None)
+                kind = "acc" if t != blk[c][s][0] else ("first" if c == first else "prev")
+                if (c, t % T) in cells:
+                    raise LayoutError("%s: internal error, cell (%d, %d) used twice" % (st.name, c, t % T))
+                cells[(c, t % T)] = (kind, v, da, dd, t)
+
+        # row 0 loads the new sample after reading, later rows see it at address 0
+        def addr(d, t):
+            return t // T + d - (1 if t % T == 0 else 0)
+
+        a0 = -min(addr(d, t) for (kind, v, da, dd, t) in cells.values() if da is not None for d in (da, dd))
+
+        opcode = {"first": lay.rnd_op(), "prev": Op.IADpBxp, "acc": Op.PADpBxp}
+        for c in range(cols):
+            for i in range(T):
+                kind, v, da, dd, t = cells[(c, i)]
+                a = 0 if da is None else addr(da, t) + a0
+                d = 0 if dd is None else addr(dd, t) + a0
+                lay.op(c, i, opcode[kind], v, a, d, relative=False)
+                if i == 0:
+                    lay.load(c, i, a=True, d=True, advance=False)
+                if c < cols - 1:
+                    lay.bypass(c, i)
+                elif i % R == 0:
+                    lay.produce(c, i)
+
+
+def plan_general_polyphase(lay):
+    st = lay.stage
+    L = st.ratio
+    r_max = lay.rows_max // L
+    if r_max < 1:
+        raise LayoutError("%s: a x%d interpolator needs at least %d instructions per input sample, %d available" %
+                          (st.name, L, L, lay.rows_max))
+    # slots[p] = products of output phase p: y[L*n + p] = sum (x[n - a] + x[n - d]) * B
+    slots = st.phase_products()
+    need = [len(q) for q in slots]
+
+    def fit(R):
+        """Fewest columns that hold all products with R rows per output, and their blocks."""
+        for cols in range(1, lay.target.stages + 1):
+            best = None
+            for start in itertools.product(range(cols), repeat=L):
+                if min(start) != 0:
+                    continue
+                blk = InterpGPOLY.schedule(cols, L, R, start)
+                if blk is None:
+                    continue
+                if all(sum(b[s][1] - b[s][0] + 1 for b in blk if s in b) >= need[s] for s in range(L)):
+                    # chains as long as possible: fewer products per column and phase
+                    if best is None or sum(start) < best[0]:
+                        best = (sum(start), blk)
+            if best:
+                return cols, best[1]
+        raise LayoutError("%s: does not fit %d tiles at %d rows per input sample" %
+                          (st.name, lay.target.stages, L * R))
+
+    R = r_max
+    cols, blk = fit(R)
+    if not lay.pad_idle:
+        # the shortest period that needs no more tiles than the whole budget does
+        for r in range(1, r_max):
+            try:
+                c, b = fit(r)
+            except LayoutError:
+                continue
+            if c <= cols:
+                R, cols, blk = r, c, b
+                break
+    log.debug("%s: GPOLY L=%d products/phase=%s R=%d (budget allows %d)", st.name, L, need, R, r_max)
+    return InterpGPOLY(cols, L * R, R, blk, slots)
+
+
 # (filter kind, is interpolator) -> planner
 PLANNERS = {
     (HALFBAND, False): plan_decimator,
     (SYMMETRIC, False): plan_decimator,
     (HALFBAND, True): plan_halfband_interpolator,
     (NYQUIST, True): plan_polyphase,
+    (POLYPHASE, True): plan_general_polyphase,
 }

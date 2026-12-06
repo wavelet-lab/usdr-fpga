@@ -247,15 +247,14 @@ Notes:
 ## Interpolators
 
 Default clock ratio: the tile clock is the interpolation factor times the input rate
-(`fdsp / fin` equals the rate change), so the output runs at the tile clock. The one exception
-is `i3x`, which needs `fdsp / fin = 6`.
+(`fdsp / fin` equals the rate change), so the output runs at the tile clock.
 
 | Filter name | Passband (±0.4 f_in, dB) | Worst image (≥ 0.6 f_in) | Grade | Tiles | Same binary on 7-series and UltraScale | Chain |
 |---|---|---|---|---|---|---|
 | `i2x` | -0.0001 / +0.0001 | 95.3 dB | std | 8 | no | `int2_59` |
-| `i3x` | -0.0028 / +0.0026 | 75.6 dB | flat | 8 | yes | `int3_65` |
 | `i4x` | -0.0003 / +0.0002 | 91.6 dB | std | 8 | no | `int2_59` → `int2_1` |
-| `i6x` | -0.0035 / +0.0060 | 70.0 dB | flat | 8 | yes | `int2_39` → `int3_23l` |
+| `i6x` | -0.19 / +0.18 | 91.0 dB | rej | 8 | yes | `int2_59` → `int3_18r` |
+| `i6xF` | -0.0035 / +0.0060 | 70.0 dB | flat | 8 | yes | `int2_39` → `int3_23l` |
 | `i8x` | -0.0005 / +0.0002 | 91.3 dB | std | 6 | no | `int2_59` → `int2_1` → `int2_2` |
 | `i12x` | -0.0009 / +0.0003 | 89.9 dB | std (exception) | 8 | no | `int2_59` → `int3_29` → `int2_2` |
 | `i16x` | -0.0007 / +0.0002 | 91.4 dB | std | 5 | yes | `int2_59` → `int2_1` → `int2_2` ×2 |
@@ -278,5 +277,9 @@ is `i3x`, which needs `fdsp / fin = 6`.
 
 Notes:
 
-* `i3x` and `i6x` are limited by the instructions available per input sample, not by the
-  filter design: a x3 stage at these rates cannot pair its taps.
+* x6 at the tile clock has 48 instructions per input sample, too few for a flat passband and
+  full rejection together. `i6x` keeps the rejection: `int2_59` and the 18-tap `int3_18r`,
+  a x3 without the third-band property, with +-0.19 dB of passband ripple. `i6xF` keeps the
+  passband flat and has 70.0 dB.
+* There is no `i3x`: a standalone x3 needs `fdsp / fin = 6`, twice the tile clock the other
+  interpolators run at.

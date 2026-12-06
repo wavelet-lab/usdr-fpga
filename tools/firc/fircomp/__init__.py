@@ -12,7 +12,7 @@ See doc/firc.md for the description of every layout strategy.
 """
 from .target import Target, FirError, LayoutError, EncodeError, DataError
 from .ir import Op, Instr
-from .filters import Stage, Config, FilterLibrary, load_library, HALFBAND, SYMMETRIC, NYQUIST
+from .filters import Stage, Config, FilterLibrary, load_library, HALFBAND, SYMMETRIC, NYQUIST, POLYPHASE
 from .layout import Layout
 from .compiler import Program, compile_chain
 from .backend import Backend, rle_encode, rle_decode
@@ -20,7 +20,7 @@ from .backend import Backend, rle_encode, rle_decode
 __all__ = [
     "Target", "FirError", "LayoutError", "EncodeError", "DataError",
     "Op", "Instr",
-    "Stage", "Config", "FilterLibrary", "load_library", "HALFBAND", "SYMMETRIC", "NYQUIST",
+    "Stage", "Config", "FilterLibrary", "load_library", "HALFBAND", "SYMMETRIC", "NYQUIST", "POLYPHASE",
     "Layout", "Program", "compile_chain",
     "Backend", "rle_encode", "rle_decode",
 ]

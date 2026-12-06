@@ -211,6 +211,7 @@ TARGET = dict(stages=8)                     # optional: defaults for fircomp.Tar
 | `halfband` | first half of the impulse response up to and including the centre tap; every second value is zero | `decim=2` or `interp=2` | `(len + 1) // 2`: the non-zero side taps |
 | `symmetric` | first half of an even-length linear-phase response | `decim=N` | `len` |
 | `nyquist` | the full impulse response of an L-th band filter | `interp=L` | number of non-zero taps |
+| `polyphase` | the full impulse response of a symmetric filter that is not L-th band | `interp=L` | one per tap pair inside a phase, one per other non-zero tap |
 
 Coefficients are B values, integers in `[-2^(b_width-1), 2^(b_width-1) - 1]`.
 
@@ -226,6 +227,11 @@ Scaling rules that follow from the hardware model:
 * **Nyquist.** Each tap is a product with `a = d`, so 65536 is gain 1 per phase. Exactly one
   polyphase branch must be the single tap 65536 (the input sample itself); the compiler rejects
   the filter otherwise.
+* **Polyphase.** The unit is 2^-17: every polyphase branch sums to 131072 for DC gain 1. A tap
+  whose mirror tap lies in the same branch shares one product with it, `B` = the coefficient.
+  Any other tap is a product with `a = d` and `B` = half the coefficient, so its coefficient
+  must be even. The response must be symmetric. Use this kind where passband flatness is
+  given up for rejection: an L-th band filter cannot make that trade.
 
 ### 4.2 Configurations
 
@@ -242,8 +248,8 @@ fewer on both families at the default ratio.
 | `grade` | Meaning |
 |---|---|
 | `STD` (`"std"`, default) | meets all the default requirements. One exception: `i12x` has 89.9 dB, 0.8 dB short, and is graded `STD` because it is that close |
-| `REJ` (`"rej"`) | cannot meet them; keeps the rejection high and gives up passband flatness (`3x`, `9x`, `27x`, ...) |
-| `FLAT` (`"flat"`) | cannot meet them; keeps the passband flat and gives up rejection (`3xF`, `9xF`, `i3x`, ...) |
+| `REJ` (`"rej"`) | cannot meet them; keeps the rejection high and gives up passband flatness (`3x`, `9x`, `27x`, `i6x`, ...) |
+| `FLAT` (`"flat"`) | cannot meet them; keeps the passband flat and gives up rejection (`3xF`, `9xF`, `i6xF`, ...) |
 
 The compiler does not use the flag; it is available as `Config.grade` and printed by `--list`.
 The flag is set by hand from the figures in [filters.md](filters.md), it is not measured when
@@ -353,9 +359,12 @@ So the order of stages decides the tile count:
   by 2 and a short x3 is enough. `i24x`, `i48x`, `i96x` use the 33-tap `int3_33` and reach
   91.5 dB in 7, 7 and 8 tiles. `i12x` has room only for the 29-tap
   `int3_29` (89.9 dB, 8 tiles).
-  `i6x` has 48 instructions per input sample where 90 dB needs about 62: its 39-tap half-band
-  `int2_39` (2 tiles) and 23-tap `int3_23l` (6 tiles) are designed against each other and
-  give 70.0 dB in 8 tiles. For
+  `i6x` has 48 instructions per input sample where a flat 90 dB needs about 62. `i6x` keeps
+  the rejection: `int2_59` (3 tiles) and the 18-tap `int3_18r` (5 tiles), a x3 of the
+  `polyphase` kind that gives up the third-band property and with it the flat passband:
+  +0.18 / -0.19 dB, 91.0 dB. `i6xF` keeps the passband: its 39-tap half-band `int2_39`
+  (2 tiles) and 23-tap `int3_23l` (6 tiles) are designed against each other and give 70.0 dB.
+  There is no `i3x`: a x3 alone would need `fdsp / fin = 6`. For
   `i192x` and `i384x` the x3 must fit one tile, so it goes third, after `int2_59` and `int2_1`,
   where the 23-tap `int3_23` is enough (93.0 dB, 8 tiles). `i768x`, `i1536x` and `i3072x` take
   that front end up to x96 and end with the linear `int8_lin` / `int16_lin` / `int32_lin`
@@ -435,6 +444,7 @@ Summary of which strategy the planner picks:
 | half-band interpolator | fits one column | HSUM (1 column) | HSUM (1 column) |
 | half-band interpolator | several columns | HSUM | STEP, VSUM (2 rows) or HSUM |
 | Nyquist interpolator | always | POLY | POLY |
+| polyphase interpolator | always | GPOLY | GPOLY |
 | unused tiles | | FWD | FWD |
 
 ### 7.1 Decimators: common frame
@@ -846,6 +856,27 @@ GROUP0 int8_lin: POLY 2 col x 8 rows
 One instruction per output sample is why x32 (x4096 in a chain) is the limit with a 32-row
 program; `--depth 64` lifts it.
 
+**GPOLY** is the same layout for the `polyphase` kind, where no phase is a copy of the input.
+All L phases are sum chains; phase s leaves the last column in row `s * R`. A phase whose
+taps mirror onto themselves pairs them in the pre-adder, `(x[a] + x[d]) * B`, and needs half
+the products of the others, so the phases need different numbers of cells. A chain may
+therefore start in a later column than column 0 (with `R+AD*B`): a column splits its rows
+among the phases that have started, each block ending in the row where the next column takes
+the sum over. The planner tries every set of start columns and takes the fewest columns that
+hold all products. Like POLY it uses opcodes 0..3 only, one table for both families.
+
+```
+$ firc.py -c i6x -v
+GROUP1 int3_18r: GPOLY 5 col x 3 rows
+    row | col0       | col1       | col2       | col3       | col4
+      0 | P+AD*B <L> | I+AD*B <L> | I+AD*B <L> | I+AD*B <L> | I+AD*B <L!
+      1 | R+AD*B >   | I+AD*B >   | R+AD*B >   | I+AD*B >   | I+AD*B !
+      2 | R+AD*B >   | P+AD*B >   | I+AD*B >   | I+AD*B >   | I+AD*B !
+```
+
+The 18 taps of `int3_18r` are 6 + 3 + 6 products: the middle phase is paired and starts in
+column 2, the other two share the six cells of columns 0 and 1.
+
 ### 7.11 Idle rows (`--pad-idle`)
 
 An interpolator stage often has more clocks per input sample than it has products. There are
@@ -1043,7 +1074,7 @@ firc.py --c-lib fir_7s --name fir_7s --grade std,rej --family 7series
 
 **Selection.** The tables have one entry per ratio. `--grade` is a list in order of
 preference: with `std,rej` a ratio takes its `std` configuration if it has one and its `rej`
-configuration otherwise (`3x`, `9x`, ...); with `rej` alone only the eight `rej` configurations
+configuration otherwise (`3x`, `9x`, ...); with `rej` alone only the nine `rej` configurations
 are written. Where one grade has two configurations of a ratio, the one that comes first in
 `CONFIGS` wins. `-v` lists what was left out.
 
