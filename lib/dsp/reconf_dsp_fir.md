@@ -543,7 +543,7 @@ rate:     f_in ----------------> f_in/n_a ---------------------> /n_b ------> /n
 * Leftover tiles become bypass.
 * Ordering convention:
   * Decimators run the cheap, wide filters first at the high rate and the sharp, long
-    half-band (`fir2x_0`, 59 taps) last at the lowest rate.
+    half-band (`fir2x_d59`, 59 taps) last at the lowest rate.
   * Interpolators do the reverse: the sharp filter first, at the lowest rate.
 
 Configurations of the data file `tools/firc/fir_filters.py` (`firc.py --list` prints all of
@@ -551,17 +551,18 @@ them; the chains are given here by their coefficient sets):
 
 | Configuration | Chain (first → last) | Total |
 |---|---|---|
-| `2x` | `fir2x_0` (HB) | ÷2 |
-| `3x` / `5x` | `fir3x_0` / `fir5x_0` (symmetric) | ÷3 / ÷5 |
-| `4x` | `fir2x_1` → `fir2x_0` | ÷4 |
-| `8x` | `fir2x_2` → `fir2x_1` → `fir2x_0` | ÷8 |
-| `16x`…`128x` | `fir2x_2`×k → `fir2x_1` → `fir2x_0` | ÷16…÷128 |
-| `256x` | `fir2x_3` → `fir2x_2`×5 → `fir2x_1` → `fir2x_0` | ÷256 |
-| `6x` | `fir3x_0` → `fir2x_0` | ÷6 |
-| `12x`, `24x` | `fir3x_1` → HB chain | ÷12, ÷24 |
-| `i2x` | `fir2x_0_g2` | ×2 |
-| `i4x` | `fir2x_0_g2` → `fir2x_1_g2` | ×4 |
-| `i8x`…`i128x` | `fir2x_0_g2` → `fir2x_1_g2` → `fir2x_2_g2`×k | ×8…×128 |
+| `2x` | `fir2x_d59` (HB) | ÷2 |
+| `3x` / `5x` | `fir3x_48` / `fir5x_80` (symmetric, STEP layout: [firc.md](../../tools/firc/doc/firc.md) §7.13) | ÷3 / ÷5 |
+| `4x` | `fir2x_1` → `fir2x_d59` | ÷4 |
+| `8x` | `fir2x_2` → `fir2x_1` → `fir2x_d59` | ÷8 |
+| `16x`…`128x` | `fir2x_2`×k → `fir2x_1` → `fir2x_d59` | ÷16…÷128 |
+| `256x` | `fir2x_3` → `fir2x_2`×5 → `fir2x_1` → `fir2x_d59` | ÷256 |
+| `6x` | `fir3x_0` → `fir2x_d59` | ÷6 |
+| `12x` | `fir3x_1` → HB chain | ÷12 |
+| `24x`, `48x`, `96x` | `fir3x_2` → HB chain | ÷24, ÷48, ÷96 |
+| `i2x` | `fir2x_i59` (unity gain, 95 dB) | ×2 |
+| `i4x` | `fir2x_i59` → `fir2x_1_g2` | ×4 |
+| `i8x`…`i128x` | `fir2x_i59` → `fir2x_1_g2` → `fir2x_2_g2`×k | ×8…×128 |
 | `i256x` | … → `fir2x_4_g2` (3-tap) | ×256 |
 | `bp` | none (all tiles forward) | bypass |
 
@@ -651,7 +652,7 @@ exercise backpressure. `$finish` on "BUFFER VIOLATION" flags a ready-chain bug.
 | Delay line reach | `ADDR_A/D` are 5 bits, so the maximum delay is **31 samples**, including the per-load advance. `ADDR_C` is 4 bits (16 samples), which limits the half-band centre index to 15 |
 | C-port alignment with `BACKPRESSURE=0` (RTL, §11.2) — **fixed** (574eb7a) | `pc_data_d1` only advanced in issue cycles, but with `BACKPRESSURE=0` the DSP pipeline advances every clock. If an instruction that uses C was followed by a stall, the C register was never updated and the half-band centre tap disappeared: DC −6 dB, no alias rejection, for decimators whose input has gaps |
 | UltraScale 2-row interpolator layout (compiler, §11.3) — **fixed** | UltraScale HSUM: when a filter has exactly 2 rows, the last column's second instruction accumulated its own P, which still holds the centre-phase output. The `int4/32/64/128_clkr2_us` tables built before the fix are broken (DC −6…−10 dB, image rejection < 0 dB), and the host loads `int32_clkr2_us` on UltraScale. Use regenerated tables |
-| Address wrap (dec5 / dec10) — **compiler now rejects it** | The compiler used to mask addresses to the field width without a range check. The oldest tap of a symmetric filter is at index `len−1` (plus load advance), so a plain symmetric FIR longer than **32 taps**, or a half-band longer than about 63 taps (indices are halved), aliased to wrong taps. `fir5x_0` (50 taps, used by `÷5` and `÷10`) needs `ADDR_D` up to 49; the old `fir_data_dec5_clkr2` / `fir_data_dec10_clkr2_us` tables had alias rejection of only 11 / 13 dB (§11.4). It now raises an error for `ADDR_A/D` > 31 or `ADDR_C` > 15, so `5x` does not compile for the standard target (the `fir5x_0` coefficients are kept), and the host library no longer has ÷5 / ÷10 tables (`FGBOX_X5` / `FGBOX_X10` return `-EINVAL`; LSDR no longer selects ÷5). All other shipped tables compile unchanged. A ÷5 needs a filter of ≤ 32 taps or deeper delay lines |
+| Address wrap (dec5 / dec10) — **compiler now rejects it** | The compiler used to mask addresses to the field width without a range check. The oldest tap of a symmetric filter is at index `len−1` (plus load advance), so a plain symmetric FIR longer than **32 taps**, or a half-band longer than about 63 taps (indices are halved), aliased to wrong taps. `fir5x_0` (50 taps, used by `÷5` and `÷10`) needs `ADDR_D` up to 49; the old `fir_data_dec5_clkr2` / `fir_data_dec10_clkr2_us` tables had alias rejection of only 11 / 13 dB (§11.4). It now raises an error for `ADDR_A/D` > 31 or `ADDR_C` > 15, so `5x` does not compile for the standard target (the `fir5x_0` coefficients are kept), and the host library no longer has ÷5 / ÷10 tables (`FGBOX_X5` / `FGBOX_X10` return `-EINVAL`; LSDR no longer selects ÷5). All other shipped tables compile unchanged. A ÷5 needs a filter of ≤ 32 taps or deeper delay lines. *Update:* `firc.py` now schedules such filters with the STEP layout (tiles load only part of the input phases; firc.md §7.13), so a long ÷5 compiles for the standard target and is bit-exact in RTL simulation. `5x` is now the 80-tap `fir5x_80` (gain 1, ±40 % passband, 88.5 dB), and `10x` / `20x` chains exist (`fir5x_0` 50 taps / `fir5x_1` 30 taps → half-bands, gain 1, ≥ 90.7 dB); the host tables have not been regenerated |
 | Coefficient range | `B` must be in −131072…131071.m The compiler raises on overflow |
 | Rounding / overflow | Round half up with `ROUNDING=1` and a rounding program, otherwise truncating `>>17`. `EXT_RANGE=1` (default): 17-bit chain, output saturated to 16 bits (§2.3). `EXT_RANGE=0`: 16-bit wrap in every tile, no saturation |
 | Unreachable opcodes | `ABx`, `CIp`, `PCp` (§3.2) |
@@ -710,7 +711,13 @@ that fold into the low-rate band of ±40 % (±30 %) of f_low. The impulse amplit
 * `int2_S` above is the table with the old `fir2x_0c`. Regenerated with the redesigned
   filter it is bit-exact on 7-series and UltraScale.
 * The ÷3 family (dec3/6/12/24) has −2.5 dB DC gain. That comes from the `fir3x_*`
-  coefficient scaling, not from the hardware.
+  coefficient scaling, not from the hardware. The `3x` configuration of `firc.py` now uses
+  the 48-tap `fir3x_48` instead of `fir3x_0`: DC gain 1, ±40 % passband within
+  +0.40 / −0.42 dB, 90.3 dB rejection above 0.6 of the output rate, 8 tiles at f_in = f_dsp (one table for both
+  families). The ÷3 chains of `firc.py` (`6x` … `96x`) now start with redesigned gain-1 filters
+  (`fir3x_0` 28 taps, `fir3x_1` 18, `fir3x_2` 12) and have gain 1, a flat passband and 90.7 dB
+  rejection everywhere above 0.6 of the output rate; `48x` / `96x` are now real ÷48 / ÷96. The shipped `fir_data_dec3/6/12/24/48_clkr2`
+  tables measured above are still the old ones (dec6 was built from `6xS`, dec48 equals dec24).
 * Every 7-series table also runs bit-identically on `ULTRA_SCALE=1`. The compatibility
   claim of §3.2 holds.
 * With output backpressure (random `out_ready` 50 % / 30 %), the output is bit-identical

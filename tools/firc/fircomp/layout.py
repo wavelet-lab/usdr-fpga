@@ -15,7 +15,7 @@ import math
 
 from .filters import HALFBAND, SYMMETRIC, NYQUIST
 from .ir import Instr, Op, LOAD_A, LOAD_D, LOAD_C
-from .target import LayoutError
+from .target import AddressError, LayoutError
 
 log = logging.getLogger("firc")
 
@@ -72,7 +72,16 @@ class Layout:
                               (stage.name, stage.kind, "interpolator" if stage.is_interp else "decimator"))
         lay.strategy = planner(lay)
         lay.allocate(lay.strategy.cols, lay.strategy.rows)
-        lay.strategy.place(lay)
+        try:
+            lay.strategy.place(lay)
+        except AddressError:
+            # longer than the delay lines in the regular layout: a symmetric decimator can
+            # still fit when its tiles load only the input phases they need
+            if stage.kind != SYMMETRIC or stage.is_interp:
+                raise
+            lay.strategy = plan_step_decimator(lay)
+            lay.allocate(lay.strategy.cols, lay.strategy.rows)
+            lay.strategy.place(lay)
         return lay
 
     @classmethod
@@ -130,8 +139,8 @@ class Layout:
                 c += column.adv_c
         c = c or 0
         if not (0 <= a < t.ad_depth and 0 <= d < t.ad_depth and 0 <= c < t.c_depth):
-            raise LayoutError("%s: delay-line address out of range, a=%d d=%d (max %d), c=%d (max %d); "
-                              "the filter is too long for the delay lines" %
+            raise AddressError("%s: delay-line address out of range, a=%d d=%d (max %d), c=%d (max %d); "
+                               "the filter is too long for the delay lines" %
                               (self._name(), a, d, t.ad_depth - 1, c, t.c_depth - 1))
         ins.op = op
         ins.b = b
@@ -358,11 +367,73 @@ class DecimVSUM(DecimStrategy):
             _pip(lay, col, row)
 
 
+class DecimHSTEP(Strategy):
+    """Half-band decimator, stepped sum (7-series).
+
+    One output is a single sum that runs through all columns, as in STEP and POLY: column 0
+    starts it with OP_CADpBxp (centre sample and rounding), every other column takes it over
+    with OP_IADpBxp in the row in which the column on its left finishes, and accumulates with
+    OP_PADpBxp. No column or row is spent on collecting, so `cols` columns hold cols * rows
+    products, as HSUM does on UltraScale. Columns on the left run up to cols - 1 output
+    periods ahead and get the inner tap pairs. Loads are those of the common decimator frame:
+    row 0 takes the centre-branch sample (C of column 0), row rows // 2 the filtered-branch
+    sample (A and D of every column).
+    """
+    name = "STEP"
+
+    def __init__(self, cols, rows, cells):
+        super().__init__(cols, rows)
+        self.cells = cells          # (col, row) -> (opcode, B, A address, D address, C address)
+
+    @staticmethod
+    def plan(st, target, cols, rows):
+        """Cells of the layout, or None when a tap falls outside the delay lines."""
+        T, step = rows, rows // 2
+        taps = st.pair_taps()
+        if step < 1 or cols * T < len(taps):
+            return None
+        first = [(c - cols + 1) * (T - 1) for c in range(cols)]     # the last column works in rows 0 .. T-1
+        pos = sorted(((c, t) for c in range(cols) for t in range(first[c], first[c] + T)), key=lambda q: q[1] + q[0])
+        inner = sorted(taps, key=lambda q: -min(q[1], q[2]))
+        centre = (taps[0][1] + taps[0][2]) // 2
+        cells = {}
+        for j, (c, t) in enumerate(pos):
+            b, a, d = inner[j] if j < len(inner) else (0, None, None)
+            period, row = t // T, t % T
+            adv = period + (1 if row > step else 0)                 # filtered-branch loads up to this cell
+            if t != first[c]:
+                op = Op.PADpBxp
+            else:
+                op = Op.CADpBxp if c == 0 else Op.IADpBxp
+            cc = centre + period + (1 if row > 0 else 0) if op == Op.CADpBxp else 0
+            aa, dd = (0, 0) if a is None else (a + adv, d + adv)
+            if not (0 <= aa < target.ad_depth and 0 <= dd < target.ad_depth and 0 <= cc < target.c_depth):
+                return None
+            cells[(c, row)] = (op, b, aa, dd, cc)
+        return cells
+
+    def place(self, lay):
+        cols, rows = self.cols, self.rows
+        step = rows // 2
+        for col in range(cols):
+            for row in range(rows):
+                op, b, a, d, c = self.cells[(col, row)]
+                lay.op(col, row, op, b, a, d, c=c, relative=False)
+                if row == 0:
+                    lay.load(col, row, c=(col == 0), advance=False)
+                elif row == step:
+                    lay.load(col, row, a=True, d=True, advance=False)
+                if col < cols - 1:
+                    lay.bypass(col, row)
+                elif row == rows - 1:
+                    lay.produce(col, row)
+
+
 def plan_decimator(lay):
     st = lay.stage
     t = lay.target
     muls = st.mul_count()
-    cols = math.ceil(muls / lay.budget)
+    cols = math.ceil(muls / lay.rows_max)       # the budget, and no more rows than a tile holds
     rows = math.ceil(muls / cols)
     if cols == 1:
         return DecimSCOL(1, rows)
@@ -374,7 +445,188 @@ def plan_decimator(lay):
         return DecimHSUM(cols, rows, False)
     if lay.rows_max > rows:
         return DecimHSUM(cols, rows + 1, False, extra_row=True)
+    if st.kind == SYMMETRIC:
+        # the stepped sum needs no sum column
+        found = _step_search(st.pair_taps(), st.ratio, cols, max(rows, st.ratio), t.ad_depth)
+        if found is not None:
+            return DecimSTEP(cols, max(rows, st.ratio), found[0], found[1])
+    else:
+        cells = DecimHSTEP.plan(st, t, cols, rows)
+        if cells is not None:
+            return DecimHSTEP(cols, rows, cells)
     return DecimVSUM(cols + 1, rows)
+
+
+# ---------------------------------------------------------------------- long decimators
+
+class DecimSTEP(Strategy):
+    """Symmetric decimator that is longer than the delay lines: stepped sum, selective loads.
+
+    Two things differ from the regular decimator layouts.
+
+    Selective loads. A tile consumes every input sample but loads only some of the N input
+    phases (N = decimation) into its A/D lines, so the lines reach N / (phases loaded) times
+    further back. A tap pair can be computed by a tile that loads the phases of both of its
+    samples.
+
+    Stepped sum. One output is a single sum that runs through all columns, as in POLY: column 0
+    starts it (OP_RADpBx), every other column takes it over with OP_IADpBxp in the row in
+    which the column on the left finishes, and accumulates with OP_PADpBxp. Each column works
+    `rows` clocks on an output and starts `rows - 1` clocks after the one on its left. No cell
+    is spent on collecting the columns, and only opcodes 0..3 are used: one table serves
+    7-series and UltraScale.
+
+    Later columns see newer samples, so a pair is computed where both of its samples are
+    inside the line: the planner finds the phases of every column and the cell of every pair.
+    """
+    name = "STEP"
+
+    def __init__(self, cols, rows, phases, cells):
+        super().__init__(cols, rows)
+        self.phases = phases        # per column: input phases loaded into A/D
+        self.cells = cells          # (col, row) -> (first cell of the block, B, A address, D address)
+
+    def place(self, lay):
+        st = lay.stage
+        cols, rows, n = self.cols, self.rows, st.ratio
+        step = rows // n
+        for col in range(cols):
+            for row in range(rows):
+                first, b, a, d = self.cells[(col, row)]
+                op = Op.PADpBxp if not first else (lay.rnd_op() if col == 0 else Op.IADpBxp)
+                lay.op(col, row, op, b, a, d, relative=False)
+                if row % step == 0 and row // step < n:
+                    ld = (row // step) in self.phases[col]
+                    lay.load(col, row, a=ld, d=ld, advance=False)
+                if col < cols - 1:
+                    lay.bypass(col, row)
+                elif (col * (rows - 1) + rows - 1) % rows == row:
+                    lay.produce(col, row)           # last cell of the last column
+
+
+def _match(adj, count):
+    """Bipartite matching: adj[i] = slots allowed for item i. Returns item -> slot or None."""
+    owner = {}
+
+    def augment(i, seen):
+        for s in adj[i]:
+            if s in seen:
+                continue
+            seen.add(s)
+            if s not in owner or augment(owner[s], seen):
+                owner[s] = i
+                return True
+        return False
+
+    for i in sorted(range(count), key=lambda i: len(adj[i])):
+        if not augment(i, set()):
+            return None
+    return {i: s for s, i in owner.items()}
+
+
+def _step_search(pairs, n, cols, rows, depth):
+    """Phases per column and a cell per tap pair for DecimSTEP, or None.
+
+    Time is counted in clocks, row 0 of the period of output 0 is clock 0. Input sample s is
+    consumed at clock rows * (s // n) + step * (s % n). Column c works on output 0 in clocks
+    c * (rows - 1) .. c * (rows - 1) + rows - 1. Tap k of output 0 is sample m0 - k.
+    """
+    step = rows // n
+
+    def clock(s):
+        return rows * (s // n) + step * (s % n)
+
+    def newest(t):
+        """Last sample consumed before clock t (a cell reads the lines before its own load)."""
+        s = n * (t // rows) + n - 1
+        while clock(s) >= t:
+            s -= 1
+        return s
+
+    def count(lo, hi, phases):
+        """Loaded samples in (lo, hi]."""
+        return sum((hi - p) // n - (lo - p) // n for p in phases)
+
+    slots = [(c, q) for c in range(cols) for q in range(rows)]
+    seen_at = {(c, q): newest(c * (rows - 1) + q) for (c, q) in slots}
+    full = frozenset(range(n))
+
+    for m0 in range(seen_at[slots[-1]], seen_at[slots[0]] - 2 * n - 1, -1):
+        cls = [frozenset(((m0 - a) % n, (m0 - d) % n)) for (b, a, d) in pairs]
+        types = sorted(set(cls), key=lambda ph: (len(ph), sorted(ph)))
+        if full not in types:
+            types.append(full)
+
+        # ok[type][slot] = {pair: (A address, D address)}
+        ok = []
+        for ph in types:
+            tab = {}
+            for sl in slots:
+                e = seen_at[sl]
+                fit = {}
+                for i, (b, a, d) in enumerate(pairs):
+                    if not cls[i] <= ph or m0 - a > e:
+                        continue
+                    ad, dd = count(m0 - a, e, ph), count(m0 - d, e, ph)
+                    if max(ad, dd) < depth:
+                        fit[i] = (ad, dd)
+                tab[sl] = fit
+            ok.append(tab)
+
+        def solve(chosen):
+            adj = [[] for _ in pairs]
+            for sl in slots:
+                c = sl[0]
+                use = (chosen[c],) if c < len(chosen) else range(len(types))
+                for i in set().union(*(ok[ti][sl] for ti in use)):
+                    adj[i].append(sl)
+            m = _match(adj, len(pairs))
+            if m is None:
+                return None
+            if len(chosen) == cols:
+                return chosen, m
+            for ti in range(len(types)):
+                r = solve(chosen + [ti])
+                if r is not None:
+                    return r
+            return None
+
+        r = solve([])
+        if r is None:
+            continue
+        chosen, m = r
+        cells = {}
+        for (c, q) in slots:
+            cells[(c, (c * (rows - 1) + q) % rows)] = (q == 0, 0, 0, 0)
+        used = [set() for _ in range(cols)]
+        for i, (c, q) in m.items():
+            ad, dd = ok[chosen[c]][(c, q)][i]
+            cells[(c, (c * (rows - 1) + q) % rows)] = (q == 0, pairs[i][0], ad, dd)
+            used[c] |= cls[i]
+        # a column loads the phases its pairs were addressed with, or nothing if it has none
+        phases = [types[chosen[c]] if used[c] else frozenset() for c in range(cols)]
+        return phases, cells, m0
+    return None
+
+
+def plan_step_decimator(lay):
+    st = lay.stage
+    t = lay.target
+    n = st.ratio
+    pairs = st.pair_taps()
+    if lay.rows_max < n:
+        raise LayoutError("%s: %d rows cannot take in %d samples per period; lower the input rate" %
+                          (st.name, lay.rows_max, n))
+    for cols in range(math.ceil(len(pairs) / lay.rows_max), t.stages + 1):
+        rows = max(n, math.ceil(len(pairs) / cols))
+        found = _step_search(pairs, n, cols, rows, t.ad_depth)
+        if found is not None:
+            phases, cells, m0 = found
+            log.debug("%s: STEP m0=%d, phases per column: %s", st.name, m0,
+                      " ".join("".join(str(p) for p in sorted(ph)) or "-" for ph in phases))
+            return DecimSTEP(cols, rows, phases, cells)
+    raise LayoutError("%s: %d taps do not fit delay lines of %d samples on %d tiles, also with selective loads" %
+                      (st.name, st.length(), t.ad_depth, t.stages))
 
 
 # ---------------------------------------------------------------------- half-band interpolators
@@ -503,6 +755,67 @@ class InterpVSUM(Strategy):
         _check_interp(lay)
 
 
+class InterpSTEP(Strategy):
+    """Half-band x2 interpolator, stepped sum (7-series).
+
+    The filtered phase is one sum that runs through all columns, as in POLY and in the
+    decimator STEP: column 0 starts it (OP_RADpBx), every other column takes it over with
+    OP_IADpBxp in the row in which the column on its left finishes, and accumulates with
+    OP_PADpBxp. The last column emits the centre-tap sample in row 0 and the filtered phase in
+    the last row, so it holds rows - 1 products and every other column `rows`: no cell is
+    spent on collecting the columns. Early columns run ahead of the output by up to
+    (cols - 1) input periods and get the inner tap pairs, which need neither the newest nor
+    the oldest sample. Only opcodes 0..3 are used.
+    """
+    name = "STEP"
+
+    def place(self, lay):
+        st = lay.stage
+        C, T = self.cols, self.rows
+        taps = st.pair_taps()
+        # block of column c: rows first[c] .. first[c + 1], negative rows are earlier input periods
+        first = [0] * (C + 1)
+        first[C] = T - 1
+        first[C - 1] = 1
+        for c in range(C - 2, -1, -1):
+            first[c] = first[c + 1] - T + 1
+        pos = [(c, t) for c in range(C) for t in range(first[c], first[c + 1] + 1)]
+        if len(pos) < len(taps):
+            raise LayoutError("%s: %s %dx%d holds %d of %d products" % (st.name, self.name, C, T, len(pos), len(taps)))
+        pos.sort(key=lambda q: q[1] + q[0])
+        inner = sorted(taps, key=lambda q: -min(q[1], q[2]))
+
+        # row 0 loads the new sample after reading, later rows see it at address 0
+        def addr(delay, t):
+            return t // T + delay - (1 if t % T == 0 else 0)
+
+        cells = {}
+        for j, (c, t) in enumerate(pos):
+            b, a, d = inner[j] if j < len(inner) else (0, None, None)
+            op = Op.PADpBxp if t != first[c] else (lay.rnd_op() if c == 0 else Op.IADpBxp)
+            cells[(c, t % T)] = (op, b, a, d, t)
+        used = [(a, d, t) for (op, b, a, d, t) in cells.values() if a is not None]
+        a0 = max(0, -min(addr(min(a, d) + 1, t) for a, d, t in used))
+        m = 1 + (taps[0][1] + taps[0][2]) // 2                  # centre of the filtered branch
+        for c in range(C):
+            for i in range(T):
+                if c == C - 1 and i == 0:
+                    lay.op(c, i, Op.ADpBx, lay.target.unity, m + a0, m + a0, relative=False)
+                else:
+                    op, b, a, d, t = cells[(c, i)]
+                    if a is None:
+                        lay.op(c, i, op, relative=False)
+                    else:
+                        lay.op(c, i, op, b, addr(a + 1, t) + a0, addr(d + 1, t) + a0, relative=False)
+                if i == 0:
+                    lay.load(c, i, a=True, d=True, advance=False)
+                if c < C - 1:
+                    lay.bypass(c, i)
+                elif i == 0 or i == T - 1:
+                    lay.produce(c, i)
+        _check_interp(lay)
+
+
 def _check_interp(lay):
     """Every tile must take in the sample once per period and the last one must emit two."""
     name = lay.stage.name
@@ -538,7 +851,11 @@ def plan_halfband_interpolator(lay):
         # 2x2 VSUM needs no collecting cells at all
         h_cols = 3
         v_cols = 2
-    if (v_cols < h_cols and v_cols > 2) or instrs == 2:
+    vsum = (v_cols < h_cols and v_cols > 2) or instrs == 2
+    if cols < (v_cols if vsum else h_cols) or (vsum and instrs > 2):
+        # a stepped sum spends no cells on collecting the columns; VSUM is kept for two rows only
+        return InterpSTEP(cols, min(instrs, t.cmd_depth) if lay.pad_idle else max(2, math.ceil(muls / cols)))
+    if vsum:
         return InterpVSUM(v_cols, instrs)
     return InterpHSUM(h_cols, (cols - 1 + muls + h_cols - 1) // h_cols, False)
 

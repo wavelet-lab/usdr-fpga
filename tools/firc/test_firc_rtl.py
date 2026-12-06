@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RTL check of the interpolator schedules without idle rows.
+"""RTL checks of firc programs: interpolator schedules without idle rows, and long decimators.
 
 For every interpolator configuration two programs are compiled, the padded one (--pad-idle)
 and the compact one (default), and both are run in an iverilog
@@ -18,6 +18,11 @@ Each program is simulated in several traffic modes:
 The startup differs between two programs (every tile forwards a few raw samples before its
 program starts), so the streams are aligned by a constant offset first and then compared
 sample by sample.
+
+Decimators (--dec, run by default after the interpolators) are compared sample by sample with
+the exact integer filter, every stage rounded half up and the output saturated to 16 bits:
+symmetric decimators that need the STEP layout (longer than the delay lines) at several clock
+ratios, and every configuration with a /3 or /5 stage at its default ratio.
 
 Needs iverilog. The RTL is taken from the repository this script is in (../..); --rtl DIR or
 USDR_FPGA_DIR selects another usdr-fpga tree. The RTL tree is only read.
@@ -240,6 +245,104 @@ def run_case(job):
     return name, mode, us, "ok   %6d samples identical (offset %d, %s clocks)" % (n, off, kv["clocks"])
 
 
+def dec_model(chain, x):
+    """Exact output of a chain of decimating stages, one stream per combination of the
+    decimation phases of the stages (the hardware picks one of them)."""
+    outs = [x]
+    for stage in chain:
+        h = stage.impulse()
+        nxt = []
+        for x in outs:
+            for p in range(stage.decim):
+                nxt.append([(sum(h[k] * x[i - k] for k in range(max(0, i - len(x) + 1), min(len(h), i + 1))) + 65536) >> 17
+                            for i in range(p, len(x), stage.decim)])
+        outs = nxt
+    return [[max(-32768, min(32767, v)) for v in o] for o in outs]
+
+
+def run_dec_case(job):
+    name, mode, us, ratio, nin, chain, hexs, samples, srcs, work = job
+    if hexs is None:
+        return name, mode, us, "FAIL: does not compile: %s" % samples
+    d = os.path.join(work, "%s_%s_%s" % (name, "us" if us else "7s", mode))
+    os.makedirs(d, exist_ok=True)
+    shex = "\n".join("%04x" % (v & 0xffff) for v in samples) + "\n"
+    for fn, data in (("pad.hex", hexs), ("cmp.hex", hexs), ("samples.hex", shex), ("tb.v", TB)):
+        with open(os.path.join(d, fn), "w") as f:
+            f.write(data)
+    bp, imode, omode = MODES[mode]
+    cmd = ["iverilog", "-g2012", "-DSYM", "-s", "tb", "-o", "tb.out",
+           "-Ptb.ULTRA_SCALE=%d" % us, "-Ptb.BACKPRESSURE=%d" % bp, "-Ptb.NIN=%d" % nin,
+           "-Ptb.PERIOD=%d" % ratio, "-Ptb.IMODE=%d" % imode, "-Ptb.OMODE=%d" % omode,
+           "-Ptb.DRAIN=4000", "-Ptb.TIMEOUT=%d" % (nin * ratio * 8 + 100000), "tb.v"] + srcs
+    r = subprocess.run(cmd, cwd=d, capture_output=True, text=True)
+    if r.returncode != 0:
+        return name, mode, us, "BUILD FAILED: " + (r.stderr or r.stdout)[-600:]
+    r = subprocess.run(["vvp", "-n", "tb.out"], cwd=d, capture_output=True, text=True)
+    res = [l for l in r.stdout.splitlines() if l.startswith("RESULT")]
+    if not res:
+        return name, mode, us, "SIM FAILED: " + (r.stdout + r.stderr)[-600:]
+    kv = dict(x.split("=") for x in res[0].split()[1:])
+    if kv["timeout"] != "0" or kv["alarm_pad"] != "0":
+        return name, mode, us, "FAIL: %s" % res[0]
+    out = [int(x) for x in open(os.path.join(d, "pad.out")).read().split()]
+    skip = 80                                   # start-up: raw samples, then half-filled filters
+    n = len(out) - skip - 16
+    if n < 100:
+        return name, mode, us, "FAIL: only %d outputs for %d inputs" % (len(out), nin)
+    got = out[skip:skip + n]
+    for ref in dec_model(chain, samples):
+        for off in range(-48, 64):
+            if skip + off >= 0 and ref[skip + off:skip + off + n] == got:
+                if len(set(got)) < n // 4:
+                    return name, mode, us, "FAIL: compared stream is trivial"
+                return name, mode, us, "ok   %6d samples equal to the exact filter (%d saturated)" % (
+                    n, sum(1 for v in got if v in (-32768, 32767)))
+    return name, mode, us, "FAIL: output is not the filter response"
+
+
+def dec_jobs(lib, args, srcs, work):
+    """Symmetric decimators the regular layouts cannot hold, at several fdsp / fin, and the
+    configurations with a /3 or /5 stage at their default ratio."""
+    rng = random.Random(11)
+    cases = []          # name, chain, fdsp / fin, overdrive, STEP only
+    for st in lib.filters.values():
+        if not st.is_interp and st.kind == "symmetric" and 2 * len(st.coeffs) + st.decim - 1 > Target().ad_depth:
+            cases += [("%s@%d" % (st.name, r), [st], r, True, True) for r in (1, 2, 3, 5)]
+    for c in lib.configs.values():
+        if c.interp == 1 and len(c.chain) > 1 and any(st.decim % 2 for st in c.chain):
+            cases.append((c.name, c.chain, int(c.ratio), False, False))
+    jobs = []
+    for name, chain, ratio, overdrive, step_only in cases:
+        if args.k and args.k not in name:
+            continue
+        decim = 1
+        for st in chain:
+            decim *= st.decim
+        for us in (True, False):
+            target = Target(ultrascale=us)
+            try:
+                prog = compile_chain(chain, target, 1000e6, 1000e6 / ratio)
+            except FirError as e:
+                if not step_only:
+                    jobs.append((name, "-", int(us), ratio, 0, chain, None, str(e), srcs, work))
+                continue
+            if step_only and prog.layouts[0].strategy.name != "STEP":
+                continue
+            stream = Backend(target).load_stream(prog)
+            nin = args.nin or max(2400, 280 * decim)
+            # single stages: the second half overdrives the filter and the output saturates.
+            # Chains stay inside the range, the stages between do not saturate.
+            high = 30000 if overdrive else 9000
+            samples = [max(-32768, min(32767, rng.randint(-6000, 6000) +
+                                       (9000 if k < nin // 2 else high) * ((k // 37) % 2 * 2 - 1) * (k % 5 != 0)))
+                       for k in range(nin)]
+            hexs = "\n".join("%02x" % v for v in stream) + "\n"
+            for mode in args.modes.split(","):
+                jobs.append((name, mode, int(us), ratio, nin, chain, hexs, samples, srcs, work))
+    return jobs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--rtl", default=os.environ.get("USDR_FPGA_DIR", REPO),
@@ -248,6 +351,8 @@ def main():
     ap.add_argument("--modes", default="paced,full,rand")
     ap.add_argument("--nin", type=int, default=0, help="input samples per run (default: by ratio)")
     ap.add_argument("--work", help="keep simulation files in this directory")
+    ap.add_argument("--dec", action="store_true", help="only the long decimators")
+    ap.add_argument("--int", dest="interp", action="store_true", help="only the interpolators")
     ap.add_argument("-j", type=int, default=os.cpu_count())
     args = ap.parse_args()
     rtl = os.path.expanduser(args.rtl)
@@ -272,7 +377,7 @@ def main():
     work = args.work or tempfile.mkdtemp(prefix="firc_rtl_")
     jobs, same = [], []
     for name, chain, ratio in cases:
-        if args.k and args.k not in name:
+        if (args.k and args.k not in name) or (args.dec and not args.interp):
             continue
         interp = 1
         for s in chain:
@@ -295,12 +400,16 @@ def main():
             for mode in args.modes.split(","):
                 jobs.append((name, mode, int(us), int(ratio), nin, interp, hx(pad), hx(cmp_), shex, srcs, work))
 
-    print("%d simulations (%d programs are the same with and without padding: nothing to compare)" % (len(jobs), len(same)))
+    djobs = [] if (args.interp and not args.dec) else dec_jobs(lib, args, srcs, work)
+    print("%d interpolator simulations (%d programs are the same with and without padding: nothing to compare), "
+          "%d decimator simulations" % (len(jobs), len(same), len(djobs)))
     fails = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.j) as ex:
-        for name, mode, us, msg in ex.map(run_case, jobs):
-            print("%-14s %-3s %-5s %s" % (name, "US" if us else "7S", mode, msg))
-            fails += not msg.startswith("ok")
+        for run, batch in ((run_case, jobs), (run_dec_case, djobs)):
+            for name, mode, us, msg in ex.map(run, batch):
+                print("%-14s %-3s %-5s %s" % (name, "US" if us else "7S", mode, msg))
+                fails += not msg.startswith("ok")
+    jobs = jobs + djobs
     if not args.work and not fails:
         shutil.rmtree(work, ignore_errors=True)
     else:

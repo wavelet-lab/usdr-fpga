@@ -11,6 +11,10 @@ class LayoutError(FirError):
     """The filter cannot be scheduled on the target at the requested rates."""
 
 
+class AddressError(LayoutError):
+    """A tap lies outside the delay lines in the layout that was tried."""
+
+
 class EncodeError(FirError):
     """An instruction cannot be represented in the target instruction word."""
 

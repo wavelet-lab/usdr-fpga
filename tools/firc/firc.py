@@ -5,7 +5,7 @@ Examples
     firc.py --list
     firc.py -c i128x -o prog.bin
     firc.py -c 8x --ratio 2 --c fir_8x.h --verilog fir_8x.vh -v
-    firc.py --chain dec3_1,dec2_0 --fin 100e6 --fdsp 400e6 --family 7series --listing -
+    firc.py --chain dec3_1,dec2_59 --fin 100e6 --fdsp 400e6 --family 7series --listing -
     firc.py -c 5x --addr-ad-width 6 --no-encode --stream raw.bin
     firc.py --c-lib fir_std --grade std,rej --family 7series
 

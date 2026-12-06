@@ -24,6 +24,7 @@ Paths are relative to `tools/firc/`.
 |---|---|
 | `firc.py` | Frontend: command line, output files |
 | `fir_filters.py` | Default filter data: coefficients, filter stages, chain configurations |
+| `doc/filters.md` | Specification of every configuration: passband, rejection, tiles, chain |
 | `fircomp/target.py` | `Target`: every hardware constant (tiles, program depth, field widths, family) |
 | `fircomp/ir.py` | `Op`, `Instr`: what one tile does in one clock, no bit encoding |
 | `fircomp/filters.py` | `Stage`, `Config`, loader of the data file |
@@ -32,7 +33,7 @@ Paths are relative to `tools/firc/`.
 | `fircomp/backend.py` | `Backend`: instruction encoding, binary streams, RLE, C / Verilog text |
 | `fircomp/cgen.py` | `--c-lib`: C tables of all configurations of the selected grades |
 | `firc_generic.h`, `firc_generic.c` | C types, table search and RLE decoder the `--c-lib` tables are used with |
-| `test_firc_rtl.py` | RTL simulation: padded and compact interpolator schedules give the same samples |
+| `test_firc_rtl.py` | RTL simulation: padded and compact interpolator schedules give the same samples; long decimators (STEP) match the exact filter |
 | `doc/plot_s21_int.py` | Plots \|S21\| of chains from the data file: configurations (`-c`), single filters (`-s`), ad-hoc chains (`--chain`), or a selection by `--type int\|dec`, `--kind` and `-n N`. `--help` lists the options |
 
 Data flows one way:
@@ -51,8 +52,8 @@ fir_filters.py --load_library--> Stage / Config
 firc.py --list                                    filters and configurations of the data file
 firc.py -c i128x -o prog.bin                      one configuration to a microcode image
 firc.py -c 8x --ratio 2 --c fir.h --verilog fir.vh -v
-firc.py --chain dec3_1,dec2_0 --fdsp 400e6 --fin 100e6 --family 7series --listing -
-firc.py -c 5x --addr-ad-width 6 --no-encode --stream raw.bin
+firc.py --chain dec3_1,dec2_59 --fdsp 400e6 --fin 100e6 --family 7series --listing -
+firc.py -c 3x --no-encode --stream raw.bin
 ```
 
 | Option | Meaning |
@@ -196,9 +197,9 @@ FILTERS = {
     "int3_81": dict(kind="nyquist",  interp=3, coeffs=[...]),
 }
 CONFIGS = {
-    "8x":    dict(chain=["dec2_2", "dec2_1", "dec2_0"], ratio=1, doc="..."),
-    "i12x":  dict(chain=["int3_59", "int2_1", "int2_2"], ratio=12),
-    "short": ["dec2_1", "dec2_0"],          # a bare list is a chain with ratio 1
+    "8x":    dict(chain=["dec2_2", "dec2_1", "dec2_59"], ratio=1, doc="..."),
+    "i12x":  dict(chain=["int2_59", "int3_29", "int2_2"], ratio=12),
+    "short": ["dec2_1", "dec2_59"],          # a bare list is a chain with ratio 1
 }
 TARGET = dict(stages=8)                     # optional: defaults for fircomp.Target
 ```
@@ -233,7 +234,22 @@ first stage; `--fin` or `--ratio` overrides it. The convention in `fir_filters.p
 for decimators (the fastest input the tile clock allows) and ratio N for a xN interpolator
 (the output runs at the tile clock).
 
-`firc.py --list` prints the real rate change of every chain next to its name.
+`grade` (optional, a parameter of the `_dec` and `_int` helpers) says how the configuration
+stands against the default requirements: DC gain 1, passband flat over +-0.4 of the low sample
+rate (about +-0.003 dB), at least 90.7 dB everywhere from 0.6 of the low rate up, 8 tiles or
+fewer on both families at the default ratio.
+
+| `grade` | Meaning |
+|---|---|
+| `STD` (`"std"`, default) | meets all the default requirements. One exception: `i12x` has 89.9 dB, 0.8 dB short, and is graded `STD` because it is that close |
+| `REJ` (`"rej"`) | cannot meet them; keeps the rejection high and gives up passband flatness (`3x`, `9x`, `27x`, ...) |
+| `FLAT` (`"flat"`) | cannot meet them; keeps the passband flat and gives up rejection (`3xF`, `9xF`, `i3x`, ...) |
+
+The compiler does not use the flag; it is available as `Config.grade` and printed by `--list`.
+The flag is set by hand from the figures in [filters.md](filters.md), it is not measured when
+the file is loaded.
+
+`firc.py --list` prints the real rate change and the grade of every chain next to its name.
 
 ## 5. Building a chain
 
@@ -267,20 +283,92 @@ So the order of stages decides the tile count:
   budget, so it should have the fewest products. That is possible because the signal is heavily
   oversampled there and a wide transition band is enough. The sharp filter goes last, where the
   budget is largest. `8x` at `fin = fdsp` is `dec2_2` (3 products, budget 2), `dec2_1`
-  (6 products, budget 4), `dec2_0` (15 products, budget 8).
-* **Interpolators: sharp filter first**, for the mirrored reason. `int2_0` runs first at the
+  (6 products, budget 4), `dec2_59` (15 products, budget 8).
+* **Interpolators: sharp filter first**, for the mirrored reason. `int2_59` runs first at the
   lowest rate; the last stage runs at half the tile clock with budget 2 and must be the shortest.
 * **Beyond /256 and x256.** Eight half-bands use all eight tiles. Larger decimation replaces the
   first half-bands with one single-tile boxcar-type pre-filter (`dec4_p`, `dec8_p`, `dec16_p`).
-  Larger interpolation replaces the last half-bands with one linear polyphase stage
-  (`int8_lin` .. `int32_lin`).
-* **Factors of 3.** `/3` stages go first in a decimator. In an interpolator the x3 polyphase
-  stage goes first, where its 33 to 55 products have the most clocks.
+  Larger interpolation ends with one linear polyphase stage (`int4_lin` .. `int32_lin`, two
+  tiles). Its images are only as low as the oversampling before it allows, about -86 dB after
+  x64 and below the half-band limit after x128. To get x128 into the six tiles that remain,
+  the one-tile x4 stage `int4_31` replaces two half-bands (a half-band in the middle of such a
+  chain uses 4 of the 32 instructions of its tile): `i512x` .. `i4096x` are `int2_59`, `int2_1`,
+  `int4_31`, three `int2_2` and a linear x4 .. x32, with 93.0 dB.
+* **/3 beyond /192.** `192x` (the `/3` and six half-bands) uses all eight tiles. `384x`, `768x`
+  and `1536x` put the one-tile pre-filter `dec4_p`, `dec8_p` or `dec16_p` in front of the `/96`
+  chain; the `/3` then runs slowly enough for one tile, 7 tiles in total, with the figures of
+  the `/2^n` chains. `3072x` adds the 7-tap half-band `dec2_3` after `dec16_p` (8 tiles).
+* **Factors of 5.** Built like the factors of 3 below. Alone, `/5` is the 80-tap `dec5_80`
+  (config `5x`): passband within +0.40 / -0.42 dB, 88.5 dB rejection above 0.6 of the output
+  rate, DC gain 1, all 8 tiles at `fin = fdsp`; `5xF` (`dec5_80f`) is the flat variant, +-0.1 dB
+  and 78.3 dB. In a chain the `/5` goes first and is short:
+  `dec5_0` (50 taps) before `dec2_59` in `10x`, `dec5_1` (30 taps) before `/4` or more in `20x`.
+  Both chains have gain 1, a passband within +-0.003 dB and at least 90.7 dB above 0.6 of the
+  output rate, in 7 and 5 tiles. `40x` and `80x` are `dec5_1` and more half-bands (6 and 7
+  tiles, same figures). `15x` is `dec5_0` then `dec3_48` and `25x` is `dec5_1` then `dec5_80`:
+  the last stage is the long `/3` or `/5`, so their passband has its +0.40 / -0.42 dB ripple
+  (rejection 90.7 dB and 88.5 dB); both take 8 tiles.
+  Longer chains use the 20-tap `dec5_2`, which is enough before `/10` or more and takes two
+  tiles at `fin = fdsp` where `dec5_1` takes three: `50x`, `100x`, `250x`, `500x`, `1000x`,
+  `2500x` (two or more `/5` stages, shortest first), `60x` .. `240x` (`/5`, `/3`, half-bands)
+  and `160x`. All have gain 1, a passband within +-0.003 dB and at least 91.5 dB. `30x` is
+  `dec5_1`, `dec3_0`, `dec2_59`. `125x` ends with `dec5_80` and has its ripple and 88.5 dB,
+  like `25x`. Where the chain would not fit 8 tiles the one-tile pre-filter comes first:
+  `320x`, `640x`, `1280x`, `480x`, `960x`. With two `/3` stages: `18x` (`dec3_1`, `dec3_0`,
+  `dec2_59`), `36x` .. `288x`, and `576x`, `1152x` behind a pre-filter.
+  The same rules give every other ratio `2^a * 3^b * 5^c` up to 4096 with at least one factor
+  of 2 that fits 8 tiles (58 more, `90x` .. `4050x`); [filters.md](filters.md) lists them all.
+  Not available: odd ratios other than those above, and `1250x`, `2916x` (one tile too many).
+* **Factors of 7.** Only as the first stage of a chain: `dec7_0` (62 taps) before `dec2_59` in
+  `14x`, `dec7_1` (40 taps) before `/4` or more in `28x`, `dec7_2` (28 taps, two tiles at
+  `fin = fdsp`) before `/8` or more from `56x` up. Gain 1, passband within +-0.002 dB, at
+  least 91.6 dB. Alone, `/7` is the 110-tap `dec7_110` (config `7x`), the most the delay
+  lines allow: 85.8 dB with +0.41 / -0.43 dB ripple. `7xF` (`dec7_110f`) is the flat variant:
+  +-0.10 dB, 75.8 dB.
+  With the `/5` and `/3` stages after it the same rules give 71 more ratios up to 4096
+  (`42x` .. `4032x`, [filters.md](filters.md)). Not available: `686x`, `1372x`, `1750x`,
+  `2058x`, `2450x`, `3430x` (more than 8 tiles).
+* **`27x`: equalised pair.** The last `/3` of an odd chain cannot be longer than 48 taps, so
+  alone it has the +0.40 / -0.42 dB ripple of `3x`. `27x` has a tile to spare and uses it on
+  the stage before: `dec3_eqm` (48 taps) equalises the passband of `dec3_eql` (48 taps), which
+  only does the cut-off. Together +-0.06 dB and 91.0 dB in 8 tiles. The two filters are valid
+  only as this pair, as the last two stages.
+* **`9x`, `9xF`: equalised pairs.** The same idea for `/9`, where the first `/3` runs at the
+  input rate and has 5 tiles, 30 taps, left beside the 48-tap last stage. `9x`
+  (`dec3_9m`, `dec3_9l`): +-0.13 dB and 91.2 dB. `9xF` (`dec3_9fm`, `dec3_9fl`): +-0.03 dB
+  and 80.0 dB. The first stage boosts by up to 2 dB outside the final passband.
+* **Factors of 3.** `/3` stages go first in a decimator. Alone, `/3` is the 48-tap `dec3_48`
+  (config `3x`): passband +-0.4 of the output rate within +0.40 / -0.42 dB, 90.3 dB rejection
+  everywhere above 0.6 of the output rate, DC gain 1. It needs all 8 tiles at `fin = fdsp`, so it cannot be followed by
+  another stage at that rate. `3xF` (`dec3_48f`) trades rejection for flatness: +-0.1 dB,
+  79 dB. In a chain the `/3` is followed by a further `/M`. The stages after it
+  reject everything above 0.6 of the final output rate except around the multiples of the
+  output rate of the `/3`, so the `/3` has to be flat over +-0.4 / M of its output rate and to
+  reject +-0.6 / M around it. A short filter is enough: `dec3_0` (28 taps, M >= 2), `dec3_1`
+  (18 taps, M >= 4), `dec3_2` (12 taps, M >= 8). Each chain takes the shortest one that its
+  remaining stages allow. All three have DC gain 1, so `6x` .. `192x` have the gain, the
+  passband (within +-0.003 dB) and the rejection of the `/2^n` chains (90.7 dB everywhere above
+  0.6 of the output rate), and fit 8 tiles at `fin = fdsp` on both families. In an interpolator the x3 does not go
+  first either: the chain starts with the half-band `int2_59`, the signal is then oversampled
+  by 2 and a short x3 is enough. `i24x`, `i48x`, `i96x` use the 33-tap `int3_33` and reach
+  91.5 dB in 7, 7 and 8 tiles. `i12x` has room only for the 29-tap
+  `int3_29` (89.9 dB, 8 tiles).
+  `i6x` has 48 instructions per input sample where 90 dB needs about 62: its 39-tap half-band
+  `int2_39` (2 tiles) and 23-tap `int3_23l` (6 tiles) are designed against each other and
+  give 70.0 dB in 8 tiles. For
+  `i192x` and `i384x` the x3 must fit one tile, so it goes third, after `int2_59` and `int2_1`,
+  where the 23-tap `int3_23` is enough (93.0 dB, 8 tiles). `i768x`, `i1536x` and `i3072x` take
+  that front end up to x96 and end with the linear `int8_lin` / `int16_lin` / `int32_lin`
+  (93.0 dB, 8 tiles). The first stage of every interpolator chain is `int2_59`, a 59-tap
+  half-band designed on the interpolator's own coefficient grid: DC gain exactly 1 and
+  95.3 dB alone, where the doubled `/2` filter `int2_0` has gain 1.000015 and 88.9 dB.
+  The decimators end with its counterpart `dec2_59` (DC gain exactly 1, 92.2 dB alone; the
+  decimator grid is one bit coarser), which replaces `dec2_0` (gain 1.000015, 88.9 dB).
 
 Use `-v` to see the walk:
 
 ```
-$ firc.py -c i12xS -v
+$ firc.py --chain int3_47,int2_1,int2_2 --ratio 12 -v
 stage 0: int3_47    x3  in 83.3333 MHz -> out 250 MHz  budget 12  POLY 3 col x 12 rows
 stage 1: int2_1     x2  in 250 MHz -> out 500 MHz  budget 4  HSUM 2 col x 4 rows
 stage 2: int2_2     x2  in 500 MHz -> out 1000 MHz  budget 2  HSUM 2 col x 2 rows
@@ -329,9 +417,11 @@ that column read older samples one position further, and `Layout.op` adds the nu
 done so far in that column (`relative=True`, the default). The polyphase strategy computes
 absolute addresses itself and passes `relative=False`.
 
-Any address outside the delay line is an error (`the filter is too long for the delay lines`).
-This is the limit that stops `dec5_0` (50 taps) on the default target; it compiles with
-`--addr-ad-width 6`.
+An address outside the delay line means the filter is too long for the layout. A regular
+decimator layout reaches `2^addr_ad_width` samples back (32), which is 30 taps for a `/3`. A
+longer `symmetric` decimator is then scheduled with STEP (section 7.13), where the tiles load
+only part of the input samples. Every other filter fails with `the filter is too long for the
+delay lines`.
 
 ## 7. Layout strategies
 
@@ -340,9 +430,10 @@ Summary of which strategy the planner picks:
 | Filter | Condition | UltraScale | 7-series |
 |---|---|---|---|
 | decimator | products fit one column | SCOL | SCOL |
-| decimator | several columns | HSUM | DROW, HSUM, HSUM+1 or VSUM |
+| decimator | several columns | HSUM | DROW, HSUM, HSUM+1, STEP or VSUM (half-band fallback) |
+| symmetric decimator | longer than the delay lines | STEP | STEP |
 | half-band interpolator | fits one column | HSUM (1 column) | HSUM (1 column) |
-| half-band interpolator | several columns | HSUM | VSUM or HSUM |
+| half-band interpolator | several columns | HSUM | STEP, VSUM (2 rows) or HSUM |
 | Nyquist interpolator | always | POLY | POLY |
 | unused tiles | | FWD | FWD |
 
@@ -401,16 +492,51 @@ the last column ends with the total.
 last product with `IPADpBxpp`, so no cell is lost:
 
 ```
-$ firc.py -c 3x -v
+$ firc.py --chain dec3_0 -v
 GROUP0 dec3_0: HSUM 5 col x 3 rows
     row | col0       | col1         | col2         | col3         | col4
       0 | R+AD*B <L> | AD*B <L>     | AD*B <L>     | AD*B <L>     | AD*B <L
       1 | P+AD*B <L> | P+AD*B <L>   | P+AD*B <L>   | P+AD*B <L>   | P+AD*B <L
-      2 | P+AD*B <L> | P+I+AD*B <L> | P+I+AD*B <L> | P+I+AD*B <L> | P+I+AD*B <L!
+      2 | P+AD*B <L> | P+I+AD*B <L> | P+I+AD*B <L> | P+I+AD*B <L> | P+I <L!
 ```
 
 When the products run out before the last row is full, the empty cells of columns 1.. become
 `P+I`, and column 0 keeps its sum with `P`.
+
+**Example: `4x` clock by clock.** Two half-bands at `fin = fdsp`, both HSUM, 7 tiles and one
+forwarding tile:
+
+```
+$ firc.py -c 4x -v
+GROUP0 dec2_1: HSUM 3 col x 2 rows
+    row | col0       | col1         | col2
+      0 | C+AD*B <c> | AD*B <>      | AD*B <
+      1 | P+AD*B <L> | P+I+AD*B <L> | P+I+AD*B <L!
+GROUP1 dec2_59: HSUM 4 col x 4 rows
+    row | col0       | col1       | col2       | col3
+      0 | C+AD*B <c> | AD*B <>    | AD*B <>    | AD*B <
+      1 | P+AD*B >   | P+AD*B >   | P+AD*B >   | P+AD*B
+      2 | P+AD*B <L> | P+AD*B <L> | P+AD*B <L> | P+AD*B <L
+      3 | P+AD*B >   | P+I+AD*B > | P+I+AD*B > | P+I !
+GROUP2 forward: FWD 1 col x 1 rows
+```
+
+The grid is the program: one line per row, one field per column. The figure is the same
+program in time: one line per clock of the 4-clock period, one cell per tile, with the
+operation, the delay-line addresses and B of the instruction the tile issues in that clock,
+its flags, the links that carry a valid sample and the places where `PCIN` is added. It was
+taken from an RTL simulation with the input always valid and the output always ready.
+
+![4x decimator, four clocks of the steady state](../../../lib/dsp/reconf_dsp_fir_4x.svg)
+
+* A column issues the row that the column on its left issued one clock earlier (section 3.1),
+  so a grid line is a diagonal in the figure. Row 3 of `dec2_59` is in tile 3 in phase 0, in
+  tile 4 in phase 1, and reaches tile 6 as `PIp` in phase 3.
+* `dec2_1` has a budget of 2: its two rows both consume, one input sample per clock, and
+  row 1 of its last column produces every second clock. `dec2_59` has a budget of 4 and
+  consumes in rows 0 and 2 only, when a result of `dec2_1` is there.
+* A produced sample is valid at the next tile 6 clocks after its instruction, a bypassed one
+  after 1 clock. The tile behind the filter waits three clocks out of four.
 
 **7-series.** The last row of columns 1.. must be `P+I` with no product. The planner uses HSUM
 in two cases:
@@ -422,7 +548,7 @@ in two cases:
 
 ```
 $ firc.py -c 8x --family 7series -v        (stages 1 and 2)
-GROUP1 dec2_1: HSUM+1 2 col x 4 rows       GROUP2 dec2_0: HSUM 2 col x 8 rows
+GROUP1 dec2_1: HSUM+1 2 col x 4 rows       GROUP2 dec2_59: HSUM 2 col x 8 rows
     row | col0       | col1                    row | col0       | col1
       0 | C+AD*B <c> | AD*B <                    0 | C+AD*B <c> | AD*B <
       1 | P+AD*B >   | P+AD*B                    1 | P+AD*B >   | P+AD*B
@@ -430,7 +556,7 @@ GROUP1 dec2_1: HSUM+1 2 col x 4 rows       GROUP2 dec2_0: HSUM 2 col x 8 rows
       3 | P >        | P+I !                     7 | P+AD*B >   | P+I !
 ```
 
-`dec2_1` has 6 products in 2 columns: three full rows, so a fourth is added. `dec2_0` has 15
+`dec2_1` has 6 products in 2 columns: three full rows, so a fourth is added. `dec2_59` has 15
 products in 2 columns: the 15th sits alone in row 7 and column 1 is free to collect.
 
 ### 7.4 DROW: dual row
@@ -444,7 +570,7 @@ product there and adds the two rows: `P = P + PCIN`.
 
 ```
 $ firc.py -c 2x --family 7series -v
-GROUP0 dec2_0: DROW 8 col x 2 rows
+GROUP0 dec2_59: DROW 8 col x 2 rows
     row | col0       | col1       | ...  | col6       | col7
       0 | C+AD*B <c> | I+AD*B <>  | ...  | I+AD*B <>  | I+AD*B <
       1 | AD*B <L>   | I+AD*B <L> | ...  | I+AD*B <L> | P+I <L!
@@ -455,8 +581,32 @@ half-band runs at the full tile clock on 7-series.
 
 ### 7.5 VSUM: vertical sum
 
-*Chosen on 7-series when* none of the above applies: the last row is full, or holds more than
-one product, and the budget has no spare row.
+*Fallback on 7-series for a half-band* when none of the above applies (the last row is full, or
+holds more than one product, and the budget has no spare row) and the stepped sum below does
+not fit the delay lines. With the filters of the library that does not happen: such a stage
+gets STEP, which needs no extra column.
+
+**Half-band STEP (7-series).** One output is a single sum that runs through all columns, as in
+section 7.13: column 0 starts it with `C+AD*B` (centre sample and rounding), every other
+column takes it over with `I+AD*B` in the row in which the column on its left finishes, and
+accumulates with `P+AD*B`. No cell collects columns, so `cols` columns hold `cols * rows`
+products, as HSUM does on UltraScale. Columns on the left run up to `cols - 1` output periods
+ahead and get the inner tap pairs. The loads are those of the common frame.
+
+```
+$ firc.py -c 4x --family 7series -v
+GROUP0 dec2_1: STEP 3 col x 2 rows           GROUP1 dec2_59: STEP 4 col x 4 rows
+    row | col0       | col1       | col2          row | col0       | col1       | col2       | col3
+      0 | C+AD*B <c> | P+AD*B <>  | I+AD*B <        0 | P+AD*B <c> | P+AD*B <>  | P+AD*B <>  | I+AD*B <
+      1 | P+AD*B <L> | I+AD*B <L> | P+AD*B <L!      1 | P+AD*B >   | P+AD*B >   | I+AD*B >   | P+AD*B
+                                                    2 | P+AD*B <L> | I+AD*B <L> | P+AD*B <L> | P+AD*B <L
+                                                    3 | C+AD*B >   | P+AD*B >   | P+AD*B >   | P !
+```
+
+With it `4x` takes 7 tiles on 7-series at `fin = fdsp` (9 with VSUM, which did not fit), as on
+UltraScale.
+
+**VSUM.**
 
 Rows are summed along the PCIN chain as in DROW. One extra column is appended on the right. It
 holds no products and accumulates the row sums in its P: `I` in row 0 starts the output sample,
@@ -464,16 +614,15 @@ holds no products and accumulates the row sums in its P: `I` in row 0 starts the
 product columns is used.
 
 ```
-$ firc.py -c 3x --family 7series -v
-GROUP0 dec3_0: VSUM 6 col x 3 rows
-    row | col0       | col1       | col2       | col3       | col4       | col5
-      0 | R+AD*B <L> | I+AD*B <L> | I+AD*B <L> | I+AD*B <L> | I+AD*B <L> | I <
-      1 | AD*B <L>   | I+AD*B <L> | I+AD*B <L> | I+AD*B <L> | I+AD*B <L> | P+I <
-      2 | AD*B <L>   | I+AD*B <L> | I+AD*B <L> | I+AD*B <L> | I+AD*B <L> | P+I <!
+GROUP0 dec2_1: VSUM 3 col x 3 rows
+    row | col0       | col1       | col2
+      0 | C+AD*B <c> | I+AD*B <>  | I <
+      1 | AD*B <L>   | I+AD*B <L> | P+I <
+      2 | AD*B >     | I+AD*B >   | P+I !
 ```
 
-The same filter on UltraScale is the 5-column HSUM of section 7.3. The sum column consumes the
-samples without loading them.
+The same filter on UltraScale is a 2-column HSUM. The sum column consumes the samples without
+loading them.
 
 ### 7.6 Decimator decision order (7-series)
 
@@ -482,10 +631,13 @@ cols == 1                          -> SCOL
 rows == 2 and M % cols != 0        -> DROW        free adder cell in row 1
 M % cols == 1                      -> HSUM        last row free in columns 1..
 rows_max > rows                    -> HSUM+1      one more row
-otherwise                          -> VSUM        one more column
+symmetric filter                   -> STEP        stepped sum, no cost (section 7.13)
+half-band, taps inside the lines   -> STEP        stepped sum, no cost (section 7.5)
+otherwise (half-band)              -> VSUM        one more column
 ```
 
-The order goes from no cost, to one clock, to one tile.
+The order goes from no cost, to one clock, to one tile. STEP comes late only to keep the
+programs of the other cases as they were.
 
 ### 7.7 Half-band interpolators: common frame
 
@@ -526,7 +678,7 @@ the last row, as in the decimator HSUM. The last column is special: its P holds 
 sample after row 0, so its row 1 must start a fresh sum instead of accumulating.
 
 ```
-$ firc.py -c i12xS -v                      (stages 1 and 2, UltraScale)
+$ firc.py --chain int3_47,int2_1,int2_2 --ratio 12 -v                      (stages 1 and 2, UltraScale)
 GROUP1 int2_1: HSUM 2 col x 4 rows         GROUP2 int2_2: HSUM 2 col x 2 rows
     row | col0       | col1                    row | col0       | col1
       0 | R+AD*B <L> | AD*B <L!                  0 | R+AD*B <L> | AD*B <L!
@@ -555,7 +707,7 @@ centre phase in row 0 and receives the filtered phase from the chain.
 accumulates both of its products itself, and column 1 adds its own product to column 0's sum:
 
 ```
-$ firc.py -c i2x8 --family 7series -v
+$ firc.py --chain int2_2 --ratio 2 --family 7series -v
 GROUP0 int2_2: VSUM 2 col x 2 rows
     row | col0       | col1
       0 | R+AD*B <L> | AD*B <L!
@@ -583,13 +735,37 @@ v_cols = (budget - 1 + M + 1 + budget - 1) // budget
 M + 1 == 4 and budget == 2:   h_cols = 3, v_cols = 2          (the 2 by 2 case)
 
 VSUM if (v_cols < h_cols and v_cols > 2) or budget == 2, else HSUM
+STEP instead if cols < the columns of that choice, or if the choice is VSUM with budget > 2
 ```
 
-So a budget of 2 always gives VSUM, and otherwise VSUM is used only when it saves a tile.
+So VSUM is used only with a budget of 2, and HSUM only when it needs no more columns than
+`cols = ceil((M + 1) / budget)`. In every other case the stage gets the stepped sum.
+
+**Interpolator STEP (7-series).** The filtered phase is one sum that runs through all columns,
+as in POLY (7.10) and in the decimator STEP (7.13): column 0 starts it with `RADpBx`, every
+other column takes it over with `IADpBxp` in the row in which the column on its left
+finishes, and accumulates with `PADpBxp`. The last column emits the centre-tap sample in
+row 0 and the filtered phase in the last row. No cell collects columns, so `cols` columns
+hold `cols * rows - 1` products, the same as HSUM on UltraScale. Columns on the left run up
+to `cols - 1` input periods ahead of the output and get the inner tap pairs, which need
+neither the newest nor the oldest sample of the line.
+
+```
+$ firc.py -c i4x --family 7series -v
+GROUP0 int2_59: STEP 4 col x 4 rows
+    row | col0       | col1       | col2       | col3
+      0 | R+AD*B <L> | P+AD*B <L> | P+AD*B <L> | AD*B <L!
+      1 | P+AD*B >   | P+AD*B >   | P+AD*B >   | I+AD*B
+      2 | P+AD*B >   | P+AD*B >   | I+AD*B >   | P+AD*B
+      3 | P+AD*B >   | I+AD*B >   | P+AD*B >   | P+AD*B !
+```
+
+With it `i2x` and `i4x` fit 8 tiles on 7-series at `fin = fdsp / 2` and `fdsp / 4`
+(9 or more before), and `i8x` takes 6 tiles instead of 7.
 
 ### 7.10 POLY: polyphase xL interpolator
 
-*Chosen for* every `nyquist` filter: the x3 third-band filters and the linear x8 / x16 / x32
+*Chosen for* every `nyquist` filter: the x3 third-band filters, the x4 fourth-band `int4_31` and the linear x4 .. x32
 stages. Both families get the same program, because only `ADpBx`, `RADpBx`, `PADpBxp` and
 `IADpBxp` are used.
 
@@ -634,7 +810,7 @@ corrected for the number of input samples loaded between that cell and the outpu
 addresses are shifted by one constant so the smallest is zero.
 
 ```
-$ firc.py -c i12xS -v                      (stage 0: 47 taps, 33 products, budget 12)
+$ firc.py --chain int3_47,int2_1,int2_2 --ratio 12 -v                      (stage 0: 47 taps, 33 products, budget 12)
 GROUP0 int3_47: POLY 3 col x 12 rows
     row | col0       | col1       | col2
       0 | P+AD*B <L> | P+AD*B <L> | AD*B <L!       copy
@@ -667,7 +843,7 @@ GROUP0 int8_lin: POLY 2 col x 8 rows
       ...
 ```
 
-One instruction per output sample is why x32 (x2048 in a chain) is the limit with a 32-row
+One instruction per output sample is why x32 (x4096 in a chain) is the limit with a 32-row
 program; `--depth 64` lifts it.
 
 ### 7.11 Idle rows (`--pad-idle`)
@@ -715,6 +891,74 @@ the 7-series layouts and all decimator layouts never had idle rows.
 ### 7.12 FWD: forwarding
 
 Unused tiles at the right end of the row run one instruction: consume, bypass, produce.
+
+### 7.13 STEP: decimators longer than the delay lines
+
+*Chosen for* a `symmetric` decimator when the regular layout of section 7.1 puts a tap outside
+the delay lines (both families, same program), and on 7-series when the regular layout would
+need the VSUM sum column. Only `ADpBx`, `RADpBx`, `PADpBxp` and `IADpBxp` are used.
+
+A regular layout loads every input sample into A/D, so a tile sees the last 32 samples and a
+`/3` cannot be longer than 30 taps. STEP changes two things.
+
+**Selective loads.** Every tile still consumes every sample, but loads only some of the `N`
+input phases (`N` is the decimation; phase `p` is the sample taken in at row `p * (rows // N)`).
+A tile that loads 2 of 3 phases reaches 48 samples back, a tile that loads 1 of 3 reaches 96.
+A tap pair `(x[a] + x[d]) * B` can be computed by a tile that loads the phases of both of its
+samples. For a `/3` one third of the pairs has both samples in one phase and the rest joins
+the other two phases, so the columns are of three types: one phase, two phases, all three.
+
+**Stepped sum.** One output is a single sum that runs through all columns, as in POLY. Column 0
+starts it with `R+AD*B`. Every other column takes it over with `I+AD*B` in the row in which
+the column on its left finishes, and then accumulates with `P+AD*B`. A column works `rows`
+clocks on an output and starts `rows - 1` clocks after its left neighbour. No cell is spent on
+collecting columns, so all `cols * rows` cells hold products on 7-series too. The last column
+produces in its last cell, which need not be the last row.
+
+```
+cols = ceil(M / rows_max)        rows = max(N, ceil(M / cols))
+```
+
+**Placement.** A later column runs later and sees newer samples. A pair fits a cell when its
+newer sample has already been loaded and its older sample is still inside the line, both
+counted in loaded samples of that column. The planner tries the position `m0` of the output
+in the sample stream from the latest (shortest latency) down; for each it chooses the phases
+of every column (search with pruning) and assigns pairs to cells by bipartite matching. If
+nothing fits, it adds a column. The result is deterministic.
+
+```
+$ firc.py -c 3x -v                         (48 taps, 24 products, fin = fdsp)
+GROUP0 dec3_48: STEP 8 col x 3 rows
+    row | col0       | col1       | col2       | col3       | col4       | col5       | col6       | col7
+      0 | R+AD*B <>  | P+AD*B <L> | P+AD*B <L> | I+AD*B <L> | P+AD*B <L> | P+AD*B <L> | I+AD*B <>  | P+AD*B <L
+      1 | P+AD*B <L> | P+AD*B <>  | I+AD*B <>  | P+AD*B <>  | P+AD*B <L> | I+AD*B <>  | P+AD*B <L> | P+AD*B <!
+      2 | P+AD*B <>  | I+AD*B <L> | P+AD*B <L> | P+AD*B <L> | I+AD*B <L> | P+AD*B <L> | P+AD*B <>  | I+AD*B <L
+```
+
+Columns 0 and 6 load one phase (`L` in row 1 only), column 4 loads all three, the others two.
+Column 1 takes the sum over in row 2, where column 0 finishes; column 2 in row 1, and so on.
+`-vv` prints `m0` and the phases of every column.
+
+**Example: `3x` clock by clock.** The same program in time, as in the `4x` example of section
+7.3: one line per clock of the 3-clock period, one cell per tile, taken from an RTL simulation
+with the input always valid and the output always ready.
+
+![3x decimator, three clocks of the steady state](../../../lib/dsp/reconf_dsp_fir_3x.svg)
+
+* All eight tiles consume in every clock. The cells without `load A/D` are the phases a column
+  skips: tiles 0 and 6 load in one clock out of three, tile 4 in all three.
+* A column takes the sum over in the row in which the column on its left finishes, and runs one
+  clock behind it, so it starts exactly `rows` clocks later. All take-overs (`IADpBxp`) fall
+  into the same clock of the period, phase 0 in the figure, and eight outputs are in work at
+  once, one per tile.
+* Tile 0 starts an output with `RADpBx` in phase 0. Tile 7 adds the last product 23 clocks
+  later, in its row 1, and produces.
+
+Limits. With 32-sample lines a `/3` can have 48 taps: the outermost pair that joins two phases
+is then exactly 32 loaded samples wide. That is also what 8 tiles hold at `fin = fdsp`
+(8 x 3 cells). At `fin = fdsp / 2` the same filter takes 4 tiles. A `/5` can have 80 taps by
+the same two limits (8 x 5 cells): `dec5_80` takes 8 tiles at `fin = fdsp` and 5 at
+`fin = fdsp / 2`.
 
 ## 8. Backend and output formats
 
@@ -849,7 +1093,8 @@ configuration. The generator is `fircomp/cgen.py`.
 ## 9. Testing
 
 ```
-test_firc_rtl.py                   all interpolator configurations, about 5 minutes on 32 cores
+test_firc_rtl.py                   interpolators and decimators, about 20 minutes on 32 cores
+test_firc_rtl.py --dec             decimators only, about 15 minutes (-k NAME for one)
 ```
 
 `test_firc_rtl.py` checks the compact interpolator schedules (section 7.11) on the RTL; it needs
@@ -861,6 +1106,15 @@ constant number of samples) and must then be identical sample by sample. Each pr
 three traffic modes on `BACKPRESSURE=1`: input paced at `fdsp / fin`, input always valid, and
 random input gaps with random sink stalls. `--modes nobp` adds a paced run on `BACKPRESSURE=0`,
 where the compact schedules are expected to raise `alarm_ovf`.
+
+The script then checks the STEP layout (section 7.13). Every symmetric decimator of the data
+file that needs it (`dec3_48`, `dec3_48f`, `dec5_80`, `dec5_80f`, `dec5_0`) is compiled for both families at
+`fdsp / fin` = 1, 2, 3 and 5 and simulated in the same traffic modes. The output must equal the
+exact integer filter sample by sample: `(sum + 2^16) >> 17`, saturated to 16 bits. The second
+half of the stimulus overdrives the filter. Every decimator configuration with a `/3` or `/5`
+stage (`6x` .. `3072x`, `36x`, `54x`, `72x`, `10x` .. `80x`, `15x`, `25x`) is checked the same way at its default ratio, with
+every stage of the model rounded; a configuration that does not compile is a failure. `--dec` runs only this part, `--int` only the
+interpolators; `nobp` is expected to pass here.
 
 ## 10. Extending the compiler
 
@@ -889,11 +1143,8 @@ Each is a candidate for a later, deliberate change.
   multiplies and divides in chain order. Use `--ratio` with
   integer ratios where possible; a rate that is not exactly representable can land one clock
   short of the intended budget.
-* **Column count from the unclamped budget.** The decimator planner computes `cols` from the
-  budget, not from `rows_max`. A single-column filter with more products than the program depth
-  is rejected instead of being split.
-* **Configuration names.** `18x`, `48x` and `96x` are historical names: their chains are /12,
-  /24 and /48. `--list` shows the real rate change.
+* **Configuration names.** `--list` shows the real rate change. (`18x`, `48x` and `96x` used
+  to be /12, /24 and /48; they now decimate by 18, 48 and 96.)
 
 Also note:
 
