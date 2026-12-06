@@ -5,6 +5,8 @@ USB2) and the radio front end. This document follows every path through the
 module: register access, RX front end, RX DMA, TX DMA, TX front end, timer
 start, events and interrupts, USB, and the low-speed peripherals.
 
+![usdr_app_generic_us block diagram](usdr_app_generic_us.svg)
+
 Related documents: [RX DMA](../lib/dma/dma_rxrq_us.md),
 [TX DMA chain](../lib/dma/dma_tx_wrapper.md).
 

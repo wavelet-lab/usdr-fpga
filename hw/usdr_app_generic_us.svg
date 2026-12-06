@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 870" width="1240" height="870" role="img" aria-label="usdr_app_generic_us block diagram">
+<title>usdr_app_generic_us block diagram</title>
+<style>
+text { font-family: Montserrat, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial, sans-serif; }
+.h  { font-size: 20px; font-weight: 700; fill: #16222e; }
+.hs { font-size: 14px; font-weight: 400; fill: #4a5a68; }
+.t  { font-size: 17px; font-weight: 700; fill: #fff; }
+.gt { font-size: 17px; font-weight: 700; fill: #16222e; }
+.k  { font-family: 'DejaVu Sans Mono', Consolas, Menlo, monospace; font-size: 11px; fill: #fff; }
+.d  { font-size: 12px; font-weight: 400; fill: #fff; }
+.b  { font-size: 13.5px; font-weight: 600; fill: #fff; }
+.m  { font-family: 'DejaVu Sans Mono', Consolas, Menlo, monospace; font-size: 10px; fill: #fff; }
+.g  { font-size: 10.5px; fill: #fff; }
+.n  { font-size: 11px; font-weight: 600; fill: #fff; }
+.nm { font-family: 'DejaVu Sans Mono', Consolas, Menlo, monospace; font-size: 9.5px; fill: #fff; }
+.c  { font-size: 14px; font-weight: 500; fill: #173a56; }
+.cb { font-family: 'DejaVu Sans Mono', Consolas, Menlo, monospace; font-size: 13px; font-weight: 700; fill: #173a56; }
+.cs { font-size: 10.5px; fill: #173a56; }
+</style>
+<rect width="1240" height="870" fill="#ffffff"/>
+<text x="24" y="40" class="h">usdr_app_generic_us<tspan class="hs" dx="12">application core between the host link (PCIe or USB2) and the radio front end</tspan></text>
+<g transform="translate(0 44)">
+<rect x="24" y="20" width="1192" height="786" rx="4" fill="#ffffff" stroke="#1b7fb3" stroke-width="5"/>
+<rect x="50" y="46" width="880" height="64" rx="3" fill="#d9d9d9"/>
+<text x="64" y="84" class="gt">Host Interfaces</text>
+<rect x="230" y="58" width="163" height="40" rx="3" fill="#86c1e8"/>
+<text x="311.5" y="83" class="c" text-anchor="middle">PCIe CQ / CC</text>
+<rect x="405" y="58" width="163" height="40" rx="3" fill="#86c1e8"/>
+<text x="486.5" y="83" class="c" text-anchor="middle">PCIe RQ / RC</text>
+<rect x="580" y="58" width="163" height="40" rx="3" fill="#86c1e8"/>
+<text x="661.5" y="83" class="c" text-anchor="middle">PCIe MSI</text>
+<rect x="755" y="58" width="163" height="40" rx="3" fill="#86c1e8"/>
+<text x="836.5" y="83" class="c" text-anchor="middle">USB 2.0 ULPI</text>
+<rect x="50" y="134" width="430" height="250" rx="3" fill="#9aa1b3"/>
+<text x="64" y="160" class="t">PCIe Transport</text>
+<text x="468" y="160" class="k" text-anchor="end">hclk</text>
+<rect x="62" y="174" width="190" height="58" rx="3" fill="#37848f"/>
+<text x="157" y="200" class="b" text-anchor="middle">RX data mover</text>
+<text x="157" y="217" class="m" text-anchor="middle">al_ram_to_pcie_memwr</text>
+<rect x="62" y="244" width="190" height="58" rx="3" fill="#37848f"/>
+<text x="157" y="270" class="b" text-anchor="middle">Event writer</text>
+<text x="157" y="287" class="m" text-anchor="middle">pcie_notification_gen_us</text>
+<rect x="62" y="314" width="190" height="58" rx="3" fill="#37848f"/>
+<text x="157" y="340" class="b" text-anchor="middle">TX data mover</text>
+<text x="157" y="357" class="m" text-anchor="middle">pcie_rq_rc_al_mem</text>
+<rect x="262" y="174" width="34" height="198" rx="3" fill="#37848f"/>
+<text x="284" y="273" class="b" text-anchor="middle" transform="rotate(-90 284 273)">RQ mux  (axis_mux)</text>
+<rect x="306" y="174" width="162" height="58" rx="3" fill="#37848f"/>
+<text x="387" y="200" class="b" text-anchor="middle">Register bridge</text>
+<text x="387" y="217" class="m" text-anchor="middle">axis_pcie_to_al_us</text>
+<rect x="306" y="244" width="162" height="58" rx="3" fill="#37848f"/>
+<text x="387" y="270" class="b" text-anchor="middle">Clock crossing</text>
+<text x="387" y="287" class="m" text-anchor="middle">axis_opt_cc_fifo</text>
+<rect x="306" y="314" width="162" height="58" rx="3" fill="#37848f"/>
+<text x="387" y="340" class="b" text-anchor="middle">MSI interrupts</text>
+<text x="387" y="357" class="m" text-anchor="middle">pci_msi_intrrupt</text>
+<rect x="496" y="134" width="434" height="250" rx="3" fill="#0a6378"/>
+<text x="510" y="160" class="t">USB2 Transport</text>
+<text x="918" y="160" class="k" text-anchor="end">pclk · phy_clk</text>
+<rect x="508" y="174" width="410" height="102" rx="3" fill="#37848f"/>
+<text x="518" y="192" class="b">Endpoint core</text>
+<text x="908" y="192" class="m" text-anchor="end">usb2_core / usb2_ulpi_usbeps</text>
+<rect x="516" y="200" width="94" height="38" rx="2" fill="#1c2f5e"/>
+<text x="563" y="216" class="n" text-anchor="middle">PHY layer</text>
+<text x="563" y="230" class="nm" text-anchor="middle">usb2_phy_chirp</text>
+<rect x="616" y="200" width="94" height="38" rx="2" fill="#1c2f5e"/>
+<text x="663" y="216" class="n" text-anchor="middle">Transactions</text>
+<text x="663" y="230" class="nm" text-anchor="middle">usb2_tran_if</text>
+<rect x="716" y="200" width="94" height="38" rx="2" fill="#1c2f5e"/>
+<text x="763" y="216" class="n" text-anchor="middle">Packet RAM</text>
+<text x="763" y="230" class="nm" text-anchor="middle">4 KiB</text>
+<rect x="816" y="200" width="94" height="38" rx="2" fill="#1c2f5e"/>
+<text x="863" y="216" class="n" text-anchor="middle">Stream FE</text>
+<text x="863" y="230" class="nm" text-anchor="middle">usb_fe_axis_*</text>
+<rect x="516" y="244" width="94" height="24" rx="2" fill="#1c2f5e"/>
+<text x="563" y="260" class="n" text-anchor="middle">EP0 control</text>
+<rect x="616" y="244" width="94" height="24" rx="2" fill="#1c2f5e"/>
+<text x="663" y="260" class="n" text-anchor="middle">EP1 CSR</text>
+<rect x="716" y="244" width="94" height="24" rx="2" fill="#1c2f5e"/>
+<text x="763" y="260" class="n" text-anchor="middle">EP2 events</text>
+<rect x="816" y="244" width="94" height="24" rx="2" fill="#1c2f5e"/>
+<text x="863" y="260" class="n" text-anchor="middle">EP3 samples</text>
+<rect x="508" y="286" width="130" height="86" rx="3" fill="#37848f"/>
+<text x="573" y="316" class="b" text-anchor="middle">CSR bridge</text>
+<text x="573" y="334" class="m" text-anchor="middle">usbeps_al_bridge</text>
+<text x="573" y="352" class="g" text-anchor="middle">EP1 OUT / IN</text>
+<rect x="648" y="286" width="130" height="86" rx="3" fill="#37848f"/>
+<text x="713" y="316" class="b" text-anchor="middle">TX deframer</text>
+<text x="713" y="334" class="m" text-anchor="middle">usbeps_tx_deframer</text>
+<text x="713" y="352" class="g" text-anchor="middle">EP3 OUT</text>
+<rect x="788" y="286" width="130" height="86" rx="3" fill="#37848f"/>
+<text x="853" y="316" class="b" text-anchor="middle">RX data mover</text>
+<text x="853" y="334" class="m" text-anchor="middle">al_ram_to_rx_usbeps</text>
+<text x="853" y="352" class="g" text-anchor="middle">EP3 IN</text>
+<rect x="50" y="398" width="880" height="34" rx="3" fill="#0a6378"/>
+<text x="64" y="420" class="t">AL bus</text>
+<text x="918" y="420" class="d" text-anchor="end">12-bit address · 32-bit data   |   CSR block, 64 registers   |   MBUS2 indirect bus   |   flash page buffer</text>
+<rect x="50" y="446" width="590" height="254" rx="3" fill="#0a6378"/>
+<text x="345" y="472" class="t" text-anchor="middle">Sample Streaming (RX / TX)</text>
+<rect x="62" y="486" width="180" height="68" rx="3" fill="#37848f"/>
+<text x="152" y="517" class="b" text-anchor="middle">RX DMA engine</text>
+<text x="152" y="534" class="m" text-anchor="middle">dma_rxrq_us</text>
+<rect x="255" y="486" width="180" height="68" rx="3" fill="#37848f"/>
+<text x="345" y="517" class="b" text-anchor="middle">RX buffer</text>
+<text x="345" y="534" class="m" text-anchor="middle">BRAM 64 KiB, dual clock</text>
+<rect x="448" y="486" width="180" height="68" rx="3" fill="#37848f"/>
+<text x="538" y="517" class="b" text-anchor="middle">RX front end</text>
+<text x="538" y="534" class="m" text-anchor="middle">fe_simple_rx</text>
+<rect x="62" y="568" width="180" height="68" rx="3" fill="#37848f"/>
+<text x="152" y="599" class="b" text-anchor="middle">TX DMA engine</text>
+<text x="152" y="616" class="m" text-anchor="middle">dma_tx_wrapper</text>
+<rect x="255" y="568" width="180" height="68" rx="3" fill="#37848f"/>
+<text x="345" y="599" class="b" text-anchor="middle">TX buffer</text>
+<text x="345" y="616" class="m" text-anchor="middle">BRAM 128 KiB, dual clock</text>
+<rect x="448" y="568" width="180" height="68" rx="3" fill="#37848f"/>
+<text x="538" y="599" class="b" text-anchor="middle">TX front end</text>
+<text x="538" y="616" class="m" text-anchor="middle">fe_simple_tx</text>
+<rect x="62" y="650" width="566" height="38" rx="3" fill="#37848f"/>
+<text x="345" y="674" class="b" text-anchor="middle">Burst descriptor FIFO<tspan class="d" dx="14">timestamp · sample count · RAM address</tspan></text>
+<rect x="656" y="446" width="274" height="254" rx="3" fill="#9aa1b3"/>
+<text x="670" y="472" class="t">Events &amp; Timing</text>
+<rect x="668" y="486" width="250" height="41" rx="3" fill="#37848f"/>
+<text x="793" y="504" class="b" text-anchor="middle">Event serializer</text>
+<text x="793" y="519" class="m" text-anchor="middle">event_serialzer · 9 sources</text>
+<rect x="668" y="540" width="250" height="41" rx="3" fill="#37848f"/>
+<text x="793" y="558" class="b" text-anchor="middle">Event router</text>
+<text x="793" y="573" class="m" text-anchor="middle">event_router</text>
+<rect x="668" y="593" width="250" height="41" rx="3" fill="#37848f"/>
+<text x="793" y="611" class="b" text-anchor="middle">Event generator</text>
+<text x="793" y="626" class="m" text-anchor="middle">event_fifo_gen</text>
+<rect x="668" y="647" width="250" height="41" rx="3" fill="#37848f"/>
+<text x="793" y="665" class="b" text-anchor="middle">Timer start</text>
+<text x="793" y="680" class="m" text-anchor="middle">time_sync</text>
+<rect x="946" y="46" width="244" height="276" rx="3" fill="#d9d9d9"/>
+<text x="960" y="74" class="gt">Radio</text>
+<text x="960" y="96" class="gt">Interfaces</text>
+<rect x="960" y="112" width="216" height="40" rx="3" fill="#86c1e8"/>
+<text x="1068" y="137" class="c" text-anchor="middle">ADC data</text>
+<rect x="960" y="164" width="216" height="40" rx="3" fill="#86c1e8"/>
+<text x="1068" y="189" class="c" text-anchor="middle">DAC data</text>
+<rect x="960" y="216" width="216" height="40" rx="3" fill="#86c1e8"/>
+<text x="1068" y="241" class="c" text-anchor="middle">PPS in</text>
+<rect x="960" y="268" width="216" height="40" rx="3" fill="#86c1e8"/>
+<text x="1068" y="293" class="c" text-anchor="middle">SYSREF out</text>
+<rect x="946" y="338" width="244" height="362" rx="3" fill="#d9d9d9"/>
+<text x="960" y="366" class="gt">Clock</text>
+<text x="960" y="388" class="gt">Domains</text>
+<rect x="960" y="404" width="216" height="46" rx="3" fill="#86c1e8"/>
+<text x="1068" y="425" class="cb" text-anchor="middle">hclk</text>
+<text x="1068" y="441" class="cs" text-anchor="middle">PCIe AXIS, data movers</text>
+<rect x="960" y="462" width="216" height="46" rx="3" fill="#86c1e8"/>
+<text x="1068" y="483" class="cb" text-anchor="middle">pclk</text>
+<text x="1068" y="499" class="cs" text-anchor="middle">CSR, DMA engines, events</text>
+<rect x="960" y="520" width="216" height="46" rx="3" fill="#86c1e8"/>
+<text x="1068" y="541" class="cb" text-anchor="middle">adc_clk</text>
+<text x="1068" y="557" class="cs" text-anchor="middle">RX front end</text>
+<rect x="960" y="578" width="216" height="46" rx="3" fill="#86c1e8"/>
+<text x="1068" y="599" class="cb" text-anchor="middle">dac_clk</text>
+<text x="1068" y="615" class="cs" text-anchor="middle">TX front end</text>
+<rect x="960" y="636" width="216" height="46" rx="3" fill="#86c1e8"/>
+<text x="1068" y="657" class="cb" text-anchor="middle">phy_clk</text>
+<text x="1068" y="673" class="cs" text-anchor="middle">USB ULPI</text>
+<rect x="50" y="716" width="1140" height="64" rx="3" fill="#d9d9d9"/>
+<text x="64" y="744" class="gt">Low-speed</text>
+<text x="64" y="765" class="gt">Peripherals</text>
+<rect x="200" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
+<text x="255.875" y="753" class="c" text-anchor="middle">2 x I2C</text>
+<rect x="323.75" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
+<text x="379.625" y="753" class="c" text-anchor="middle">4 x SPI</text>
+<rect x="447.5" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
+<text x="503.375" y="753" class="c" text-anchor="middle">SPI_EXT</text>
+<rect x="571.25" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
+<text x="627.125" y="753" class="c" text-anchor="middle">QSPI Flash</text>
+<rect x="695" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
+<text x="750.875" y="753" class="c" text-anchor="middle">UART</text>
+<rect x="818.75" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
+<text x="874.625" y="753" class="c" text-anchor="middle">EGPIO</text>
+<rect x="942.5" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
+<text x="998.375" y="753" class="c" text-anchor="middle">IGPI / IGPO</text>
+<rect x="1066.25" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
+<text x="1122.12" y="753" class="c" text-anchor="middle">PHY Config</text>
+</g>
+</svg>
