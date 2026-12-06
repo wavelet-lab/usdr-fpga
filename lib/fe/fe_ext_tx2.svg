@@ -1,0 +1,729 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1520 1716" width="1520" height="1716" role="img" aria-label="fe_ext_tx2: pipeline stages of the TX front end and the modules that occupy them">
+<title>fe_ext_tx2: pipeline stages of the TX front end and the modules that occupy them</title>
+<desc>Two rows of pipeline stages. Top: the burst descriptor is split into a timestamp and an address / length part, both pass a register slice and a 16-deep FIFO; data_packeter_rb turns the address part into RAM read requests. Bottom: the words read from the TX RAM pass rb_data_pipe, data_unpacker2, data_expander, data_shuffle2 and the elastic buffer. data_txsync_out on the right compares the timestamp with the TX timer and plays or skips the burst. Cards list the stages, the rules of the request generator and of the time sync, the descriptor and command words and the unpacking formats.</desc>
+<style>
+text { font-family: Montserrat, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial, sans-serif; fill: #16222e; }
+.cn-f, .cb-f, .cb-s, .cb-c, .cn-s, .cn-c, .rl, .tm, .tmb, .tmd, .nt, .wl, .wlb, .wlp, .pl, .bs { font-family: 'DejaVu Sans Mono', Consolas, Menlo, monospace; }
+.h   { font-size: 22px; font-weight: 700; }
+.hs  { font-size: 14px; fill: #4a5a68; }
+.st  { font-size: 12.5px; font-weight: 700; fill: #1c2f5e; }
+.sd  { font-size: 11.5px; font-weight: 500; fill: #4a5a68; }
+.en  { font-size: 10.5px; font-weight: 700; fill: #fff; }
+.cn-f { font-size: 12px; font-weight: 700; fill: #fff; }
+.cb-f { font-size: 10.5px; fill: #b7c3dc; }
+.cn-s { font-size: 12px; font-weight: 700; fill: #fff; }
+.cn-c { font-size: 12px; font-weight: 700; fill: #3b2703; }
+.cb-s { font-size: 10.5px; fill: #d3e8f3; }
+.cb-c { font-size: 10.5px; fill: #6b4a10; }
+.rl  { font-size: 9.5px; fill: #7b8894; }
+.halo { paint-order: stroke; stroke: #fff; stroke-opacity: .85; stroke-width: 3.5px; stroke-linejoin: round; }
+.bt  { font-size: 12px; font-weight: 700; fill: #fff; }
+.bs  { font-size: 9.5px; fill: #cfe6ea; }
+.cap { font-size: 11.5px; font-weight: 600; fill: #4a5a68; }
+.capn { font-size: 11.5px; font-weight: 700; fill: #1b7fb3; }
+.wl  { font-size: 10.5px; fill: #4a5a68; }
+.wlb { font-size: 10.5px; fill: #7b4bc9; font-weight: 700; }
+.wlp { font-size: 10.5px; fill: #9a6410; font-weight: 700; }
+.nt  { font-size: 10px; fill: #4a5a68; }
+.alu { font-size: 10px; font-weight: 700; fill: #1c2f5e; }
+.bxt { font-size: 12px; font-weight: 700; fill: #1c2f5e; }
+.opg { font-size: 21px; font-weight: 600; fill: #1c2f5e; }
+.tm  { font-size: 11px; fill: #16222e; }
+.tmb { font-size: 11px; font-weight: 700; fill: #1c2f5e; }
+.tmd { font-size: 11px; fill: #7b8894; }
+.pt  { font-size: 14.5px; font-weight: 700; fill: #16222e; }
+.ps  { font-size: 11.5px; fill: #4a5a68; }
+.th  { font-size: 10.5px; font-weight: 700; fill: #7b8894; letter-spacing: .06em; }
+.tx  { font-size: 11.5px; fill: #16222e; }
+.txd { font-size: 11.5px; fill: #7b8894; }
+.txc { font-size: 12px; fill: #4a5a68; }
+.nb  { font-size: 11.5px; font-weight: 700; fill: #1c2f5e; }
+.lg  { font-size: 11.5px; fill: #4a5a68; }
+.w   { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.d   { stroke: #1f3b57; stroke-width: 2.2; }
+.c   { stroke: #8492a0; stroke-width: 1.5; }
+.b   { stroke: #7b4bc9; stroke-width: 2.2; }
+.p   { stroke: #c47f17; stroke-width: 2.2; }
+.r   { stroke: #8492a0; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chip-f { fill: #1c2f5e; }
+.chip-s { fill: #1b7fb3; }
+.chip-c { fill: #f0b24a; }
+.reg  { fill: #d6e9f7; stroke: #1b7fb3; stroke-width: 1.5; }
+.clk  { fill: none; stroke: #1b7fb3; stroke-width: 1.3; }
+.op   { fill: #fff; stroke: #1c2f5e; stroke-width: 2; }
+.srl  { fill: #0a6378; }
+.blk  { fill: #fff; stroke: #1c2f5e; stroke-width: 2; }
+.box  { fill: #fff; stroke: #aab5c0; stroke-width: 1.3; }
+.frm  { fill: #fff; fill-opacity: .6; stroke: #1c2f5e; stroke-width: 1.6; }
+.ext  { fill: #f4f7fa; stroke: #9aa7b4; stroke-width: 1.4; stroke-dasharray: 6 5; }
+.card { fill: #fff; stroke: #d3dbe3; stroke-width: 1.2; }
+.rule { stroke: #e3e8ed; stroke-width: 1; }
+.cell { fill: #d6e9f7; stroke: #1b7fb3; stroke-width: 1.2; }
+.cw  { font-size: 11px; font-weight: 700; fill: #fff; }
+.cd  { font-size: 11px; font-weight: 600; fill: #1c2f5e; }
+</style>
+<defs>
+<marker id="m-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#1f3b57"/></marker>
+<marker id="m-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#8492a0"/></marker>
+<marker id="m-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#7b4bc9"/></marker>
+<marker id="m-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#c47f17"/></marker>
+<marker id="m-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#8492a0"/></marker>
+</defs>
+<rect width="1520" height="1716" fill="#ffffff"/>
+<text x="24" y="40" class="h">fe_ext_tx2<tspan class="hs" dx="12">TX front end: burst descriptor → RAM read → unpack → timed DAC stream · drawn for RAW_CHANS = 4, ASYNC_CLK = 1, EXTRA_DESC_BUFFER = 1</tspan></text>
+<path d="M24,60 h26" class="w d" marker-end="url(#m-d)"/>
+<text x="58" y="64" class="lg">sample data</text>
+<path d="M142,60 h26" class="w b" marker-end="url(#m-b)"/>
+<text x="176" y="64" class="lg">descriptor / read request</text>
+<path d="M336,60 h26" class="w c" marker-end="url(#m-c)"/>
+<text x="370" y="64" class="lg">control</text>
+<path d="M428,60 h26" class="w r" marker-end="url(#m-r)"/>
+<text x="462" y="64" class="lg">ready</text>
+<path d="M510,60 h26" class="w p" marker-end="url(#m-p)"/>
+<text x="544" y="64" class="lg">clock crossing</text>
+<rect x="642" y="49" width="14" height="18" rx="3" class="reg"/>
+<text x="663" y="64" class="lg">register</text>
+<rect x="725" y="49" width="22" height="18" rx="4" class="srl"/>
+<text x="754" y="64" class="lg">SRL / RAM FIFO</text>
+<rect x="856" y="49" width="22" height="18" rx="4" class="chip-f"/>
+<text x="885" y="64" class="lg">field · config</text>
+<rect x="973" y="49" width="22" height="18" rx="4" class="chip-s"/>
+<rect x="999" y="49" width="22" height="18" rx="4" class="chip-c"/>
+<text x="1028" y="64" class="lg">port: clk / m_fedma_clk</text>
+<circle cx="1187" cy="59" r="9" fill="#1b7fb3"/>
+<text x="1187" y="62.8" class="en" text-anchor="middle">n</text>
+<text x="1203" y="64" class="lg">clock edges from s_descr</text>
+<rect x="24" y="106" width="286" height="314" fill="#f4f7fa"/>
+<text x="167.0" y="98" class="st" text-anchor="middle">s0<tspan class="sd" dx="7">accept · fork</tspan></text>
+<text x="360.0" y="98" class="st" text-anchor="middle">s1<tspan class="sd" dx="7">slice</tspan></text>
+<rect x="410" y="106" width="100" height="314" fill="#f4f7fa"/>
+<text x="460.0" y="98" class="st" text-anchor="middle">s2<tspan class="sd" dx="7">queue</tspan></text>
+<text x="658.0" y="98" class="st" text-anchor="middle">s3<tspan class="sd" dx="7">request</tspan></text>
+<rect x="806" y="106" width="294" height="314" fill="#f4f7fa"/>
+<text x="953.0" y="98" class="st" text-anchor="middle">s4<tspan class="sd" dx="7">issue · report</tspan></text>
+<rect x="24" y="106" width="1076" height="314" fill="none" stroke="#dfe5eb"/>
+<rect x="226" y="548" width="286" height="258" fill="#f4f7fa"/>
+<text x="369.0" y="540" class="st" text-anchor="middle">s6<tspan class="sd" dx="7">unpack</tspan></text>
+<text x="612.0" y="540" class="st" text-anchor="middle">s7<tspan class="sd" dx="7">expand</tspan></text>
+<rect x="712" y="548" width="112" height="258" fill="#f4f7fa"/>
+<text x="768.0" y="540" class="st" text-anchor="middle">s8<tspan class="sd" dx="7">swap I/Q</tspan></text>
+<text x="878.0" y="540" class="st" text-anchor="middle">s9<tspan class="sd" dx="7">pair mux</tspan></text>
+<rect x="932" y="548" width="82" height="258" fill="#f4f7fa"/>
+<text x="973.0" y="540" class="st" text-anchor="middle">s10<tspan class="sd" dx="7">mute</tspan></text>
+<text x="1045.0" y="540" class="st" text-anchor="middle">s11</text>
+<rect x="1076" y="548" width="24" height="258" fill="#f4f7fa"/>
+<rect x="200" y="548" width="900" height="258" fill="none" stroke="#dfe5eb"/>
+<text x="1112" y="98" class="capn">data_txsync_out<tspan class="sd" dx="8">s12 wait for the time · s13 play</tspan></text>
+<rect x="366" y="108" width="170" height="78" rx="9" class="frm"/>
+<rect x="366" y="250" width="170" height="78" rx="9" class="frm"/>
+<rect x="540" y="196" width="536" height="216" rx="9" class="frm"/>
+<rect x="1112" y="108" width="264" height="690" rx="9" class="frm"/>
+<rect x="262" y="562" width="278" height="236" rx="9" class="frm"/>
+<rect x="550" y="562" width="190" height="236" rx="9" class="frm"/>
+<rect x="750" y="562" width="216" height="236" rx="9" class="frm"/>
+<rect x="976" y="562" width="120" height="236" rx="9" class="frm"/>
+<path d="M310,106 V420" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="310" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="310" y="96.8" class="en" text-anchor="middle">1</text>
+<path d="M410,106 V420" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="410" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="410" y="96.8" class="en" text-anchor="middle">2</text>
+<path d="M510,106 V420" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="510" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="510" y="96.8" class="en" text-anchor="middle">3</text>
+<path d="M806,106 V420" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="806" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="806" y="96.8" class="en" text-anchor="middle">4</text>
+<path d="M226,548 V806" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="226" cy="535" r="9.5" fill="#1b7fb3"/>
+<text x="226" y="538.8" class="en" text-anchor="middle">6</text>
+<path d="M512,548 V806" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="512" cy="535" r="9.5" fill="#1b7fb3"/>
+<text x="512" y="538.8" class="en" text-anchor="middle">7</text>
+<path d="M712,548 V806" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="712" cy="535" r="9.5" fill="#1b7fb3"/>
+<text x="712" y="538.8" class="en" text-anchor="middle">8</text>
+<path d="M824,548 V806" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="824" cy="535" r="9.5" fill="#1b7fb3"/>
+<text x="824" y="538.8" class="en" text-anchor="middle">9</text>
+<path d="M932,548 V806" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="932" cy="535" r="9.5" fill="#1b7fb3"/>
+<text x="932" y="538.8" class="en" text-anchor="middle">10</text>
+<path d="M1014,548 V806" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="1014" cy="535" r="9.5" fill="#1b7fb3"/>
+<text x="1014" y="538.8" class="en" text-anchor="middle">11</text>
+<path d="M1076,548 V806" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="1076" cy="535" r="9.5" fill="#1b7fb3"/>
+<text x="1076" y="538.8" class="en" text-anchor="middle">12</text>
+<path d="M190,150 L210.5,150" class="w b" marker-end="url(#m-b)"/>
+<path d="M238,150 L295.5,150" class="w b" marker-end="url(#m-b)"/>
+<path d="M323,150 L376.5,150" class="w b" marker-end="url(#m-b)"/>
+<path d="M442,150 L495.5,150" class="w b" marker-end="url(#m-b)"/>
+<path d="M523,150 L1133.5,150" class="w b" marker-end="url(#m-b)"/>
+<text x="560" y="142" class="wlb">descr_time_ · the timestamp waits here until data_txsync_out starts or skips the burst</text>
+<path d="M1112,170 L537.5,170" class="w r" marker-end="url(#m-r)"/>
+<text x="560" y="185" class="nt">descr_time_ready = dac_ready &amp; IDLE &amp; ready_flag &amp; s_in_valid</text>
+<path d="M190,266 L195,266 Q200,266 200,271 L200,292" class="w b"/>
+<path d="M190,318 L195,318 Q200,318 200,313 L200,292" class="w b"/>
+<path d="M190,292 L210.5,292" class="w b" marker-end="url(#m-b)"/>
+<circle cx="200" cy="292" r="3.4" fill="#7b4bc9"/>
+<path d="M238,292 L295.5,292" class="w b" marker-end="url(#m-b)"/>
+<path d="M323,292 L376.5,292" class="w b" marker-end="url(#m-b)"/>
+<path d="M442,292 L495.5,292" class="w b" marker-end="url(#m-b)"/>
+<path d="M523,292 L554.5,292" class="w b" marker-end="url(#m-b)"/>
+<path d="M190,196 L210.5,196" class="w c" marker-end="url(#m-c)"/>
+<path d="M212,222 L191.5,222" class="w r" marker-end="url(#m-r)"/>
+<path d="M760,292 L791.5,292" class="w b" marker-end="url(#m-b)"/>
+<path d="M819,292 L1059,292 Q1066,292 1066,299 L1066,471 Q1066,478 1059,478 L191.5,478" class="w b" marker-end="url(#m-b)"/>
+<circle cx="1006" cy="292" r="3.4" fill="#7b4bc9"/>
+<path d="M1006,292 L1006,342.5" class="w b" marker-end="url(#m-b)"/>
+<text x="826" y="284" class="wlb">m_fifo_ar · one word per request</text>
+<text x="1000" y="322" class="nt" text-anchor="end">araddr_e[18:8], on change</text>
+<path d="M760,364 L820.5,364" class="w c" marker-end="url(#m-c)"/>
+<text x="791" y="357" class="nt" text-anchor="middle">done</text>
+<path d="M870,384 L870,424.5" class="w p" marker-end="url(#m-p)"/>
+<path d="M1006,384 L1006,424.5" class="w p" marker-end="url(#m-p)"/>
+<path d="M190,462 L643,462 Q650,462 650,455 L650,393.5" class="w r" marker-end="url(#m-r)"/>
+<text x="204" y="455" class="nt">m_fifo_arready</text>
+<text x="700" y="495" class="wlb">read request {araddr, arid, arvalid} to the TX RAM</text>
+<path d="M1132,344 L1101,344 Q1094,344 1094,337 L1094,239 Q1094,232 1087,232 L981.5,232" class="w c" marker-end="url(#m-c)"/>
+<path d="M866,232 L707,232 Q700,232 700,239 L700,254.5" class="w c" marker-end="url(#m-c)"/>
+<text x="1068" y="225" class="nt" text-anchor="end">m_abort_*</text>
+<text x="783" y="225" class="nt" text-anchor="middle">fail_burst</text>
+<path d="M1200,150 L1166.5,150" class="w c" marker-end="url(#m-c)"/>
+<path d="M1388,134 L1333.5,134" class="w c" marker-end="url(#m-c)"/>
+<path d="M1332,164 L1386.5,164" class="w c" marker-end="url(#m-c)"/>
+<circle cx="1354" cy="164" r="3.4" fill="#8492a0"/>
+<path d="M1354,164 L1354,183 Q1354,190 1361,190 L1386.5,190" class="w c" marker-end="url(#m-c)"/>
+<circle cx="1354" cy="190" r="3.4" fill="#8492a0"/>
+<path d="M1354,190 L1354,209 Q1354,216 1361,216 L1386.5,216" class="w p" marker-end="url(#m-p)"/>
+<path d="M1150,165 L1150,261 Q1150,268 1157,268 L1169.5,268" class="w c" marker-end="url(#m-c)"/>
+<text x="1158" y="216" class="nt">time_late</text>
+<path d="M1197,268 L1204.5,268" class="w c" marker-end="url(#m-c)"/>
+<path d="M1300,268 L1307.5,268" class="w c" marker-end="url(#m-c)"/>
+<path d="M1335,268 L1349,268 Q1356,268 1356,275 L1356,320.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M1362,346 L1386.5,346" class="w c" marker-end="url(#m-c)"/>
+<path d="M1388,376 L1363.5,376" class="w c" marker-end="url(#m-c)"/>
+<path d="M107,510 L107,520.5" class="w b" marker-end="url(#m-b)"/>
+<path d="M80,562 L80,641.5" class="w d" marker-end="url(#m-d)"/>
+<path d="M1112,596 L1097.5,596" class="w r" marker-end="url(#m-r)"/>
+<path d="M976,596 L660.5,596" class="w r" marker-end="url(#m-r)"/>
+<path d="M587,596 L455.5,596" class="w r" marker-end="url(#m-r)"/>
+<path d="M330,596 L157,596 Q150,596 150,603 L150,641.5" class="w r" marker-end="url(#m-r)"/>
+<path d="M190,656 L211.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M190,710 L211.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M239,656 L294.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M478,656 L497.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M239,710 L320.5,710" class="w d" marker-end="url(#m-d)"/>
+<circle cx="284" cy="710" r="3.4" fill="#1f3b57"/>
+<path d="M284,710 L284,755 Q284,762 291,762 L317.5,762" class="w d" marker-end="url(#m-d)"/>
+<path d="M345,762 L365,762 Q372,762 372,755 L372,735.5" class="w d" marker-end="url(#m-d)"/>
+<path d="M478,710 L497.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M442,640 L442,634 Q442,628 448,628 L592.75,628 Q598,628 598,633.25 L598,638.5" class="w c" marker-end="url(#m-c)"/>
+<text x="450" y="623" class="nt">m_out_nxt_*</text>
+<text x="558" y="623" class="nt">lookahead</text>
+<path d="M525,656 L560.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M684,656 L697.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M525,710 L560.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M684,710 L697.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M623,672 L623,684.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M725,656 L809.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M837,656 L917.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M945,656 L984.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M725,710 L758.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M804,710 L809.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M837,710 L848.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M912,710 L917.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M945,710 L984.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M1042,656 L1061.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M1042,710 L1061.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M1089,656 L1135,656 Q1142,656 1142,649 L1142,425.5" class="w c" marker-end="url(#m-c)"/>
+<text x="1134" y="540" class="nt" text-anchor="middle" transform="rotate(-90 1134 540)">s_in_valid · last · tag</text>
+<path d="M1089,710 L1236.5,710" class="w d" marker-end="url(#m-d)"/>
+<path d="M1210,682 L1236.5,682" class="w c" marker-end="url(#m-c)"/>
+<text x="1204" y="686" class="tm" text-anchor="end">0</text>
+<path d="M1160,424 L1160,623 Q1160,630 1167,630 L1245,630 Q1252,630 1252,637 L1252,665.5" class="w c" marker-end="url(#m-c)"/>
+<text x="1170" y="624" class="nt">state = BURST</text>
+<path d="M1266,696 L1307.5,696" class="w d" marker-end="url(#m-d)"/>
+<path d="M1300,656 L1309,656" class="w c"/>
+<text x="1295" y="660" class="tm" text-anchor="end">1</text>
+<path d="M1335,656 L1386.5,656" class="w c" marker-end="url(#m-c)"/>
+<path d="M1335,696 L1386.5,696" class="w d" marker-end="url(#m-d)"/>
+<path d="M432,824 L432,735.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M623,824 L623,735.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M782,824 L782,731.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M881,824 L881,731.5" class="w c" marker-end="url(#m-c)"/>
+<text x="788" y="816" class="nt">[3:0]</text>
+<text x="887" y="816" class="nt">[7:4]</text>
+<path d="M342,878 L1028,878 Q1035,878 1035,871 L1035,849.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M432,878 L432,849.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="432" cy="878" r="3.4" fill="#8492a0"/>
+<path d="M623,878 L623,849.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="623" cy="878" r="3.4" fill="#8492a0"/>
+<path d="M831,878 L831,849.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="831" cy="878" r="3.4" fill="#8492a0"/>
+<text x="356" y="895" class="nt">{addr[7:0], data[23:0]} · the address selects the register, no reset</text>
+<path d="M190,878 L220.5,878" class="w p" marker-end="url(#m-p)"/>
+<path d="M190,930 L220.5,930" class="w c" marker-end="url(#m-c)"/>
+<path d="M282,918 L282,899.5" class="w c" marker-end="url(#m-c)"/>
+<text x="290" y="912" class="nt">rx_rst</text>
+<path d="M1035,824 L1035,815" class="w c"/>
+<circle cx="1035" cy="811" r="4" fill="#fff" stroke="#8492a0" stroke-width="1.6"/>
+<text x="1104" y="840" class="nt">not used: the mute stage is a wire</text>
+<text x="24" y="128" class="nt">s_descr_data</text>
+<rect x="24" y="138" width="166" height="24" rx="5" class="chip-f"/>
+<text x="34" y="154" class="cn-f">timestamp</text>
+<text x="182" y="154" class="cb-f" text-anchor="end">[82:35]</text>
+<rect x="24" y="184" width="166" height="24" rx="5" class="chip-s"/>
+<text x="34" y="200" class="cn-s">s_descr_valid</text>
+<rect x="24" y="210" width="166" height="24" rx="5" class="chip-s"/>
+<text x="34" y="226" class="cn-s">s_descr_ready</text>
+<rect x="24" y="254" width="166" height="24" rx="5" class="chip-f"/>
+<text x="34" y="270" class="cn-f">bytes − 1</text>
+<text x="182" y="270" class="cb-f" text-anchor="end">[34:17]</text>
+<rect x="24" y="280" width="166" height="24" rx="5" class="chip-f"/>
+<text x="34" y="296" class="cn-f">RAM addr</text>
+<text x="182" y="296" class="cb-f" text-anchor="end">[16:1]</text>
+<rect x="24" y="306" width="166" height="24" rx="5" class="chip-f"/>
+<text x="34" y="322" class="cn-f">discard</text>
+<text x="182" y="322" class="cb-f" text-anchor="end">[0]</text>
+<text x="24" y="350" class="nt">discard = 1: the time pipe gets no word</text>
+<text x="24" y="363" class="nt">a pipe gets valid only while the other</text>
+<text x="24" y="376" class="nt">pipe is ready</text>
+<rect x="212" y="134" width="26" height="174" rx="7" class="box"/>
+<text x="229" y="221.0" class="alu" text-anchor="middle" transform="rotate(-90 229 221.0)">fork</text>
+<rect x="297" y="133.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M305,167.0 l5,-7 l5,7" class="clk"/>
+<text x="310" y="128.0" class="rl halo" text-anchor="middle">descr_time_pipe</text>
+<rect x="297" y="275.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M305,309.0 l5,-7 l5,7" class="clk"/>
+<text x="310" y="321.0" class="rl halo" text-anchor="middle">descr_time_</text>
+<text x="310" y="332.0" class="rl halo" text-anchor="middle">addr_pipe</text>
+<text x="374" y="122" class="capn">descr_time_n_fifo</text>
+<rect x="378" y="130" width="64" height="40" rx="7" class="srl"/>
+<text x="410.0" y="149.0" class="bt" text-anchor="middle">SRL16</text>
+<text x="410.0" y="162.0" class="bs" text-anchor="middle">16 × 48</text>
+<rect x="497" y="133.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M505,167.0 l5,-7 l5,7" class="clk"/>
+<text x="374" y="264" class="capn">descr_addr_n_fifo</text>
+<rect x="378" y="272" width="64" height="40" rx="7" class="srl"/>
+<text x="410.0" y="291.0" class="bt" text-anchor="middle">SRL16</text>
+<text x="410.0" y="304.0" class="bs" text-anchor="middle">16 × 35</text>
+<rect x="497" y="275.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M505,309.0 l5,-7 l5,7" class="clk"/>
+<text x="530" y="181" class="rl" text-anchor="end">srl dataq · rvalid</text>
+<text x="530" y="323" class="rl" text-anchor="end">srl dataq · rvalid</text>
+<text x="552" y="216" class="capn">data_packeter_rb</text>
+<rect x="556" y="256" width="204" height="136" rx="7" class="box"/>
+<text x="568" y="275" class="bxt">request generator</text>
+<text x="568" y="294" class="tm" xml:space="preserve">load  addr, words − 1, id</text>
+<text x="568" y="309" class="tm" xml:space="preserve">step  addr + 1, rem − 1</text>
+<text x="568" y="324" class="tm" xml:space="preserve">last  rem == 1 → arid[0]</text>
+<text x="568" y="339" class="tm" xml:space="preserve">done  proc_idx, p_brst_id+1</text>
+<text x="568" y="354" class="tm" xml:space="preserve">abort last now, addr → end</text>
+<text x="568" y="381" class="rl">arbytes_rem · r_brst_id · late_cnf</text>
+<rect x="793" y="262.0" width="26" height="60" rx="4" class="reg"/>
+<path d="M801,322.0 l5,-7 l5,7" class="clk"/>
+<text x="806" y="257.0" class="rl halo" text-anchor="middle">arid · arvalid</text>
+<text x="806" y="246.0" class="rl halo" text-anchor="middle">m_fifo_araddr_e</text>
+<rect x="866" y="220" width="114" height="24" rx="7" class="box"/>
+<text x="923" y="236" class="nt" text-anchor="middle">== p_brst_id</text>
+<rect x="822" y="344" width="96" height="40" rx="7" class="srl"/>
+<text x="870.0" y="363.0" class="bt" text-anchor="middle">proc_idx_cc</text>
+<text x="870.0" y="376.0" class="bs" text-anchor="middle">CDC FIFO · 8</text>
+<rect x="958" y="344" width="96" height="40" rx="7" class="srl"/>
+<text x="1006.0" y="363.0" class="bt" text-anchor="middle">addr_check_c</text>
+<text x="1006.0" y="376.0" class="bs" text-anchor="middle">CDC FIFO + reg</text>
+<rect x="794" y="426" width="130" height="24" rx="5" class="chip-c"/>
+<text x="804" y="442" class="cn-c">m_proc_idx_valid</text>
+<rect x="928" y="426" width="130" height="24" rx="5" class="chip-c"/>
+<text x="938" y="442" class="cn-c">m_fedma_ram_addr</text>
+<rect x="24" y="430.0" width="166" height="80" rx="6" class="chip-s"/>
+<text x="34" y="450.0" class="cn-s">m_fifo_araddr</text>
+<text x="34" y="468.0" class="cn-s">m_fifo_arid</text>
+<text x="34" y="486.0" class="cn-s">m_fifo_arvalid</text>
+<text x="34" y="504.0" class="cn-s">m_fifo_arready</text>
+<circle cx="1150" cy="150" r="15" class="op"/>
+<text x="1150" y="157" class="opg" text-anchor="middle">−</text>
+<rect x="1200" y="120" width="132" height="60" rx="8" class="blk"/>
+<text x="1212" y="141" class="bxt">tx_timer</text>
+<text x="1212" y="156" class="rl">cc_tx_timer</text>
+<text x="1212" y="169" class="rl">+1 per DAC sample</text>
+<text x="1326" y="138" class="nt" text-anchor="end">rst</text>
+<rect x="1171" y="251.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M1179,285.0 l5,-7 l5,7" class="clk"/>
+<text x="1184" y="297.0" class="rl halo" text-anchor="middle">tm_late</text>
+<text x="1184" y="308.0" class="rl halo" text-anchor="middle">tm_valid</text>
+<rect x="1206" y="252" width="94" height="32" rx="7" class="box"/>
+<text x="1253" y="266" class="alu" text-anchor="middle">rises → trigger</text>
+<text x="1253" y="278" class="alu" text-anchor="middle">stays → late</text>
+<rect x="1309" y="251.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M1317,285.0 l5,-7 l5,7" class="clk"/>
+<text x="1348" y="297.0" class="rl halo" text-anchor="end">time_check_</text>
+<text x="1348" y="308.0" class="rl halo" text-anchor="end">trigger · late</text>
+<circle cx="1322" cy="238" r="9.5" fill="#1b7fb3"/>
+<text x="1322" y="241.8" class="en" text-anchor="middle">13</text>
+<rect x="1132" y="322" width="230" height="102" rx="8" class="blk"/>
+<text x="1144" y="341" class="bxt">burst FSM</text>
+<text x="1350" y="341" class="rl" text-anchor="end">state · ready_flag</text>
+<text x="1144" y="360" class="tm" xml:space="preserve">IDLE → BURST  valid &amp; trigger</text>
+<text x="1144" y="376" class="tm" xml:space="preserve">IDLE → SKIP   valid &amp; late</text>
+<text x="1144" y="392" class="tm" xml:space="preserve">→ IDLE        valid &amp; last</text>
+<text x="1144" y="408" class="tm" xml:space="preserve">SKIP drains the burst, DAC = 0</text>
+<rect x="1388" y="122" width="108" height="24" rx="5" class="chip-s"/>
+<text x="1398" y="138" class="cn-s">dac_sync</text>
+<rect x="1388" y="152" width="108" height="24" rx="5" class="chip-s"/>
+<text x="1398" y="168" class="cn-s">dac_time</text>
+<rect x="1388" y="178" width="108" height="24" rx="5" class="chip-s"/>
+<text x="1398" y="194" class="cn-s">dac_frame</text>
+<text x="1488" y="194" class="cb-s" text-anchor="end">[5]</text>
+<rect x="1388" y="204" width="108" height="24" rx="5" class="chip-c"/>
+<text x="1398" y="220" class="cn-c">m_fedma_ts</text>
+<rect x="1388" y="334" width="108" height="24" rx="5" class="chip-s"/>
+<text x="1398" y="350" class="cn-s">sig_underrun</text>
+<rect x="1388" y="364" width="108" height="24" rx="5" class="chip-s"/>
+<text x="1398" y="380" class="cn-s">dac_ready</text>
+<text x="1388" y="396" class="nt">enables every</text>
+<text x="1388" y="408" class="nt">register here</text>
+<text x="1388" y="236" class="nt">gray, 2-FF sync</text>
+<rect x="24" y="522" width="166" height="40" rx="8" class="ext"/>
+<text x="34" y="539" class="cap">TX RAM (external)</text>
+<text x="34" y="553" class="rl">tx_ram_p + BRAM</text>
+<circle cx="174" cy="542" r="9.5" fill="#1b7fb3"/>
+<text x="174" y="545.8" class="en" text-anchor="middle">5</text>
+<rect x="24" y="643.0" width="166" height="80" rx="6" class="chip-s"/>
+<text x="34" y="663.0" class="cn-s">m_fifo_rdata</text>
+<text x="34" y="681.0" class="cn-s">m_fifo_rid</text>
+<text x="34" y="699.0" class="cn-s">m_fifo_rvalid</text>
+<text x="34" y="717.0" class="cn-s">m_fifo_rready</text>
+<rect x="213" y="639.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M221,727.0 l5,-7 l5,7" class="clk"/>
+<text x="254" y="634.0" class="rl halo" text-anchor="end">rb_data_pipe</text>
+<text x="226" y="739.0" class="rl halo" text-anchor="middle">rbbuff_</text>
+<text x="274" y="579" class="capn">data_unpacker2</text>
+<rect x="330" y="584" width="124" height="24" rx="12" class="box"/>
+<text x="392.0" y="599.5" class="nt" text-anchor="middle">&amp; !stall | !valid</text>
+<rect x="296" y="640" width="182" height="32" rx="7" class="box"/>
+<text x="306" y="654" class="alu">gearbox control</text>
+<text x="306" y="666" class="rl">state · stall · res_12_lbcnt</text>
+<rect x="322" y="686" width="156" height="48" rx="7" class="box"/>
+<text x="332" y="699" class="alu">word → 4 lanes</text>
+<text x="332" y="713" class="rl">16: in[63:0]</text>
+<text x="332" y="725" class="rl">12: {in, res_12}[state]</text>
+<rect x="319" y="745.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M327,779.0 l5,-7 l5,7" class="clk"/>
+<text x="332" y="791.0" class="rl halo" text-anchor="middle">res_12</text>
+<rect x="499" y="639.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M507,727.0 l5,-7 l5,7" class="clk"/>
+<text x="512" y="739.0" class="rl halo" text-anchor="middle">unpacker_</text>
+<text x="560" y="579" class="capn">data_expander</text>
+<rect x="587" y="584" width="72" height="24" rx="12" class="box"/>
+<text x="623.0" y="599.5" class="nt" text-anchor="middle">&amp; !stall</text>
+<rect x="562" y="640" width="122" height="32" rx="7" class="box"/>
+<text x="572" y="654" class="alu">beat counter</text>
+<text x="572" y="666" class="rl">stage · stall</text>
+<rect x="562" y="686" width="122" height="48" rx="7" class="box"/>
+<text x="572" y="699" class="alu">group select</text>
+<text x="572" y="713" class="rl">in &gt;&gt; 16·n·stage</text>
+<text x="572" y="725" class="rl">n = 2<tspan dy="-4.5" font-size="8">e</tspan><tspan dy="4.5"> lanes</tspan></text>
+<rect x="699" y="639.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M707,727.0 l5,-7 l5,7" class="clk"/>
+<text x="712" y="739.0" class="rl halo" text-anchor="middle">expander_</text>
+<text x="760" y="579" class="capn">data_shuffle2</text>
+<rect x="760" y="690" width="44" height="40" rx="7" class="box"/>
+<text x="782" y="714" class="alu" text-anchor="middle">I ↔ Q</text>
+<rect x="811" y="639.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M819,727.0 l5,-7 l5,7" class="clk"/>
+<text x="824" y="739.0" class="rl halo" text-anchor="middle">fifo_stage0</text>
+<text x="824" y="750.0" class="rl halo" text-anchor="middle">st0_out_</text>
+<rect x="850" y="690" width="62" height="40" rx="7" class="box"/>
+<text x="881" y="708" class="alu" text-anchor="middle">source</text>
+<text x="881" y="720" class="alu" text-anchor="middle">pair</text>
+<rect x="919" y="639.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M927,727.0 l5,-7 l5,7" class="clk"/>
+<text x="932" y="739.0" class="rl halo" text-anchor="middle">fifo_stageN</text>
+<text x="932" y="750.0" class="rl halo" text-anchor="middle">shuffle_</text>
+<text x="984" y="579" class="capn">elastic_buffer</text>
+<rect x="986" y="639" width="56" height="88" rx="7" class="srl"/>
+<text x="1014.0" y="682.0" class="bt" text-anchor="middle">SRL16</text>
+<text x="1014.0" y="695.0" class="bs" text-anchor="middle">DEEP 4</text>
+<rect x="1063" y="639.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M1071,727.0 l5,-7 l5,7" class="clk"/>
+<text x="1076" y="739.0" class="rl halo" text-anchor="middle">buffer_</text>
+<path d="M1238,662 L1266,674 V718 L1238,730 Z" class="blk" stroke-linejoin="round"/>
+<rect x="1309" y="639.0" width="26" height="74" rx="4" class="reg"/>
+<path d="M1317,713.0 l5,-7 l5,7" class="clk"/>
+<text x="1322" y="725.0" class="rl halo" text-anchor="middle">m_dac_data</text>
+<text x="1322" y="736.0" class="rl halo" text-anchor="middle">m_dac_valid</text>
+<circle cx="1322" cy="622" r="9.5" fill="#1b7fb3"/>
+<text x="1322" y="625.8" class="en" text-anchor="middle">14</text>
+<rect x="1388" y="644" width="108" height="24" rx="5" class="chip-s"/>
+<text x="1398" y="660" class="cn-s">dac_valid</text>
+<rect x="1388" y="684" width="108" height="24" rx="5" class="chip-s"/>
+<text x="1398" y="700" class="cn-s">dac_data</text>
+<rect x="1168" y="446" width="198" height="166" rx="7" class="box"/>
+<text x="1180" y="465" class="alu">timed burst, dac_ready = 1</text>
+<text x="1180" y="488" class="rl">tx_timer</text>
+<text x="1263.0" y="488" class="tmb" text-anchor="middle">ts+1</text>
+<text x="1301.0" y="488" class="tmb" text-anchor="middle">ts+2</text>
+<text x="1339.0" y="488" class="tmb" text-anchor="middle">ts+3</text>
+<text x="1180" y="514" class="rl">time_late</text>
+<rect x="1246" y="499" width="34" height="22" rx="4" class="cell"/>
+<text x="1263.0" y="514" class="cd" text-anchor="middle">1</text>
+<rect x="1284" y="499" width="34" height="22" rx="4" class="cell"/>
+<text x="1301.0" y="514" class="cd" text-anchor="middle">1</text>
+<rect x="1322" y="499" width="34" height="22" rx="4" class="cell"/>
+<text x="1339.0" y="514" class="cd" text-anchor="middle">1</text>
+<text x="1180" y="540" class="rl">trigger</text>
+<rect x="1246" y="525" width="34" height="22" rx="4" class="box"/>
+<text x="1263.0" y="540" class="tmd" text-anchor="middle"></text>
+<rect x="1284" y="525" width="34" height="22" rx="4" fill="#1b7fb3"/>
+<text x="1301.0" y="540" class="cw" text-anchor="middle">1</text>
+<rect x="1322" y="525" width="34" height="22" rx="4" class="box"/>
+<text x="1339.0" y="540" class="tmd" text-anchor="middle"></text>
+<text x="1180" y="566" class="rl">dac_data</text>
+<rect x="1246" y="551" width="34" height="22" rx="4" class="box"/>
+<text x="1263.0" y="566" class="tmd" text-anchor="middle">0</text>
+<rect x="1284" y="551" width="34" height="22" rx="4" class="box"/>
+<text x="1301.0" y="566" class="tmd" text-anchor="middle">0</text>
+<rect x="1322" y="551" width="34" height="22" rx="4" fill="#1c2f5e"/>
+<text x="1339.0" y="566" class="cw" text-anchor="middle">s0</text>
+<text x="1180" y="590" class="nt">ts = timestamp of the burst;</text>
+<text x="1180" y="602" class="nt">s0 = its first sample</text>
+<rect x="340" y="824" width="184" height="24" rx="5" class="chip-f"/>
+<text x="350" y="840" class="cn-f">cfg_fmt12 · cfg_fmt16x3</text>
+<rect x="568" y="824" width="110" height="24" rx="5" class="chip-f"/>
+<text x="578" y="840" class="cn-f">cfg_expand</text>
+<rect x="761" y="824" width="140" height="24" rx="5" class="chip-f"/>
+<text x="771" y="840" class="cn-f">cfg_shuffle</text>
+<text x="893" y="840" class="cb-f" text-anchor="end">[7:0]</text>
+<rect x="980" y="824" width="110" height="24" rx="5" class="chip-f"/>
+<text x="990" y="840" class="cn-f">cfg_emute</text>
+<rect x="24" y="847.0" width="166" height="62" rx="6" class="chip-c"/>
+<text x="34" y="867.0" class="cn-c">s_fe_cmd_data</text>
+<text x="34" y="885.0" class="cn-c">s_fe_cmd_valid</text>
+<text x="34" y="903.0" class="cn-c">s_fe_cmd_ready</text>
+<rect x="222" y="858" width="120" height="40" rx="7" class="srl"/>
+<text x="282.0" y="877.0" class="bt" text-anchor="middle">cmd_queue</text>
+<text x="282.0" y="890.0" class="bs" text-anchor="middle">CDC FIFO · 32 × 32</text>
+<rect x="24" y="918" width="166" height="24" rx="5" class="chip-s"/>
+<text x="34" y="934" class="cn-s">rst_fe</text>
+<rect x="222" y="918" width="120" height="24" rx="7" class="box"/>
+<text x="282" y="933.5" class="rl" text-anchor="middle">rst_to_fedma_sync</text>
+<text x="24" y="972" class="txc">Stages 4 – 10 share one ready chain: elastic_buffer not full → data_shuffle2 (wire) → data_expander → data_unpacker2 → rb_data_pipe (wire) → TX RAM (wire) → m_fifo_arready.</text>
+<text x="24" y="990" class="txc">Their registers load only while it is high. The elastic points are the descriptor FIFOs (2 – 3), the TX RAM and elastic_buffer (11 – 12). Everything runs on clk except the amber ports.</text>
+<rect x="24" y="1008" width="616" height="392" rx="10" class="card"/>
+<text x="42" y="1036" class="pt">Stages<tspan class="ps" dx="10">shortest path, all ready high</tspan></text>
+<text x="42" y="1060" class="th">EDGE</text>
+<text x="90" y="1060" class="th">MODULE</text>
+<text x="354" y="1060" class="th">REGISTERS LOADED</text>
+<path d="M42,1066 H622" class="rule"/>
+<text x="42" y="1080" class="tmd">1</text>
+<text x="90" y="1080" class="tmb">descr_time_pipe, descr_time_addr_pipe</text>
+<text x="354" y="1080" class="tx">descriptor halves, valid</text>
+<path d="M42,1086 H622" class="rule"/>
+<text x="42" y="1100" class="tmd">2</text>
+<text x="90" y="1100" class="tmb">descr_time_n_fifo, descr_addr_n_fifo</text>
+<text x="354" y="1100" class="tx">SRL16 write</text>
+<path d="M42,1106 H622" class="rule"/>
+<text x="42" y="1120" class="tmd">3</text>
+<text x="90" y="1120" class="tmb">descr_time_n_fifo, descr_addr_n_fifo</text>
+<text x="354" y="1120" class="tx">srl dataq, rvalid: descr_time_, descr_addr_</text>
+<path d="M42,1126 H622" class="rule"/>
+<text x="42" y="1140" class="tmd">4</text>
+<text x="90" y="1140" class="tmb">data_packeter_rb</text>
+<text x="354" y="1140" class="tx">m_fifo_araddr_e, m_fifo_arid, m_fifo_arvalid</text>
+<path d="M42,1146 H622" class="rule"/>
+<text x="42" y="1160" class="tmd">5</text>
+<text x="90" y="1160" class="tmb">TX RAM (external)</text>
+<text x="354" y="1160" class="tx">BRAM read; tx_ram_p carries the id</text>
+<path d="M42,1166 H622" class="rule"/>
+<text x="42" y="1180" class="tmd">6</text>
+<text x="90" y="1180" class="tmb">rb_data_pipe</text>
+<text x="354" y="1180" class="tx">rbbuff_</text>
+<path d="M42,1186 H622" class="rule"/>
+<text x="42" y="1200" class="tmd">7</text>
+<text x="90" y="1200" class="tmb">data_unpacker2</text>
+<text x="354" y="1200" class="tx">unpacker_ (m_out_*), res_12, state</text>
+<path d="M42,1206 H622" class="rule"/>
+<text x="42" y="1220" class="tmd">8</text>
+<text x="90" y="1220" class="tmb">data_expander</text>
+<text x="354" y="1220" class="tx">expander_ (m_out_*), stage, stall</text>
+<path d="M42,1226 H622" class="rule"/>
+<text x="42" y="1240" class="tmd">9</text>
+<text x="90" y="1240" class="tmb">data_shuffle2 · fifo_stage0</text>
+<text x="354" y="1240" class="tx">st0_out_</text>
+<path d="M42,1246 H622" class="rule"/>
+<text x="42" y="1260" class="tmd">10</text>
+<text x="90" y="1260" class="tmb">data_shuffle2 · fifo_stageN</text>
+<text x="354" y="1260" class="tx">shuffle_ = muted_</text>
+<path d="M42,1266 H622" class="rule"/>
+<text x="42" y="1280" class="tmd">11</text>
+<text x="90" y="1280" class="tmb">elastic_buffer</text>
+<text x="354" y="1280" class="tx">SRL16 write</text>
+<path d="M42,1286 H622" class="rule"/>
+<text x="42" y="1300" class="tmd">12</text>
+<text x="90" y="1300" class="tmb">elastic_buffer</text>
+<text x="354" y="1300" class="tx">srl dataq, rvalid: buffer_</text>
+<path d="M42,1306 H622" class="rule"/>
+<text x="42" y="1320" class="tmd">13</text>
+<text x="90" y="1320" class="tmb">data_txsync_out</text>
+<text x="354" y="1320" class="tx">time_check_trigger, ready_flag</text>
+<path d="M42,1326 H622" class="rule"/>
+<text x="42" y="1340" class="tmd">14</text>
+<text x="90" y="1340" class="tmb">data_txsync_out</text>
+<text x="354" y="1340" class="tx">m_dac_data, state = BURST</text>
+<text x="42" y="1364" class="txd">Edges are counted from the s_descr handshake and were checked in simulation. A timed burst waits</text>
+<text x="42" y="1380" class="txd">at 12 until tx_timer passes its timestamp. On the time lane, tm_* load at edge 4.</text>
+<rect x="656" y="1008" width="412" height="392" rx="10" class="card"/>
+<text x="674" y="1036" class="pt">data_packeter_rb<tspan class="ps" dx="10">RAM read requests</tspan></text>
+<text x="674" y="1062" class="nb">accept</text>
+<text x="740" y="1062" class="tx">a descriptor is taken when no request is</text>
+<text x="740" y="1078" class="tx">pending, or with the last request of a burst.</text>
+<text x="674" y="1102" class="nb">load</text>
+<text x="740" y="1102" class="tx">araddr_e ← addr, rem ← words − 1,</text>
+<text x="740" y="1118" class="tx">arid ← {r_brst_id, lbcnt, last = 0}.</text>
+<text x="674" y="1142" class="nb">step</text>
+<text x="740" y="1142" class="tx">every request taken: araddr_e + 1, rem − 1;</text>
+<text x="740" y="1158" class="tx">arid[0] (last) is set when rem = 1.</text>
+<text x="674" y="1182" class="nb">done</text>
+<text x="740" y="1182" class="tx">last request taken: p_brst_id + 1 and one</text>
+<text x="740" y="1198" class="tx">m_proc_idx pulse through proc_idx_cc.</text>
+<text x="674" y="1222" class="nb">abort</text>
+<text x="740" y="1222" class="tx">m_abort_id = p_brst_id: the next request is</text>
+<text x="740" y="1238" class="tx">the last, araddr_e ← araddr_e + rem + 1.</text>
+<text x="674" y="1262" class="nb">discard</text>
+<text x="740" y="1262" class="tx">no request and no time word; only the</text>
+<text x="740" y="1278" class="tx">m_proc_idx pulse (late_cnf).</text>
+<text x="674" y="1302" class="nb">RAM use</text>
+<text x="740" y="1302" class="tx">araddr_e[18:8] goes to m_fedma_clk on every</text>
+<text x="740" y="1318" class="tx">change: m_fedma_ram_addr, 256-byte steps.</text>
+<rect x="1084" y="1008" width="412" height="392" rx="10" class="card"/>
+<text x="1102" y="1036" class="pt">data_txsync_out<tspan class="ps" dx="10">burst timing</tspan></text>
+<text x="1102" y="1062" class="nb">timer</text>
+<text x="1178" y="1062" class="tx">tx_timer counts DAC samples; dac_sync = 0</text>
+<text x="1178" y="1078" class="tx">holds it at 0. dac_frame = tx_timer[5].</text>
+<text x="1102" y="1100" class="nb">compare</text>
+<text x="1178" y="1100" class="tx">time_late = timestamp &lt; tx_timer; never for</text>
+<text x="1178" y="1116" class="tx">a no-timestamp burst (timestamp[47] = 1).</text>
+<text x="1102" y="1138" class="nb">trigger</text>
+<text x="1178" y="1138" class="tx">time_late rises while the descriptor waits.</text>
+<text x="1178" y="1154" class="tx">No timestamp: as soon as the data is there.</text>
+<text x="1102" y="1176" class="nb">late</text>
+<text x="1178" y="1176" class="tx">time_late at the first compare, or no data</text>
+<text x="1178" y="1192" class="tx">on the trigger clock: SKIP, abort, underrun.</text>
+<text x="1102" y="1214" class="nb">BURST</text>
+<text x="1178" y="1214" class="tx">dac_data ← s_in_data every dac_ready clock</text>
+<text x="1178" y="1230" class="tx">until last; s_in_valid is not checked.</text>
+<text x="1102" y="1252" class="nb">idle</text>
+<text x="1178" y="1252" class="tx">dac_valid = 1, dac_data = 0. All registers</text>
+<text x="1178" y="1268" class="tx">hold while dac_ready = 0.</text>
+<text x="1102" y="1290" class="nb">start</text>
+<text x="1178" y="1290" class="tx">first sample is on dac_data when</text>
+<text x="1178" y="1306" class="tx">dac_time = timestamp + 3.</text>
+<text x="1102" y="1328" class="nb">m_fedma_ts</text>
+<text x="1178" y="1328" class="tx">tx_timer in m_fedma_clk: 6 LSBs gray-coded,</text>
+<text x="1178" y="1344" class="tx">upper bits counted again.</text>
+<rect x="24" y="1416" width="456" height="280" rx="10" class="card"/>
+<text x="42" y="1444" class="pt">Descriptor and ID words</text>
+<text x="42" y="1468" class="th">BITS</text>
+<text x="108" y="1468" class="th">FIELD</text>
+<text x="196" y="1468" class="th">MEANING</text>
+<text x="42" y="1494" class="nb">s_descr_data · 83 bits</text>
+<path d="M42,1503 H462" class="rule"/>
+<text x="42" y="1518" class="tmd">[82:35]</text>
+<text x="108" y="1518" class="tmb">timestamp</text>
+<text x="196" y="1518" class="tx">start time in DAC samples; [82] = none</text>
+<path d="M42,1525 H462" class="rule"/>
+<text x="42" y="1540" class="tmd">[34:17]</text>
+<text x="108" y="1540" class="tmb">bytes − 1</text>
+<text x="196" y="1540" class="tx">[2:0] → lbcnt, [17:3] → words − 1</text>
+<path d="M42,1547 H462" class="rule"/>
+<text x="42" y="1562" class="tmd">[16:1]</text>
+<text x="108" y="1562" class="tmb">RAM addr</text>
+<text x="196" y="1562" class="tx">first 64-bit word, with the wrap bit</text>
+<path d="M42,1569 H462" class="rule"/>
+<text x="42" y="1584" class="tmd">[0]</text>
+<text x="108" y="1584" class="tmb">discard</text>
+<text x="196" y="1584" class="tx">do not play, report m_proc_idx only</text>
+<text x="42" y="1610" class="nb">m_fifo_arid = m_fifo_rid · DAC_CMD_WIDTH + 4 bits</text>
+<path d="M42,1619 H462" class="rule"/>
+<text x="42" y="1634" class="tmd">[top:4]</text>
+<text x="108" y="1634" class="tmb">tag</text>
+<text x="196" y="1634" class="tx">burst number, used by the abort</text>
+<path d="M42,1641 H462" class="rule"/>
+<text x="42" y="1656" class="tmd">[3:1]</text>
+<text x="108" y="1656" class="tmb">lbcnt</text>
+<text x="196" y="1656" class="tx">last valid byte of the last word</text>
+<path d="M42,1663 H462" class="rule"/>
+<text x="42" y="1678" class="tmd">[0]</text>
+<text x="108" y="1678" class="tmb">last</text>
+<text x="196" y="1678" class="tx">last word of the burst</text>
+<rect x="496" y="1416" width="420" height="280" rx="10" class="card"/>
+<text x="514" y="1444" class="pt">Commands<tspan class="ps" dx="10">s_fe_cmd_data = {addr, data[23:0]}</tspan></text>
+<text x="514" y="1468" class="th">ADDR</text>
+<text x="562" y="1468" class="th">REGISTER</text>
+<text x="690" y="1468" class="th">USE</text>
+<path d="M514,1475 H898" class="rule"/>
+<text x="514" y="1490" class="tmd">0x0d</text>
+<text x="562" y="1490" class="tmb">cfg_expand</text>
+<text x="690" y="1490" class="tx">e = max(value, 1); 2<tspan dy="-4.5" font-size="8">e</tspan><tspan dy="4.5"> lanes per beat</tspan></text>
+<path d="M514,1497 H898" class="rule"/>
+<text x="514" y="1512" class="tmd">0x0e</text>
+<text x="562" y="1512" class="tmb">cfg_fmt12</text>
+<text x="690" y="1512" class="tx">data[0]: 12-bit packing</text>
+<path d="M514,1519 H898" class="rule"/>
+<text x="514" y="1534" class="tmd"></text>
+<text x="562" y="1534" class="tmb">cfg_fmt16x3</text>
+<text x="690" y="1534" class="tx">data[1], with [0]: 3 × 16 packing</text>
+<path d="M514,1541 H898" class="rule"/>
+<text x="514" y="1556" class="tmd">0x0f</text>
+<text x="562" y="1556" class="tmb">cfg_emute</text>
+<text x="690" y="1556" class="tx">not used</text>
+<path d="M514,1563 H898" class="rule"/>
+<text x="514" y="1578" class="tmd">0x10</text>
+<text x="562" y="1578" class="tmb">cfg_shuffle[3:0]</text>
+<text x="690" y="1578" class="tx">bit i: lane i ← lane i ^ 1</text>
+<path d="M514,1585 H898" class="rule"/>
+<text x="514" y="1600" class="tmd">0x11</text>
+<text x="562" y="1600" class="tmb">cfg_shuffle[7:4]</text>
+<text x="690" y="1600" class="tx">bits 4, 6: pair 0, 1 ← other pair</text>
+<text x="514" y="1630" class="txd">cmd_queue carries the word from m_fedma_clk to clk; the</text>
+<text x="514" y="1646" class="txd">registers have no reset, so write all of them first.</text>
+<text x="514" y="1662" class="txd">Lanes 2p and 2p + 1 are the I/Q pair p (one channel).</text>
+<rect x="932" y="1416" width="564" height="280" rx="10" class="card"/>
+<text x="950" y="1444" class="pt">Unpack · expand<tspan class="ps" dx="10">64-bit RAM word → 16-bit lanes</tspan></text>
+<text x="950" y="1468" class="th">STATE</text>
+<text x="1010" y="1468" class="th">48-BIT CHUNK</text>
+<text x="1194" y="1468" class="th">res_12 ←</text>
+<text x="1304" y="1468" class="th">INPUT</text>
+<path d="M950,1475 H1478" class="rule"/>
+<text x="950" y="1490" class="tmd">0</text>
+<text x="1010" y="1490" class="tm">in[47:0]</text>
+<text x="1194" y="1490" class="tm">in[63:48]</text>
+<text x="1304" y="1490" class="tx">one word</text>
+<path d="M950,1497 H1478" class="rule"/>
+<text x="950" y="1512" class="tmd">1</text>
+<text x="1010" y="1512" class="tm">{in[31:0], res_12[15:0]}</text>
+<text x="1194" y="1512" class="tm">in[63:32]</text>
+<text x="1304" y="1512" class="tx">one word</text>
+<path d="M950,1519 H1478" class="rule"/>
+<text x="950" y="1534" class="tmd">2</text>
+<text x="1010" y="1534" class="tm">{in[15:0], res_12[31:0]}</text>
+<text x="1194" y="1534" class="tm">in[63:16]</text>
+<text x="1304" y="1534" class="tx">one word, then stall</text>
+<path d="M950,1541 H1478" class="rule"/>
+<text x="950" y="1556" class="tmd">3</text>
+<text x="1010" y="1556" class="tm">res_12[47:0]</text>
+<text x="1194" y="1556" class="tm"></text>
+<text x="1304" y="1556" class="tx">none</text>
+<text x="950" y="1584" class="nb">12-bit</text>
+<text x="1008" y="1584" class="tx">lane i = chunk[12i+11:12i], in the top 12 bits; 3 words → 4 beats.</text>
+<text x="950" y="1607" class="nb">3 × 16</text>
+<text x="1008" y="1607" class="tx">same gearbox; lanes 0 – 2 = chunk[16i+15:16i], lane 3 is not valid.</text>
+<text x="950" y="1630" class="nb">16-bit</text>
+<text x="1008" y="1630" class="tx">lanes = in; one beat per word, the gearbox is idle.</text>
+<text x="950" y="1653" class="nb">expand</text>
+<text x="1008" y="1653" class="tx">a word gives 4 / 2<tspan dy="-4.5" font-size="8">e</tspan><tspan dy="4.5"> beats; beat k = in &gt;&gt; (16 · </tspan>2<tspan dy="-4.5" font-size="8">e</tspan><tspan dy="4.5"> · k),</tspan></text>
+<text x="1008" y="1669" class="tx">its lanes 0 … 2<tspan dy="-4.5" font-size="8">e</tspan><tspan dy="4.5"> − 1 are valid. e = 2 passes the word.</tspan></text>
+</svg>
