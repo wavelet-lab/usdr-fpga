@@ -68,8 +68,6 @@ if (ASYNC_CLK) begin
 
     synchronizer #( .INIT(1) ) dac_sync_dma_cc (.clk(m_fedma_clk), .rst(1'b0), .a_in(!m_dac_sync), .s_out(dac_nsync_fedma_clk));
 end else begin
-    assign ram_addr_rst = m_fedma_rst;
-
     reg [TIMESTAMP_BITS-1:0] sync_tx_timer_reg;
     always @(posedge clk) begin
         if (!m_dac_sync) begin
