@@ -1124,14 +1124,27 @@ configuration. The generator is `fircomp/cgen.py`.
 ## 9. Testing
 
 ```
-test_firc_rtl.py                   interpolators and decimators, about 20 minutes on 32 cores
-test_firc_rtl.py --dec             decimators only, about 15 minutes (-k NAME for one)
+test_firc_rtl.py --sim verilator   interpolators and decimators, about 6 minutes on 16 cores
+test_firc_rtl.py                   the same with iverilog: several hours, the long decimator chains dominate
+test_firc_rtl.py --dec             decimators only (-k NAME for the cases whose name contains NAME)
+test_firc_rtl.py --int             interpolators only, a few minutes with either simulator
 ```
 
-`test_firc_rtl.py` checks the compact interpolator schedules (section 7.11) on the RTL; it needs
-iverilog. The RTL is read from this repository; `--rtl DIR` or `USDR_FPGA_DIR` selects another
+`test_firc_rtl.py` checks the compact interpolator schedules (section 7.11) on the RTL. It runs
+with iverilog (default) or, with `--sim verilator`, with Verilator 5:
+
+* iverilog compiles the test bench for every run and is four-state: an uninitialised value
+  that reaches the output shows up as X.
+* Verilator builds the test bench once per RTL variant (family, `BACKPRESSURE`) and every run
+  only executes that binary with its settings as plusargs. It is two-state: registers and
+  memories without a reset start with random values.
+
+Both use the same test bench and the same stimulus. numpy, if installed, computes the exact
+decimator model; without it the pure Python model takes minutes per long chain.
+
+The RTL is read from this repository; `--rtl DIR` or `USDR_FPGA_DIR` selects another
 usdr-fpga tree. For every interpolator program that differs between the padded and the
-compact schedule, both are loaded into the real `reconf_dsp_fir` RTL in one iverilog
+compact schedule, both are loaded into the real `reconf_dsp_fir` RTL in one
 simulation and fed the same samples. The output streams are aligned (the start-up differs by a
 constant number of samples) and must then be identical sample by sample. Each program runs in
 three traffic modes on `BACKPRESSURE=1`: input paced at `fdsp / fin`, input always valid, and
