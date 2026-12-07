@@ -400,10 +400,19 @@ end else begin
         .s_out(fifo_burst_rst_ack)
     );
 
+    // The burst pointers cross with PTR_GRAY_BITS LSBs in Gray code; the
+    // receiving side counts the upper bits again. It follows the pointer while
+    // the pointer advances by at most 2^(PTR_GRAY_BITS - 1) inside one period
+    // of the receiving clock. The DMA can release one burst per fifo_burst_clk
+    // cycle, several in a row when a burst is shorter than a transfer request,
+    // and clk can be much slower than fifo_burst_clk: 6 bits allow 32.
+    // cc_counter limits the Gray part to the pointer width.
+    localparam PTR_GRAY_BITS = 6;
+
     // RPT
     cc_counter #(
        .WIDTH(MAX_BUSRTCNT_WIDTH + 1),
-       .GRAY_BITS(2)
+       .GRAY_BITS(PTR_GRAY_BITS)
     ) ul_to_rx_addr (
        .in_clk(fifo_burst_clk),
        .in_rst(fifo_burst_rst),
@@ -418,7 +427,7 @@ end else begin
     // WPTR
     cc_counter #(
        .WIDTH(MAX_BUSRTCNT_WIDTH + 1),
-       .GRAY_BITS(2)
+       .GRAY_BITS(PTR_GRAY_BITS)
     ) rx_to_ul_addr (
        .in_clk(clk),
        .in_rst(clk_burst_rst),
@@ -480,9 +489,12 @@ wire brst_cur_wcnt_rbit =
 
 wire s_mlowmrk = brst_cur_wcnt_rbit ^ wmrk_prev;
 
-// brst_skip is latched at the previous burst's last word, before that burst's
-// wptr increment is visible; the FIFO may have become full since. A word is
-// skipped when either says so (full cannot rise in the middle of a burst).
+// A burst is skipped as a whole when the FIFO is full at its first word.
+// brst_skip is 0 there, so the live full flag decides; it is latched for the
+// rest of the burst, because a release can clear full in the middle of it
+// (full cannot rise there: wptr moves on a last word only). brst_skip is
+// cleared on the last word, so a release between two bursts is seen by the
+// next one.
 wire brst_skip_cur = brst_skip || rxclk_fifo_burst_full;
 
 
@@ -506,7 +518,7 @@ always @(posedge clk) begin
       end
 
       if (iq_bword_last) begin
-        brst_skip     <= rxclk_fifo_burst_full;
+        brst_skip     <= 1'b0;
         sig_brst_skip <= sig_brst_skip ^ (brst_skip_cur);
 
         brst_cur_wcnt <= 0;
