@@ -535,6 +535,7 @@ wire [TIMESTAMP_BITS - 1:0] current_burst_ts = cplbuf_ts + current_burst_tsadd;
 wire internal_fifo_ready;
 wire internal_fifo_valid = burst_finished_valid && m_descr_ready;
 wire proc_idx_valid;
+wire proc_idx_last;
 
 // Keep 64 as a good number for bursts to store
 axis_fifo #(.WIDTH(1), .DEEP(64), .EXTRA_REG(1'b0)) bursts_fe_ready_to_air_map (
