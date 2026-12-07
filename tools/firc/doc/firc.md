@@ -34,6 +34,7 @@ Paths are relative to `tools/firc/`.
 | `fircomp/cgen.py` | `--c-lib`: C tables of all configurations of the selected grades |
 | `firc_generic.h`, `firc_generic.c` | C types, table search and RLE decoder the `--c-lib` tables are used with |
 | `test_firc_rtl.py` | RTL simulation: padded and compact interpolator schedules give the same samples; long decimators (STEP) match the exact filter |
+| `test_firc_rtl_tb.v` | Test bench of `test_firc_rtl.py` |
 | `doc/plot_s21_int.py` | Plots \|S21\| of chains from the data file: configurations (`-c`), single filters (`-s`), ad-hoc chains (`--chain`), or a selection by `--type int\|dec`, `--kind` and `-n N`. `--help` lists the options |
 
 Data flows one way:
@@ -1133,11 +1134,11 @@ test_firc_rtl.py --int             interpolators only, a few minutes with either
 `test_firc_rtl.py` checks the compact interpolator schedules (section 7.11) on the RTL. It runs
 with iverilog (default) or, with `--sim verilator`, with Verilator 5:
 
-* iverilog compiles the test bench for every run and is four-state: an uninitialised value
-  that reaches the output shows up as X.
-* Verilator builds the test bench once per RTL variant (family, `BACKPRESSURE`) and every run
-  only executes that binary with its settings as plusargs. It is two-state: registers and
-  memories without a reset start with random values.
+The test bench is `test_firc_rtl_tb.v` next to the script. It is built once per RTL variant
+(family, `BACKPRESSURE`), and every run executes that build with its settings as plusargs.
+
+* iverilog is four-state: an uninitialised value that reaches the output shows up as X.
+* Verilator is two-state: registers and memories without a reset start with random values.
 
 Both use the same test bench and the same stimulus. numpy, if installed, computes the exact
 decimator model; without it the pure Python model takes minutes per long chain.
