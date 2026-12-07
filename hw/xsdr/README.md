@@ -41,6 +41,18 @@ constraints file, PCIe core, and implementation strategy, and then sources
 
 All boards also use `xsdr_impl.xdc`.
 
+### Constraints of internal prototypes
+
+`io_ssdr_r2_ucf.xdc` and `io_xsdr_r0_ucf.xdc` are constraints for internal
+prototypes. No board of these revisions was sold, and no board script uses
+these files. They are kept for history only.
+
+- `io_ssdr_r2_ucf.xdc`: UltraScale+ sSDR prototype before sSDR rev3. It is
+  not the sSDR rev2 board in the tables above, which uses
+  `io_ssdr_r1_ucf.xdc`.
+- `io_xsdr_r0_ucf.xdc`: xSDR prototype before the xSDR board of
+  `io_xsdr_r3_ucf.xdc`.
+
 ## 1. Create the Vivado project
 
 Run the scripts from this directory (`hw/xsdr`). They use relative paths.
