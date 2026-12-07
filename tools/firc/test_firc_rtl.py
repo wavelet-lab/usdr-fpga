@@ -2,7 +2,7 @@
 """RTL checks of firc programs: interpolator schedules without idle rows, and long decimators.
 
 For every interpolator configuration two programs are compiled, the padded one (--pad-idle)
-and the compact one (default), and both are run in an iverilog
+and the compact one (default), and both are run in a
 simulation of the real reconf_dsp_fir RTL on the same input samples. The two output sample
 streams must be identical.
 
@@ -24,8 +24,12 @@ the exact integer filter, every stage rounded half up and the output saturated t
 symmetric decimators that need the STEP layout (longer than the delay lines) at several clock
 ratios, and every configuration with a /3 or /5 stage at its default ratio.
 
-Needs iverilog. The RTL is taken from the repository this script is in (../..); --rtl DIR or
-USDR_FPGA_DIR selects another usdr-fpga tree. The RTL tree is only read.
+Needs iverilog, or Verilator 5 with --sim verilator. The test bench is test_firc_rtl_tb.v next
+to this script; it is built once per RTL variant (family, BACKPRESSURE) and every run executes
+that build with its own settings. Verilator is far faster on the long decimators; it is
+two-state, so registers and memories without a reset start with random values instead of X.
+The RTL is taken from the repository this script is in (../..); --rtl DIR or USDR_FPGA_DIR
+selects another usdr-fpga tree. The RTL tree is only read.
 """
 import argparse
 import concurrent.futures
@@ -35,6 +39,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+try:
+    import numpy as np          # optional: the exact model of long decimators is far faster with it
+except ImportError:
+    np = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -56,125 +65,8 @@ RTL_FILES = [
     "sym/xilinx/SRLC32E.v",
 ]
 
-TB = r"""
-`timescale 1ns/100ps
-// One filter instance with its own microcode, AXI-S source and sink. Outputs go to a file.
-module fir_run #(
-    parameter ULTRA_SCALE = 1,
-    parameter BACKPRESSURE = 1,
-    parameter STAGES = 8,
-    parameter CFG_BYTES = 1280,
-    parameter NIN = 100,
-    parameter PERIOD = 2,
-    parameter SEED = 1,
-    parameter CFG_FILE = "",
-    parameter OUT_FILE = ""
-)(
-    input clk,
-    input rst,
-    input cfg_valid,
-    input integer cfg_idx,
-    input integer imode,      // 0 always valid, 1 one sample per PERIOD clocks, 2 random gaps
-    input integer omode,      // 0 always ready, 1 random
-    output reg done,
-    output integer ocnt,
-    output reg alarm
-);
-    reg [7:0]  cfg [0:CFG_BYTES-1];
-    reg [15:0] smp [0:NIN-1];
-    integer fd, seed, icnt, credit, tick;
-    initial begin
-        $readmemh(CFG_FILE, cfg);
-        $readmemh("samples.hex", smp);
-        fd = $fopen(OUT_FILE, "w");
-        seed = SEED; icnt = 0; ocnt = 0; credit = 0; tick = 0; done = 0; alarm = 0;
-    end
-
-    reg         ivalid = 1'b0;
-    reg  [15:0] idata;
-    wire        iready, ovalid;
-    wire [15:0] odata;
-    reg         oready = 1'b1;
-    wire [STAGES-1:0] ovf;
-
-    reconf_dsp_fir #(.IN_WIDTH(16), .CHANS(1), .OUT_WIDTH(16), .CFG_WIDTH(8), .STAGES(STAGES),
-                     .BACKPRESSURE(BACKPRESSURE), .HAS_C_PORT(1), .ULTRA_SCALE(ULTRA_SCALE), .ROUNDING(1)) fir (
-        .rst(rst), .clk(clk),
-        .in_valid(ivalid), .in_data(idata), .in_channel(1'b0), .in_ready(iready),
-        .out_valid(ovalid), .out_data(odata), .out_channel(), .out_ready(oready),
-        .cfg_valid(cfg_valid), .cfg_data(cfg[cfg_idx < CFG_BYTES ? cfg_idx : 0]),
-        .cfg_e_omux({STAGES{1'b0}}), .alarm_ovf(ovf));
-
-    reg go;
-    always @(posedge clk) begin
-        if (rst) begin
-            ivalid <= 1'b0;
-        end else begin
-            tick = tick + 1;
-            if (tick % PERIOD == 0) credit = credit + 1;
-            if (!ivalid || iready) begin
-                if (ivalid && iready) icnt = icnt + 1;
-                go = (icnt < NIN) && ((imode == 0) ? 1'b1 : (imode == 1) ? (credit > 0) : (($urandom(seed) % 100) < 60));
-                if (go && imode == 1) credit = credit - 1;
-                ivalid <= go;
-                idata  <= go ? smp[icnt] : 16'hxxxx;
-            end
-            oready <= (omode == 0) ? 1'b1 : (($urandom(seed) % 100) < 70);
-            if (ovalid && oready) begin
-                $fdisplay(fd, "%0d", $signed(odata));
-                ocnt = ocnt + 1;
-            end
-            if (|ovf) alarm <= 1'b1;
-            if (icnt >= NIN) done <= 1'b1;
-        end
-    end
-endmodule
-
-module tb;
-    parameter ULTRA_SCALE = 1;
-    parameter BACKPRESSURE = 1;
-    parameter NIN = 100;
-    parameter PERIOD = 2;
-    parameter IMODE = 0;
-    parameter OMODE = 0;
-    parameter DRAIN = 4000;
-    parameter TIMEOUT = 4000000;
-
-    reg clk = 1'b0;
-    always #4 clk = ~clk;
-    reg rst = 1'b1;
-    reg cfg_valid = 1'b0;
-    integer cfg_idx = 0;
-    wire done_a, done_b, alarm_a, alarm_b;
-    integer ocnt_a, ocnt_b;
-
-    fir_run #(.ULTRA_SCALE(ULTRA_SCALE), .BACKPRESSURE(BACKPRESSURE), .NIN(NIN), .PERIOD(PERIOD), .SEED(11),
-              .CFG_FILE("pad.hex"), .OUT_FILE("pad.out")) a (
-        .clk(clk), .rst(rst), .cfg_valid(cfg_valid), .cfg_idx(cfg_idx), .imode(IMODE), .omode(OMODE),
-        .done(done_a), .ocnt(ocnt_a), .alarm(alarm_a));
-    fir_run #(.ULTRA_SCALE(ULTRA_SCALE), .BACKPRESSURE(BACKPRESSURE), .NIN(NIN), .PERIOD(PERIOD), .SEED(23),
-              .CFG_FILE("cmp.hex"), .OUT_FILE("cmp.out")) b (
-        .clk(clk), .rst(rst), .cfg_valid(cfg_valid), .cfg_idx(cfg_idx), .imode(IMODE), .omode(OMODE),
-        .done(done_b), .ocnt(ocnt_b), .alarm(alarm_b));
-
-    integer t;
-    initial begin
-        @(posedge clk);
-        for (cfg_idx = 0; cfg_idx < 1280; cfg_idx = cfg_idx + 1) begin
-            #1 cfg_valid = 1'b1;
-            @(posedge clk);
-        end
-        #1 cfg_valid = 1'b0;
-        #41 rst = 1'b0;
-        t = 0;
-        while (!(done_a && done_b) && t < TIMEOUT) begin @(posedge clk); t = t + 1; end
-        repeat (DRAIN) @(posedge clk);
-        $display("RESULT timeout=%0d alarm_pad=%0d alarm_cmp=%0d out_pad=%0d out_cmp=%0d clocks=%0d",
-                 !(done_a && done_b), alarm_a, alarm_b, ocnt_a, ocnt_b, t);
-        $finish;
-    end
-endmodule
-"""
+# test bench: module tb, see the header of the file
+TB_FILE = os.path.join(HERE, "test_firc_rtl_tb.v")
 
 MODES = {
     # name: (BACKPRESSURE, IMODE, OMODE)
@@ -183,6 +75,52 @@ MODES = {
     "full": (1, 0, 0),
     "rand": (1, 2, 1),
 }
+
+
+# Simulator ("iverilog" or "verilator") and its command line per (ULTRA_SCALE, BACKPRESSURE):
+# the test bench is built once per RTL variant before the runs start, a run only executes it.
+SIM = {"kind": "iverilog", "cmd": {}}
+
+
+def build_sim(work, srcs, variants, maxn, threads):
+    """Build the test bench once per (us, bp). Returns an error text or None."""
+    def build(v):
+        us, bp = v
+        d = os.path.join(work, "tb_%s_bp%d" % ("us" if us else "7s", bp))
+        os.makedirs(d, exist_ok=True)
+        if SIM["kind"] == "verilator":
+            cmd = ["verilator", "--binary", "--timing", "-Wno-fatal", "-Wno-lint", "-Wno-style", "-DSYM",
+                   "--x-assign", "unique", "--x-initial", "unique", "-O3", "--top-module", "tb",
+                   "-GULTRA_SCALE=%d" % us, "-GBACKPRESSURE=%d" % bp, "-GMAXN=%d" % maxn,
+                   "--Mdir", "obj", "-o", "tb", "-j", str(threads), TB_FILE] + srcs
+            # uninitialised registers and memories start with random values (no X in two-state)
+            run = [os.path.join(d, "obj", "tb"), "+verilator+rand+reset+2"]
+        else:
+            cmd = ["iverilog", "-g2012", "-DSYM", "-s", "tb", "-o", "tb.out",
+                   "-Ptb.ULTRA_SCALE=%d" % us, "-Ptb.BACKPRESSURE=%d" % bp, "-Ptb.MAXN=%d" % maxn, TB_FILE] + srcs
+            run = ["vvp", "-n", os.path.join(d, "tb.out")]
+        r = subprocess.run(cmd, cwd=d, capture_output=True, text=True)
+        if r.returncode != 0:
+            return "%s build failed (%s):\n%s" % (SIM["kind"], d, (r.stderr or r.stdout)[-3000:])
+        SIM["cmd"][v] = run
+        return None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(variants)) as ex:
+        for err in ex.map(build, sorted(variants)):
+            if err:
+                return err
+    return None
+
+
+def simulate(d, us, bp, nin, ratio, imode, omode, drain, timeout):
+    """Run the test bench in directory d (it holds the .hex files). Returns (error, stdout)."""
+    cmd = SIM["cmd"][(us, bp)] + ["+nin=%d" % nin, "+period=%d" % ratio, "+imode=%d" % imode, "+omode=%d" % omode,
+                                  "+drain=%d" % drain, "+timeout=%d" % timeout]
+    if SIM["kind"] == "verilator":
+        cmd.append("+verilator+seed+%d" % (nin % 1000 + 1))
+    r = subprocess.run(cmd, cwd=d, capture_output=True, text=True)
+    if not any(l.startswith("RESULT") for l in r.stdout.splitlines()):
+        return "SIM FAILED: " + (r.stdout + r.stderr)[-600:], ""
+    return None, r.stdout
 
 
 def align(pad, cmp_, skip, max_off, window=96):
@@ -202,22 +140,14 @@ def run_case(job):
     name, mode, us, ratio, nin, interp, pad_hex, cmp_hex, samples_hex, srcs, work = job
     d = os.path.join(work, "%s_%s_%s" % (name, "us" if us else "7s", mode))
     os.makedirs(d, exist_ok=True)
-    for fn, data in (("pad.hex", pad_hex), ("cmp.hex", cmp_hex), ("samples.hex", samples_hex), ("tb.v", TB)):
+    for fn, data in (("pad.hex", pad_hex), ("cmp.hex", cmp_hex), ("samples.hex", samples_hex)):
         with open(os.path.join(d, fn), "w") as f:
             f.write(data)
     bp, imode, omode = MODES[mode]
-    drain = 40 * ratio + 4000
-    cmd = ["iverilog", "-g2012", "-DSYM", "-s", "tb", "-o", "tb.out",
-           "-Ptb.ULTRA_SCALE=%d" % us, "-Ptb.BACKPRESSURE=%d" % bp, "-Ptb.NIN=%d" % nin,
-           "-Ptb.PERIOD=%d" % ratio, "-Ptb.IMODE=%d" % imode, "-Ptb.OMODE=%d" % omode,
-           "-Ptb.DRAIN=%d" % drain, "-Ptb.TIMEOUT=%d" % (nin * ratio * 6 + 100000), "tb.v"] + srcs
-    r = subprocess.run(cmd, cwd=d, capture_output=True, text=True)
-    if r.returncode != 0:
-        return name, mode, us, "BUILD FAILED: " + (r.stderr or r.stdout)[-600:]
-    r = subprocess.run(["vvp", "-n", "tb.out"], cwd=d, capture_output=True, text=True)
-    res = [l for l in r.stdout.splitlines() if l.startswith("RESULT")]
-    if not res:
-        return name, mode, us, "SIM FAILED: " + (r.stdout + r.stderr)[-600:]
+    err, out = simulate(d, us, bp, nin, ratio, imode, omode, 40 * ratio + 4000, nin * ratio * 6 + 100000)
+    if err:
+        return name, mode, us, err
+    res = [l for l in out.splitlines() if l.startswith("RESULT")]
     kv = dict(x.split("=") for x in res[0].split()[1:])
     pad = [int(x) for x in open(os.path.join(d, "pad.out")).read().split()]
     cmp_ = [int(x) for x in open(os.path.join(d, "cmp.out")).read().split()]
@@ -248,6 +178,16 @@ def run_case(job):
 def dec_model(chain, x):
     """Exact output of a chain of decimating stages, one stream per combination of the
     decimation phases of the stages (the hardware picks one of them)."""
+    if np is not None:
+        outs = [np.array(x, dtype=np.int64)]
+        for stage in chain:
+            h = np.array(stage.impulse(), dtype=np.int64)
+            nxt = []
+            for v in outs:
+                y = (np.convolve(v, h)[:len(v)] + 65536) >> 17
+                nxt += [y[p::stage.decim] for p in range(stage.decim)]
+            outs = nxt
+        return [np.clip(o, -32768, 32767).tolist() for o in outs]
     outs = [x]
     for stage in chain:
         h = stage.impulse()
@@ -267,21 +207,14 @@ def run_dec_case(job):
     d = os.path.join(work, "%s_%s_%s" % (name, "us" if us else "7s", mode))
     os.makedirs(d, exist_ok=True)
     shex = "\n".join("%04x" % (v & 0xffff) for v in samples) + "\n"
-    for fn, data in (("pad.hex", hexs), ("cmp.hex", hexs), ("samples.hex", shex), ("tb.v", TB)):
+    for fn, data in (("pad.hex", hexs), ("cmp.hex", hexs), ("samples.hex", shex)):
         with open(os.path.join(d, fn), "w") as f:
             f.write(data)
     bp, imode, omode = MODES[mode]
-    cmd = ["iverilog", "-g2012", "-DSYM", "-s", "tb", "-o", "tb.out",
-           "-Ptb.ULTRA_SCALE=%d" % us, "-Ptb.BACKPRESSURE=%d" % bp, "-Ptb.NIN=%d" % nin,
-           "-Ptb.PERIOD=%d" % ratio, "-Ptb.IMODE=%d" % imode, "-Ptb.OMODE=%d" % omode,
-           "-Ptb.DRAIN=4000", "-Ptb.TIMEOUT=%d" % (nin * ratio * 8 + 100000), "tb.v"] + srcs
-    r = subprocess.run(cmd, cwd=d, capture_output=True, text=True)
-    if r.returncode != 0:
-        return name, mode, us, "BUILD FAILED: " + (r.stderr or r.stdout)[-600:]
-    r = subprocess.run(["vvp", "-n", "tb.out"], cwd=d, capture_output=True, text=True)
-    res = [l for l in r.stdout.splitlines() if l.startswith("RESULT")]
-    if not res:
-        return name, mode, us, "SIM FAILED: " + (r.stdout + r.stderr)[-600:]
+    err, out = simulate(d, us, bp, nin, ratio, imode, omode, 4000, nin * ratio * 8 + 100000)
+    if err:
+        return name, mode, us, err
+    res = [l for l in out.splitlines() if l.startswith("RESULT")]
     kv = dict(x.split("=") for x in res[0].split()[1:])
     if kv["timeout"] != "0" or kv["alarm_pad"] != "0":
         return name, mode, us, "FAIL: %s" % res[0]
@@ -353,13 +286,16 @@ def main():
     ap.add_argument("--work", help="keep simulation files in this directory")
     ap.add_argument("--dec", action="store_true", help="only the long decimators")
     ap.add_argument("--int", dest="interp", action="store_true", help="only the interpolators")
+    ap.add_argument("--sim", choices=("iverilog", "verilator"), default="iverilog",
+                    help="simulator: iverilog (four-state, default) or verilator (much faster on long runs)")
     ap.add_argument("-j", type=int, default=os.cpu_count())
     args = ap.parse_args()
     rtl = os.path.expanduser(args.rtl)
     srcs = [os.path.join(rtl, f) for f in RTL_FILES]
-    missing = [f for f in srcs if not os.path.isfile(f)]
-    if missing or not shutil.which("iverilog"):
-        sys.exit("iverilog or RTL files missing: %s" % ", ".join(missing))
+    missing = [f for f in srcs + [TB_FILE] if not os.path.isfile(f)]
+    if missing or not shutil.which(args.sim):
+        sys.exit("%s or RTL files missing: %s" % (args.sim, ", ".join(missing)))
+    SIM["kind"] = args.sim
 
     lib = load_library(os.path.join(HERE, "fir_filters.py"))
     fdsp = 1000e6
@@ -404,8 +340,14 @@ def main():
     djobs = [] if (args.interp and not args.dec) else dec_jobs(lib, args, srcs, work)
     print("%d interpolator simulations (%d programs are the same with and without padding: nothing to compare), "
           "%d decimator simulations" % (len(jobs), len(same), len(djobs)))
+    runs = [(j[1], j[2], j[4]) for j in jobs + djobs if j[1] in MODES]
+    if runs:
+        variants = {(us, MODES[mode][0]) for mode, us, _ in runs}
+        err = build_sim(work, srcs, variants, max(n for _, _, n in runs), max(1, args.j // len(variants)))
+        if err:
+            sys.exit(err)
     fails = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.j) as ex:
+    with concurrent.futures.ProcessPoolExecutor(max_workers=args.j) as ex:   # forked: they see SIM
         for run, batch in ((run_case, jobs), (run_dec_case, djobs)):
             for name, mode, us, msg in ex.map(run, batch):
                 print("%-14s %-3s %-5s %s" % (name, "US" if us else "7S", mode, msg))
