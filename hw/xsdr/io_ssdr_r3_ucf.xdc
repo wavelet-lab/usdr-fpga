@@ -300,35 +300,3 @@ set_clock_groups -name lms_rx_tx  -asynchronous -group [get_clocks  -include_gen
 # We need a free running clock for proper debug hub initialization
 connect_debug_port dbg_hub/clk [get_nets common/user_clk_pcie]
 
-#set_clock_groups -name async_lml1p    -asynchronous -group [get_clocks -include_generated_clocks lml1_clk_m]    -group [get_clocks {user_clk_pcie_core usb_clk}]
-#set_clock_groups -name async_lml2p    -asynchronous -group [get_clocks -include_generated_clocks lml2_clk_m]    -group [get_clocks {user_clk_pcie_core usb_clk}]
-
-
-#set_clock_groups -name async_aux      -asynchronous -group [get_clocks { usb_clk cfg_mclk} ]     -group [get_clocks user_clk]
-#set_clock_groups -name async_aux2     -asynchronous -group [get_clocks { usb_clk cfg_mclk} ]     -group [get_clocks user_clk_pcie_core]
-#set_clock_groups -name async_usb_mclk -asynchronous -group [get_clocks { usb_clk } ]             -group [get_clocks cfg_mclk]
-
-
-
-
-
-#set_property CLOCK_REGION X0Y0 [get_nets usb_clk]
-#set_property CLOCK_REGION X0Y0 [get_cells common/usb_clk_bufg]
-
-# set_property CLOCK_DEDICATED_ROUTE ANY_CMT_REGION [get_nets usb_clk]
-#set_property CLOCK_DEDICATED_ROUTE ANY_CMT_REGION [get_nets lml1_clk_m]
-#set_property CLOCK_DEDICATED_ROUTE ANY_CMT_REGION [get_nets lml2_clk_m]
-
-# set_property CLOCK_REGION X0Y2 [get_nets lml2_clk_m]
-# set_property LOC MMCM_X0Y2 [get_cells common/phy/mmcm_gen.mmcme2]
-# set_property CLOCK_DEDICATED_ROUTE BACKBONE [get_pins -hier -filter {NAME =~ */phy/mmcm_gen.mmcme2/CLKIN2}]
-
-#[get_pins -hier -filter {NAME =~ */phy/mmcm_gen.mmcme2/CLKIN1}]
-#set_property CLOCK_DEDICATED_ROUTE BACKBONE [get_pins -hier -filter {NAME =~ */phy/mmcm_gen.mmcme2/CLKIN2}]
-# FIXUPS!!!!
-# set_property CLOCK_DEDICATED_ROUTE FALSE    [get_nets common/phy_clk_ibuf/O]
-#set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets usb_clk_IBUF_inst/O]
-#set_property CLOCK_DEDICATED_ROUTE BACKBONE [get_nets common/phy/phy_lml_mclk_in2]
-#set_property CLOCK_DEDICATED_ROUTE ANY_CMT_COLUMN [get_nets common/phy/phy_mclk_ibuf2/O]
-#
-#set_property CLOCK_DEDICATED_ROUTE ANY_CMT_COLUMN [get_nets common/phy/phy_lml_mclk_in]
