@@ -219,6 +219,7 @@ wire [USER_BUF_CONFIG_WIDTH-1:0]  bufcmd_data  = { nb_ts, axis_tm_len_data, nb_b
 wire                              bufcmd_valid = TX_EX_CORE ? axis_ntsl_valid : axis_tm_len_valid;
 wire                              bufcmd_ready;
 wire                              circ_bufcmd_ready;
+reg  txdma_active;    // DMA state as set by the host
 // Buffer post only while circ_dma is out of reset (dma_rst follows txdma_run
 // one cycle later): a post taken during dma_rst would be lost. While the host
 // has the DMA stopped a post is taken and dropped: holding it would hold every
@@ -237,7 +238,6 @@ assign                            axis_ntsl_ready    = TX_EX_CORE ? bufcmd_ready
 
 wire control_ready;
 reg  control_valid;
-reg  txdma_active;    // DMA state as set by the host
 reg  txdma_stop;      // stop requested, cores still running until the MRd shown to the mover is taken
 reg  tcq_pend;        // MRd shown to the mover and not taken yet (must not be withdrawn)
 assign                            txdma_nactive = !txdma_active;
