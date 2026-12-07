@@ -447,10 +447,19 @@ end else begin
         .s_out(fifo_burst_rst_ack)
     );
 
+    // The burst pointers cross with PTR_GRAY_BITS LSBs in Gray code; the
+    // receiving side counts the upper bits again. It follows the pointer while
+    // the pointer advances by at most 2^(PTR_GRAY_BITS - 1) inside one period
+    // of the receiving clock. The DMA can release one burst per fifo_burst_clk
+    // cycle, several in a row when a burst is shorter than a transfer request,
+    // and clk can be much slower than fifo_burst_clk: 6 bits allow 32.
+    // cc_counter limits the Gray part to the pointer width.
+    localparam PTR_GRAY_BITS = 6;
+
     // RPT
     cc_counter #(
        .WIDTH(BUFFER_SIZE_ADDR - 6 + 1),
-       .GRAY_BITS(2)
+       .GRAY_BITS(PTR_GRAY_BITS)
     ) ul_to_rx_addr (
        .in_clk(fifo_burst_clk),
        .in_rst(fifo_burst_rst),
@@ -465,7 +474,7 @@ end else begin
     // WPTR
     cc_counter #(
        .WIDTH(BUFFER_SIZE_ADDR - 6 + 1),
-       .GRAY_BITS(2)
+       .GRAY_BITS(PTR_GRAY_BITS)
     ) rx_to_ul_addr (
        .in_clk(clk),
        .in_rst(clk_burst_rst),
@@ -540,6 +549,14 @@ reg  [BUFFER_SIZE_ADDR-1:7] buffer_acc;
 reg  [1:0]                  firecnt;
 reg                         dsp_mlowmrk;
 
+// A burst is skipped as a whole when the FIFO is full at its first word.
+// brst_skip is 0 there, so the live full flag decides; it is latched for the
+// rest of the burst, because a release can clear full in the middle of it
+// (full cannot rise there: wptr moves on a last word only). brst_skip is
+// cleared on the last word, so a release between two bursts is seen by the
+// next one.
+wire brst_skip_cur = brst_skip || rxclk_fifo_burst_full;
+
 always @(posedge clk) begin
   if (clk_burst_rst) begin
     ram_baddr      <= 0;
@@ -565,7 +582,7 @@ always @(posedge clk) begin
 
     // TODO proper assignment
     if (cfg_in_fmt == FMT_DSP && rxdsp_fft_valid && fft_idx_prev != fft_idx) begin
-        if (!rxdsp_fft_last && ~brst_skip) begin
+        if (!rxdsp_fft_last && ~brst_skip_cur) begin
             buffer_acc   <= buffer_acc + 8;
         end
         fft_idx_prev <= fft_idx;
@@ -592,12 +609,12 @@ always @(posedge clk) begin
 
       if (cfg_in_fmt == FMT_DSP ? rxdsp_fft_last : iq_bword_last) begin
         transmit_state<= 0;
-        brst_skip     <= rxclk_fifo_burst_full;
-        sig_brst_skip <= sig_brst_skip ^ (brst_skip);
+        brst_skip     <= 1'b0;
+        sig_brst_skip <= sig_brst_skip ^ (brst_skip_cur);
 
         brst_cur_wcnt <= 0;
         wmrk_prev     <= s_mlowmrk;
-        if (~brst_skip) begin
+        if (~brst_skip_cur) begin
           ram_baddr <= ram_baddr + cfg_brst_words_z + 1'b1;
         end
       end
@@ -608,10 +625,10 @@ end
 ////////////////////////////////////////////////////////////////////////
 // Stream packer
 
-wire symbol_valid = ~(brst_skip) && (iq_bword_valid);
+wire symbol_valid = ~(brst_skip_cur) && (iq_bword_valid);
 wire symbol_last  = iq_bword_last;
 
-assign rxclk_wrbuffer_done =  (cfg_in_fmt == FMT_DSP) ? ~(brst_skip) && rxdsp_fft_valid && rxdsp_fft_last : symbol_valid && symbol_last;
+assign rxclk_wrbuffer_done =  (cfg_in_fmt == FMT_DSP) ? ~(brst_skip_cur) && rxdsp_fft_valid && rxdsp_fft_last : symbol_valid && symbol_last;
 
 reg [BUFFER_SIZE_ADDR-1:3] axis_tx_taddr;
 reg [63:0]                 axis_tx_tdata;
@@ -690,10 +707,10 @@ always @(posedge clk) begin
         axis_tx_tkeep        <= rxdsp_fft_keep;
         axis_tx_tdata        <= rxdsp_fft_data;
 
-        axis_tx_tvalid       <= ~rxclk_fifo_burst_full && rxdsp_fft_valid && (~(brst_skip));
+        axis_tx_tvalid       <= ~rxclk_fifo_burst_full && rxdsp_fft_valid && (~(brst_skip_cur));
         axis_tx_tlast        <= rxdsp_fft_last;
 
-        if (~(brst_skip) && rxdsp_fft_valid) begin
+        if (~(brst_skip_cur) && rxdsp_fft_valid) begin
             axis_tx_taddr    <= ram_baddr + rxdsp_fft_laddr;
         end
       end
