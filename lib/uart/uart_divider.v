@@ -1,13 +1,14 @@
+`default_nettype none
 module uart_divider #(
     parameter COUNTER_BITS = 16,
     parameter PHASE_90 = 0
 )(
-    input  clk,
-    input  idle,
+    input wire clk,
+    input wire idle,
 
-    input [COUNTER_BITS-1:0] cfg_counter_div,
+    input wire [COUNTER_BITS-1:0] cfg_counter_div,
 
-    output strobe
+    output wire strobe
 );
 
 reg [COUNTER_BITS:0] clk_counter;
@@ -32,3 +33,5 @@ always @(posedge clk) begin
 end
 
 endmodule
+
+`default_nettype wire

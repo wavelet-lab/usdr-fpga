@@ -4,49 +4,50 @@
 //
 //
 // ABI-compatibility module with old software
+`default_nettype none
 module al_spi_memory_wrapper #(
     parameter DUMMY_CYCLES_ESPI = 8,
     parameter DUMMY_CYCLES_QPI = 10,
     parameter CMD_STAT = 1,
     parameter FIXED_DIV = 0
 )(
-    input         clk,
-    input         rst,
+    input wire    clk,
+    input wire    rst,
 
-    input         flashspi_addr_valid,
-    input  [31:0] flashspi_addr_data,
-    output        flashspi_addr_ready,
+    input wire    flashspi_addr_valid,
+    input wire [31:0] flashspi_addr_data,
+    output wire   flashspi_addr_ready,
 
-    input         flashspi_cmd_valid,
-    input  [31:0] flashspi_cmd_data,
-    output        flashspi_cmd_ready,
+    input wire    flashspi_cmd_valid,
+    input wire [31:0] flashspi_cmd_data,
+    output wire   flashspi_cmd_ready,
 
-    output        flashspi_rd_valid,
-    output [31:0] flashspi_rd_data,
-    input         flashspi_rd_ready,
+    output wire   flashspi_rd_valid,
+    output wire [31:0] flashspi_rd_data,
+    input wire    flashspi_rd_ready,
 
-    output        flashspi_stat_valid,
-    output [31:0] flashspi_stat_data,
-    input         flashspi_stat_ready,
+    output wire   flashspi_stat_valid,
+    output wire [31:0] flashspi_stat_data,
+    input wire    flashspi_stat_ready,
 
-    output [31:0]    m_mem_wdata,
-    output [7:2]     m_mem_waddr,
-    output           m_mem_wvalid,
-    input            m_mem_wready,
+    output wire [31:0] m_mem_wdata,
+    output wire [7:2] m_mem_waddr,
+    output wire      m_mem_wvalid,
+    input wire       m_mem_wready,
 
-    output [7:2]     m_mem_araddr,
-    output           m_mem_arvalid,
-    input            m_mem_arready,
+    output wire [7:2] m_mem_araddr,
+    output wire      m_mem_arvalid,
+    input wire       m_mem_arready,
         
-    input [31:0]     m_mem_rdata,
-    input            m_mem_rvalid,
-    output           m_mem_rready,
+    input wire [31:0] m_mem_rdata,
+    input wire       m_mem_rvalid,
+    output wire      m_mem_rready,
 
-    input   [3:0]    qphy_di,
-    output  [3:0]    qphy_do,
-    output  [3:0]    qphy_dt,
-    output           qphy_dncs,
-    output           qphy_clk
+    input wire [3:0]    qphy_di,
+    output wire [3:0]    qphy_do,
+    output wire [3:0]    qphy_dt,
+    output wire      qphy_dncs,
+    output wire      qphy_clk
 );
 
 assign flashspi_stat_valid  = 1'b1;
@@ -197,3 +198,5 @@ assign flashspi_cmd_ready  = !cmd_valid;
 
 
 endmodule
+
+`default_nettype wire

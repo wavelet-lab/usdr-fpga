@@ -3,24 +3,25 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module axis_pipeline_mover #(
   parameter WIDTH = 1,
   parameter DEEP  = 1,
   parameter DATA_INIT = 0,
   parameter DATA_DEF = 0
 )(
-  input clk,
-  input rst,
+  input wire clk,
+  input wire rst,
 
-  input              s_in_valid,
-  output             s_in_ready,
-  input  [WIDTH-1:0] s_in_data,
+  input wire         s_in_valid,
+  output wire        s_in_ready,
+  input wire [WIDTH-1:0] s_in_data,
 
-  output             m_out_valid,
-  input              m_out_ready,
-  output [WIDTH-1:0] m_out_data,
+  output wire        m_out_valid,
+  input wire         m_out_ready,
+  output wire [WIDTH-1:0] m_out_data,
 
-  output             move_valid
+  output wire        move_valid
 );
 
 genvar i;
@@ -64,3 +65,5 @@ end
 endgenerate
 
 endmodule
+
+`default_nettype wire

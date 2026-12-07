@@ -1,3 +1,4 @@
+`default_nettype none
 module usb2_core #(
     parameter        AL_BUS_WIDTH   = 12,
     parameter [15:0] USDR_PID       = 0,
@@ -13,73 +14,73 @@ module usb2_core #(
     parameter        TX_FE_DESCR_WIDTH = TX_TIMESTAMP_BITS + TX_SAMPLES_WIDTH + (TX_RAM_ADDR_WIDTH - DATA_BITS) + 2 * TX_EX_CORE
 )(
     // ULPI interface
-    input            phy_rst,
-    input            phy_clk,
+    input wire       phy_rst,
+    input wire       phy_clk,
 
-    output     [7:0] phy_do,
-    input      [7:0] phy_di,
-    output           phy_doe,
+    output wire [7:0] phy_do,
+    input wire [7:0] phy_di,
+    output wire      phy_doe,
 
-    input            phy_dir,
-    input            phy_nxt,
-    output           phy_stp,
+    input wire       phy_dir,
+    input wire       phy_nxt,
+    output wire      phy_stp,
 
 
-    input            clk,
-    input            rst,
+    input wire       clk,
+    input wire       rst,
 
     // AL interface
-    output [AL_BUS_WIDTH-1:2]      m_al_waddr,
-    output [31:0]                  m_al_wdata,
-    output                         m_al_wvalid,
-    input                          m_al_wready,
+    output wire [AL_BUS_WIDTH-1:2] m_al_waddr,
+    output wire [31:0]             m_al_wdata,
+    output wire                    m_al_wvalid,
+    input wire                     m_al_wready,
 
-    output [AL_BUS_WIDTH-1:2]      m_al_araddr,
-    output                         m_al_arvalid,
-    input                          m_al_arready,
+    output wire [AL_BUS_WIDTH-1:2] m_al_araddr,
+    output wire                    m_al_arvalid,
+    input wire                     m_al_arready,
 
-    input [31:0]                   m_al_rdata,
-    input                          m_al_rvalid,
-    output                         m_al_rready,
+    input wire [31:0]              m_al_rdata,
+    input wire                     m_al_rvalid,
+    output wire                    m_al_rready,
 
 
     // Notification/interrupr interface
-    input [31:0]                   s_evd_data,
-    input                          s_evd_last,
-    input                          s_evd_valid,
-    output                         s_evd_ready,
+    input wire [31:0]              s_evd_data,
+    input wire                     s_evd_last,
+    input wire                     s_evd_valid,
+    output wire                    s_evd_ready,
 
     // TX FIFO-RAM interface
-    input                          tx_nactive,
-    input                          fetx_mode_format,
-    output [63:0]                  fetx_stat,
+    input wire                     tx_nactive,
+    input wire                     fetx_mode_format,
+    output wire [63:0]             fetx_stat,
 
-    input [TX_RAM_ADDR_WIDTH:RAM_CHECK_BIT] txfe_out_rd_addr,
-    input [TX_TIMESTAMP_BITS-1:0]           txfe_out_rd_time,
+    input wire [TX_RAM_ADDR_WIDTH:RAM_CHECK_BIT] txfe_out_rd_addr,
+    input wire [TX_TIMESTAMP_BITS-1:0]      txfe_out_rd_time,
 
-    output                                  mem_tvalid,
-    input                                   mem_tready,
-    output  [TX_RAM_ADDR_WIDTH-1:DATA_BITS] mem_taddr,
-    output  [_DATA_BYTES*8-1:0]             mem_tdata,
-    output  [_DATA_BYTES-1:0]               mem_tkeep,
+    output wire                             mem_tvalid,
+    input wire                              mem_tready,
+    output wire [TX_RAM_ADDR_WIDTH-1:DATA_BITS] mem_taddr,
+    output wire  [_DATA_BYTES*8-1:0]        mem_tdata,
+    output wire  [_DATA_BYTES-1:0]          mem_tkeep,
 
-    output [TX_FE_DESCR_WIDTH-1:0]          m_usbs_burst_data,
-    output                                  m_usbs_burst_valid,
-    input                                   m_usbs_burst_ready,
-    input                                   m_usbs_burst_busy,
+    output wire [TX_FE_DESCR_WIDTH-1:0]     m_usbs_burst_data,
+    output wire                             m_usbs_burst_valid,
+    input wire                              m_usbs_burst_ready,
+    input wire                              m_usbs_burst_busy,
 
     // RX FIFO-RAM interface
-    output                                  s_axis_usbtx_tready,
-    input [31:0]                            s_axis_usbtx_tdata,
-    input                                   s_axis_usbtx_tlast,
-    input                                   s_axis_usbtx_tvalid,
-    input [3:0]                             s_axis_usbtx_tkeep,
+    output wire                             s_axis_usbtx_tready,
+    input wire [31:0]                       s_axis_usbtx_tdata,
+    input wire                              s_axis_usbtx_tlast,
+    input wire                              s_axis_usbtx_tvalid,
+    input wire [3:0]                        s_axis_usbtx_tkeep,
 
     // AUX signal
-    output          usb_bus_reset,
+    output wire     usb_bus_reset,
     
-    output [31:0]   usb_debug_p0,
-    output [31:0]   usb_debug_p1
+    output wire [31:0] usb_debug_p0,
+    output wire [31:0] usb_debug_p1
 );
 
 `include "axi_helpers.vh"
@@ -278,3 +279,5 @@ usb2_ulpi_usbeps  #(
 );
 
 endmodule
+
+`default_nettype wire

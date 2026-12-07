@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module event_fifo_gen #(
 	parameter EVENT_COUNT_BITS = 4,
 	parameter ADDR_WIDTH = 6,
@@ -13,33 +14,33 @@ module event_fifo_gen #(
 	parameter [1023:0] A_EVENT_ADDRS = 0,
 	parameter [1023:0] A_EVENT_LEN   = 0
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // Event notification
-    input      [AUX_WIDTH - 1:0]          s_evno_user,
-    input      [EVENT_COUNT_BITS - 1:0]   s_evno_data, 
-    input                                 s_evno_valid,
-    output                                s_evno_ready,
+    input wire [AUX_WIDTH - 1:0]          s_evno_user,
+    input wire [EVENT_COUNT_BITS - 1:0]   s_evno_data, 
+    input wire                            s_evno_valid,
+    output wire                           s_evno_ready,
 
     // Readback data
     output reg [ADDR_WIDTH - 1:2]         m_al_araddr,
     output reg                            m_al_arvalid,
-    input                                 m_al_arready,
-    input [DATA_WIDTH - 1:0]              m_al_rdata,
-    input                                 m_al_rvalid,
-    output                                m_al_rready,
+    input wire                            m_al_arready,
+    input wire [DATA_WIDTH - 1:0]         m_al_rdata,
+    input wire                            m_al_rvalid,
+    output wire                           m_al_rready,
 
     // FIFO out
     output reg                            m_evd_last,
     output reg [DATA_WIDTH - 1:0]         m_evd_data,
     output reg                            m_evd_valid,
-    input                                 m_evd_ready,
+    input wire                            m_evd_ready,
 
     // Event read confirmation
     output reg [EVENT_COUNT_BITS - 1:0]   m_cnfno_data,
     output reg                            m_cnfno_valid,
-    input                                 m_cnfno_ready
+    input wire                            m_cnfno_ready
 );
 
 // First packet in event
@@ -152,3 +153,4 @@ end
 
 endmodule
 
+`default_nettype wire

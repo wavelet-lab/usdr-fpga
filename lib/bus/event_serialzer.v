@@ -5,22 +5,23 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module event_serialzer #(
     parameter COUNT = 16,
     parameter COUNT_BITS = $clog2(COUNT),
     parameter PIPELINE = 1
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // Event source
-    input  [COUNT - 1:0]      sn_event_valid,
-    output [COUNT - 1:0]      sn_event_ready,
+    input wire  [COUNT - 1:0] sn_event_valid,
+    output wire [COUNT - 1:0] sn_event_ready,
 
     // Serialized event number
-    output [COUNT_BITS - 1:0] m_evno_data,
-    output                    m_evno_valid,
-    input                     m_evno_ready
+    output wire [COUNT_BITS - 1:0] m_evno_data,
+    output wire               m_evno_valid,
+    input wire                m_evno_ready
 );
 
 // Least bit has always higher priority
@@ -48,3 +49,4 @@ axis_opt_pipeline #(.WIDTH(COUNT_BITS), .PIPELINE(PIPELINE)) event_op (
 
 endmodule
 
+`default_nettype wire

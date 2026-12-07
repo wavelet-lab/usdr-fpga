@@ -72,6 +72,7 @@
 //   - DATA_WIDTH other than 32 is not supported (header byte lanes fixed).
 //   - EP0 / MCU control path not implemented (IN bulk endpoints only).
 //
+`default_nettype none
 module usb_fe_axis_rx #(
     parameter ULTRA_SCALE = 0,
     parameter RAM_WIDTH = 12,
@@ -94,41 +95,41 @@ module usb_fe_axis_rx #(
     parameter [63:0] AUX_BUS_IDX_TO_EP = 64'h0_f_e_d_c_b_a_9_8_7_6_5_4_3_2_1,
     parameter [63:0] AUX_BUS_EP_TO_IDX = 64'he_d_c_b_a_9_8_7_6_5_4_3_2_1_0_f
 ) (
-    input          clk,
-    input          reset,
+    input wire     clk,
+    input wire     reset,
 
-    output [RAM_WIDTH-1:RAM_FIFO_ALIGH]   mmfifo_addr,
-    output [DATA_WIDTH-1:0]               mmfifo_data,
-    output                                mmfifo_valid,
-    input                                 mmfifo_ready,
+    output wire [RAM_WIDTH-1:RAM_FIFO_ALIGH] mmfifo_addr,
+    output wire [DATA_WIDTH-1:0]          mmfifo_data,
+    output wire                           mmfifo_valid,
+    input wire                            mmfifo_ready,
 
     //Update interface format [ext][size][epaddr]
-    input                                                          updfifo_valid,
-    input [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]       updfifo_data,
-    output                                                         updfifo_ready,
+    input wire                                                     updfifo_valid,
+    input wire [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]  updfifo_data,
+    output wire                                                    updfifo_ready,
 
     output reg                                                     cnffifo_valid,
-    output     [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]  cnffifo_data,
-    input                                                          cnffifo_ready,
+    output wire [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]  cnffifo_data,
+    input wire                                                     cnffifo_ready,
 
     // TODO EP0 control IF for MCU handling
-    output [EP_WIDTH - 1:0]                   ep_addr,
-    input  [RAM_WIDTH-1:RAM_PARAGRAPH_WIDTH]  cfg_ep_ramoffset,
-    input  [RAM_WIDTH-2:RAM_PARAGRAPH_WIDTH]  cfg_ep_fifozsz,     // FIFO size
-    input  [MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH]  cfg_ep_size,        // EP maxsz
+    output wire [EP_WIDTH - 1:0]              ep_addr,
+    input wire [RAM_WIDTH-1:RAM_PARAGRAPH_WIDTH]  cfg_ep_ramoffset,
+    input wire [RAM_WIDTH-2:RAM_PARAGRAPH_WIDTH]  cfg_ep_fifozsz,     // FIFO size
+    input wire  [MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH]  cfg_ep_size,   // EP maxsz
 
-    output [EP_WIDTH - 1:0]                   ep_addr2,
-    input  [MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH]  cfg_ep_size2,       // EP maxsz
+    output wire [EP_WIDTH - 1:0]              ep_addr2,
+    input wire  [MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH]  cfg_ep_size2,  // EP maxsz
 
     // AXIS_M
-    input  [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_valid,
-    output [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_ready,
-    input  [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_last,
-    input  [AUX_BUS_RX * DATA_WIDTH - 1:0]    sn_axis_endpoint_rx_data,
-    input  [AUX_BUS_RX * 4 - 1:0]             sn_axis_endpoint_rx_keep,
+    input wire  [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_valid,
+    output wire [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_ready,
+    input wire  [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_last,
+    input wire [AUX_BUS_RX * DATA_WIDTH - 1:0]    sn_axis_endpoint_rx_data,
+    input wire  [AUX_BUS_RX * 4 - 1:0]        sn_axis_endpoint_rx_keep,
 
     // AXIS stall interface
-    input  [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_stall
+    input wire  [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_stall
 );
 
 // We need to monitor at least epmaxsz+8 space at FIFO before setting avail flag (to store DATA+LEN+ZDP)
@@ -425,3 +426,5 @@ always @(posedge clk) begin
 end
 
 endmodule
+
+`default_nettype wire

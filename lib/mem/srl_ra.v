@@ -9,6 +9,7 @@
 // supported FIFO DEEP
 // 16 or any multiple of 32 up to 256 (32, 64, 96, ..., 256)
 // maximum width 512 bits
+`default_nettype none
 module srl_ra #(
 	parameter         WIDTH = 32,
 	parameter         DEEP = 32,
@@ -273,17 +274,17 @@ module srl_ra #(
 	parameter [511:0] INIT_REG = 0,
 	parameter [511:0] RST_REG = 0
 )(
-	input                    clk,
-	input                    we,
-	input [IN_WIDTH - 1:0]   data_i,
+	input wire               clk,
+	input wire               we,
+	input wire [IN_WIDTH - 1:0] data_i,
 
-	input [DEEP_BITS - 1:0]  addr_i,
-	output [WIDTH - 1:0]     data_o,
-	input                    ce,
-	input                    rstq,
-	output [WIDTH - 1:0]     dataq_o,
+	input wire [DEEP_BITS - 1:0] addr_i,
+	output wire [WIDTH - 1:0] data_o,
+	input wire               ce,
+	input wire               rstq,
+	output wire [WIDTH - 1:0] dataq_o,
 	
-	output [WIDTH - 1:0]     datasrl_o
+	output wire [WIDTH - 1:0] datasrl_o
 );
 
 // Number of cascaded SRLC32E stages (1..8); stage s holds positions 32*s..32*s+31
@@ -487,3 +488,5 @@ end
 endgenerate
 
 endmodule
+
+`default_nettype wire

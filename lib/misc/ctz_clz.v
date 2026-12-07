@@ -48,15 +48,16 @@
 // priority chain. Vivado flattens either form well up to ~32 bits; the tree
 // uses ~25-30% fewer LUTs at 32/64 bits and is faster at 64 bits.
 //
+`default_nettype none
 module ctz_clz #(
     parameter BITS = 32,
     parameter CLZ  =  0,
     parameter LOG_BITS = (BITS > 1) ? $clog2(BITS) : 1,
     parameter ZERO_IF_NONE = 0
 ) (
-    input  [BITS-1:0]     data_i,
-    output [LOG_BITS-1:0] num_o,
-    output                zero_o
+    input wire [BITS-1:0]     data_i,
+    output wire [LOG_BITS-1:0] num_o,
+    output wire           zero_o
 );
 
 localparam F_BITS = 1 << LOG_BITS;
@@ -110,3 +111,5 @@ assign num_o  = ~zero_o              ? idx :
                 (BITS == F_BITS)     ? idx : BITS - 1;
 
 endmodule
+
+`default_nettype wire

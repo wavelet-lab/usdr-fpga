@@ -3,6 +3,7 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module pcie_rq_rc_al_mem #(
     parameter LOCAL_ADDR_WIDTH = 17,
     parameter REMOTE_ADDR_WIDTH = 32,
@@ -18,61 +19,61 @@ module pcie_rq_rc_al_mem #(
     parameter STAT_CNTR_WIDTH = 20,
     parameter PCIE_TAG_BITS = 5  //32 TAGs in total by default
 ) (
-    input                                      clk,
-    input                                      rst,
+    input wire                                 clk,
+    input wire                                 rst,
 
-    input                                      s_tcq_valid,
-    output                                     s_tcq_ready,
-    input [LOCAL_ADDR_WIDTH - 1:DATA_BITS]     s_tcq_laddr,
-    input [REMOTE_ADDR_WIDTH - 1:DATA_BITS]    s_tcq_raddr,
-    input [REQUEST_LEN_BITS - 1:DATA_BITS]     s_tcq_length,
-    input [MEM_TAG-1:0]                        s_tcq_tag,
+    input wire                                 s_tcq_valid,
+    output wire                                s_tcq_ready,
+    input wire [LOCAL_ADDR_WIDTH - 1:DATA_BITS] s_tcq_laddr,
+    input wire [REMOTE_ADDR_WIDTH - 1:DATA_BITS] s_tcq_raddr,
+    input wire [REQUEST_LEN_BITS - 1:DATA_BITS] s_tcq_length,
+    input wire [MEM_TAG-1:0]                   s_tcq_tag,
 
     // Request termination, s_tcq_ctag can be reused
     output reg                                 s_tcq_cvalid,
-    input                                      s_tcq_cready,
+    input wire                                 s_tcq_cready,
     output reg [MEM_TAG-1:0]                   s_tcq_ctag,
     //output reg                                 s_tcq_cok,
 
-    output                                     core_ready,
-    input [15:0]                               cfg_pcie_reqid,
-    input [1:0]                                cfg_pcie_attr,
-    input [5:0]                                pcie7s_tx_buf_av,
-    input [3:0]                                pcie_tfc_nph_av,
-    input [3:0]                                pcie_tfc_npd_av,
-    input [7:0]                                pcie_rq_tag0,
-    input                                      pcie_rq_tag_vld0,
-    input [7:0]                                pcie_rq_tag1,
-    input                                      pcie_rq_tag_vld1,
-    input [3:0]                                pcie_rq_tag_av,
+    output wire                                core_ready,
+    input wire [15:0]                          cfg_pcie_reqid,
+    input wire [1:0]                           cfg_pcie_attr,
+    input wire [5:0]                           pcie7s_tx_buf_av,
+    input wire [3:0]                           pcie_tfc_nph_av,
+    input wire [3:0]                           pcie_tfc_npd_av,
+    input wire [7:0]                           pcie_rq_tag0,
+    input wire                                 pcie_rq_tag_vld0,
+    input wire [7:0]                           pcie_rq_tag1,
+    input wire                                 pcie_rq_tag_vld1,
+    input wire [3:0]                           pcie_rq_tag_av,
 
     // AXIs PCIe RQ
-    input                                      m_axis_rq_tready,
+    input wire                                 m_axis_rq_tready,
     output reg [DATA_WIDTH_-1:0]               m_axis_rq_tdata,
     output reg [KEEP_WIDTH_-1:0]               m_axis_rq_tkeep,
     output reg                                 m_axis_rq_tlast,
     output reg                                 m_axis_rq_tvalid,
-    output     [USER_WIDTH_-1:0]               m_axis_rq_tuser,
+    output wire     [USER_WIDTH_-1:0]          m_axis_rq_tuser,
 
     // AXIS PCIe RC
-    output                                     s_axis_rc_tready,
-    input      [DATA_WIDTH_-1:0]               s_axis_rc_tdata,
-    input      [KEEP_WIDTH_-1:0]               s_axis_rc_tkeep,
-    input                                      s_axis_rc_tlast,
-    input                                      s_axis_rc_tvalid,
-    input      [USER_WIDTH_-1:0]               s_axis_rc_tuser,
+    output wire                                s_axis_rc_tready,
+    input wire [DATA_WIDTH_-1:0]               s_axis_rc_tdata,
+    input wire [KEEP_WIDTH_-1:0]               s_axis_rc_tkeep,
+    input wire                                 s_axis_rc_tlast,
+    input wire                                 s_axis_rc_tvalid,
+    input wire [USER_WIDTH_-1:0]               s_axis_rc_tuser,
 
     //FIFO
     output reg [LOCAL_ADDR_WIDTH-1:DATA_BITS]  m_al_wraddr,
-    output     [DATA_WIDTH_-1:0]               m_al_wdata,
-    output                                     m_al_wvalid,
+    output wire     [DATA_WIDTH_-1:0]          m_al_wdata,
+    output wire                                m_al_wvalid,
     output reg  [MEM_TAG-1:0]                  m_al_wtag,    // The same tag as in s_tcq_tag
-    input                                      m_al_wready,
+    input wire                                 m_al_wready,
 
-    output                                     stat_notlp, // There's no non-posted TLP in the fly
-    output [STAT_CNTR_WIDTH-1:0]               stat_cpl_nodata,
+    output wire                                stat_notlp, // There's no non-posted TLP in the fly
+    output wire [STAT_CNTR_WIDTH-1:0]          stat_cpl_nodata,
     
-    input [3:0]                                extra_data
+    input wire [3:0]                           extra_data
 );
 
 localparam DELAYED_FREE_TAG = ULTRA_SCALE_CLI_TAG && ULTRA_SCALE;
@@ -481,3 +482,5 @@ ila_3 ila_3(
 `endif
 
 endmodule
+
+`default_nettype wire

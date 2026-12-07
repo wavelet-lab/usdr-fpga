@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module axis_fifo #(
 	parameter         WIDTH = 32,
 	parameter         DEEP = 32,
@@ -271,20 +272,20 @@ module axis_fifo #(
 	parameter [511:0] INIT_POS255 = 0,
 	parameter [511:0] INIT_REG = 0
 ) (
-  input                            clk,
-  input                            rst,
+  input wire                       clk,
+  input wire                       rst,
 
-  input [WIDTH-1:0]                s_rx_tdata,
-  input                            s_rx_tvalid,
-  output                           s_rx_tready,
+  input wire [WIDTH-1:0]           s_rx_tdata,
+  input wire                       s_rx_tvalid,
+  output wire                      s_rx_tready,
 
-  output [WIDTH-1:0]               m_tx_tdata,
-  output                           m_tx_tvalid,
-  input                            m_tx_tready,
+  output wire [WIDTH-1:0]          m_tx_tdata,
+  output wire                      m_tx_tvalid,
+  input wire                       m_tx_tready,
 
-  output [DEEP_BITS-1+EXTRA_REG:0] fifo_used,
-  output                           fifo_full,
-  output                           fifo_empty
+  output wire [DEEP_BITS-1+EXTRA_REG:0] fifo_used,
+  output wire                      fifo_full,
+  output wire                      fifo_empty
 );
 
 wire [WIDTH-1:0]     srl_data;
@@ -618,4 +619,4 @@ end
 
 endmodule
 
-
+`default_nettype wire

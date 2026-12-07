@@ -3,6 +3,7 @@
 // Copyright 2022-2026 Wavelet Lab
 //
 //
+`default_nettype none
 module xlnx_startup_mmcm #(
     parameter [0:0] PCIE_INIT_ONLY = 1'b0,
     parameter [0:0] USB2_INIT_ONLY = 1'b0,
@@ -11,23 +12,23 @@ module xlnx_startup_mmcm #(
     parameter [0:0] DEBUG          = 1,
     parameter       DELTA_RESET    = 1
 )(
-    input  cfg_reset,
-    input  cfg_mclk,
-    output startup_mode_pcie,
+    input wire cfg_reset,
+    input wire cfg_mclk,
+    output wire startup_mode_pcie,
 
-    output pipe_mmcm_rst_n,
+    output wire pipe_mmcm_rst_n,
 
-    input  usb2_clk_ready,
-    input  pipe_mmcm_lock_out,
-    input  pipe_mmcm_clk_instopped,
+    input wire usb2_clk_ready,
+    input wire pipe_mmcm_lock_out,
+    input wire pipe_mmcm_clk_instopped,
 
-    output brng_usb_logic_reset,
-    output brng_phy_nrst,
+    output wire brng_usb_logic_reset,
+    output wire brng_phy_nrst,
 
-    output brng_usb_user_reset,
-    output usb2_fsm_done,
+    output wire brng_usb_user_reset,
+    output wire usb2_fsm_done,
 
-    output [4:0] debug_state
+    output wire [4:0] debug_state
 );
 
 // Bring up PCIe/USB selection FSM
@@ -156,3 +157,5 @@ assign brng_usb_user_reset  = brng_usb_user_reset_r;
 assign usb2_fsm_done        = fsm_usb2_reinit == FUR_END;
 
 endmodule
+
+`default_nettype wire

@@ -12,6 +12,7 @@
 // not waiting for ready. To be complaint with AXI-S it's required to have 2 streams: request and data, but
 // we combined in one for simplicity
 
+`default_nettype none
 module alrd_mux_axis #(
     parameter DATA_BITS     = 2,
     parameter DATA_WIDTH    = 8<<DATA_BITS,
@@ -22,22 +23,22 @@ module alrd_mux_axis #(
     parameter ID_WIDTH      = 1,
     parameter INVALID_DATA  = 32'hffff_ffff
 )(
-    input                                 clk,
-    input                                 rst,
+    input wire                            clk,
+    input wire                            rst,
 
-    input  [ADDR_WIDTH - 1:DATA_BITS]     s_al_araddr,
-    input                                 s_al_arvalid,
-    input  [ID_WIDTH - 1:0]               s_al_arid,
-    output                                s_al_arready,
+    input wire [ADDR_WIDTH - 1:DATA_BITS]     s_al_araddr,
+    input wire                            s_al_arvalid,
+    input wire  [ID_WIDTH - 1:0]          s_al_arid,
+    output wire                           s_al_arready,
 
-    output [DATA_WIDTH - 1:0]             s_al_rdata,
-    output                                s_al_rvalid,
-    output [ID_WIDTH - 1:0]               s_al_rid,
-    input                                 s_al_rready,
+    output wire [DATA_WIDTH - 1:0]        s_al_rdata,
+    output wire                           s_al_rvalid,
+    output wire [ID_WIDTH - 1:0]          s_al_rid,
+    input wire                            s_al_rready,
 
-    output [ADDR_TOTAL - 1:0]             sn_readback_ready,
-    input  [ADDR_TOTAL - 1:0]             sn_readback_valid,
-    input  [DATA_WIDTH*ADDR_TOTAL - 1:0]  sn_readback_data
+    output wire [ADDR_TOTAL - 1:0]        sn_readback_ready,
+    input wire  [ADDR_TOTAL - 1:0]        sn_readback_valid,
+    input wire [DATA_WIDTH*ADDR_TOTAL - 1:0]  sn_readback_data
 );
 
 // Stage 0: Address latch
@@ -89,3 +90,4 @@ axis_opt_pipeline #(.WIDTH(DATA_WIDTH + ID_WIDTH), .PIPELINE(PIPELINE_DATA > 0),
 
 endmodule
 
+`default_nettype wire

@@ -10,6 +10,7 @@
 // (DEEP + EXTRA_REG words) is reached the head packet starts streaming out
 // so the FIFO never blocks. Without ALLOW_ON_FULL a packet longer than the
 // capacity can never complete and hangs the FIFO.
+`default_nettype none
 module axis_fifo_pkt #(
     parameter         WIDTH = 32,
     parameter         DEEP = 32,
@@ -18,22 +19,22 @@ module axis_fifo_pkt #(
     parameter   [0:0] PASSTHROUGH = 1'b0,
     parameter   [0:0] ALLOW_ON_FULL = 1'b1
 )(
-  input                            clk,
-  input                            rst,
+  input wire                       clk,
+  input wire                       rst,
 
-  input [WIDTH-1:0]                s_rx_tdata,
-  input                            s_rx_tvalid,
-  input                            s_rx_tlast,
-  output                           s_rx_tready,
+  input wire [WIDTH-1:0]           s_rx_tdata,
+  input wire                       s_rx_tvalid,
+  input wire                       s_rx_tlast,
+  output wire                      s_rx_tready,
 
-  output [WIDTH-1:0]               m_tx_tdata,
-  output                           m_tx_tvalid,
-  output                           m_tx_tlast,
-  input                            m_tx_tready,
+  output wire [WIDTH-1:0]          m_tx_tdata,
+  output wire                      m_tx_tvalid,
+  output wire                      m_tx_tlast,
+  input wire                       m_tx_tready,
 
-  output [DEEP_BITS-1+EXTRA_REG:0] fifo_used,
-  output                           fifo_full,
-  output                           fifo_empty
+  output wire [DEEP_BITS-1+EXTRA_REG:0] fifo_used,
+  output wire                      fifo_full,
+  output wire                      fifo_empty
 );
 
 wire fifo_tx_tready;
@@ -99,3 +100,4 @@ axis_fifo #(.WIDTH(WIDTH + 1), .DEEP(DEEP), .EXTRA_REG(EXTRA_REG)) fifo (
 
 endmodule
 
+`default_nettype wire

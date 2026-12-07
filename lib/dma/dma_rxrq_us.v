@@ -32,6 +32,7 @@
 //   - At most 31 complete DMA buffers may wait for transfer (32-entry
 //     fill-progress table): size the front-end FIFO to <= 30 bursts.
 //
+`default_nettype none
 module dma_rxrq_us #(
     parameter BUFFER_SIZE_BITS = 16,
     parameter BUFFER_BURST_BITS = 6,
@@ -44,72 +45,72 @@ module dma_rxrq_us #(
     //    REMOTE_ADDR_WIDTH should be set > 32 to make use of the high part
     parameter DMA_ADDR64 = 0
 )(
-    input                     clk,
-    input                     rst,
+    input wire                clk,
+    input wire                rst,
 
-    input [7:0]               s_al_waddr,
-    input [31:0]              s_al_wdata,
-    input                     s_al_wvalid,
-    output                    s_al_wready,
+    input wire [7:0]          s_al_waddr,
+    input wire [31:0]         s_al_wdata,
+    input wire                s_al_wvalid,
+    output wire               s_al_wready,
 
     // RXDMA control channel
-    input [2:0]               axis_control_data,
-    input                     axis_control_valid,
-    output                    axis_control_ready,
+    input wire [2:0]          axis_control_data,
+    input wire                axis_control_valid,
+    output wire               axis_control_ready,
 
     // Buffer confirmation channel
-    input                     axis_confirm_valid,
-    output                    axis_confirm_ready,
+    input wire                axis_confirm_valid,
+    output wire               axis_confirm_ready,
 
     // RXDMA debug stat output
-    output [31:0]             axis_stat_data,
-    output                    axis_stat_valid,
-    input                     axis_stat_ready,
+    output wire [31:0]        axis_stat_data,
+    output wire               axis_stat_valid,
+    input wire                axis_stat_ready,
 
     // Bursts & Buffers status (effectively 64-bit register)
-    output [31:0]             axis_fburts_data,
-    output                    axis_fburts_valid,
-    input                     axis_fburts_ready,
-    output [31:0]             axis_fbuffs_data,
-    output                    axis_fbuffs_valid,
-    input                     axis_fbuffs_ready,
+    output wire [31:0]        axis_fburts_data,
+    output wire               axis_fburts_valid,
+    input wire                axis_fburts_ready,
+    output wire [31:0]        axis_fbuffs_data,
+    output wire               axis_fbuffs_valid,
+    input wire                axis_fbuffs_ready,
 
     // Interrupt Data (+OVF in mix mode)
-    input                     int_ready,
+    input wire                int_ready,
     output reg                int_valid,
 
-    output                    stat_cnf_ready,
-    input                     stat_cnf_valid,
+    output wire               stat_cnf_ready,
+    input wire                stat_cnf_valid,
 
-    input                     inplace_cnf_enabled,
+    input wire                inplace_cnf_enabled,
     output reg                inplace_cnf_valid,
-    input                     inplace_cnf_ready,
+    input wire                inplace_cnf_ready,
 
     output reg                rx_streamingready,
-    output                    rx_dmaactive,
+    output wire               rx_dmaactive,
 
-    input [1:0]               cfg_max_payload_sz,
-    input [5:0]               fe_stat,
+    input wire [1:0]          cfg_max_payload_sz,
+    input wire [5:0]          fe_stat,
 
     output reg                                       m_tcq_valid,
-    input                                            m_tcq_ready,
+    input wire                                       m_tcq_ready,
     output reg [BUFFER_SIZE_BITS - 1:DATA_BITS]      m_tcq_laddr,
     output reg [REMOTE_ADDR_WIDTH - 1:DATA_BITS]     m_tcq_raddr,
     output reg [BUFFER_BURST_BITS - 1 + 3:DATA_BITS] m_tcq_length,
-    output     [MEM_TAG-1:0]                         m_tcq_tag,
+    output wire     [MEM_TAG-1:0]                    m_tcq_tag,
 
-    input                                            m_tcq_cvalid,
-    output                                           m_tcq_cready,
-    input [MEM_TAG-1:0]                              m_tcq_ctag,
+    input wire                                       m_tcq_cvalid,
+    output wire                                      m_tcq_cready,
+    input wire [MEM_TAG-1:0]                         m_tcq_ctag,
 
     // Burst IF to FE
-    output                          fifo_burst_release,
-    output                          fifo_burst_rst,       // FE burst logic reset
-    input                           fifo_burst_rst_ack,   // FE is in reset (synchronized back)
-    input  [BUFFER_SIZE_BITS - 6:0] fifo_burst_avail_z,
-    input                           fifo_burst_skip,
-    input                           fifo_burst_fill,
-    input                           fifo_burst_mlowmrk
+    output wire                     fifo_burst_release,
+    output wire                     fifo_burst_rst,       // FE burst logic reset
+    input wire                      fifo_burst_rst_ack,   // FE is in reset (synchronized back)
+    input wire [BUFFER_SIZE_BITS - 6:0] fifo_burst_avail_z,
+    input wire                      fifo_burst_skip,
+    input wire                      fifo_burst_fill,
+    input wire                      fifo_burst_mlowmrk
 );
 
 // Number of DMA buffers
@@ -563,3 +564,5 @@ assign axis_stat_data[31:DMA_BUF_BITS+25] = { rx_streamingready, dma_en };
 
 
 endmodule
+
+`default_nettype wire

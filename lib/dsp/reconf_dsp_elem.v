@@ -3,6 +3,7 @@
 // Copyright 2022-2025 Wavelet Lab
 //
 //
+`default_nettype none
 module reconf_dsp_elem #(
 	parameter CHANS = 1,
 	parameter WIDTH = 16,
@@ -28,48 +29,48 @@ module reconf_dsp_elem #(
 	parameter MUX_FB_WIDTH = 48, // P feedback width with MUX_BITS > 0 (dsp48e*_pipeline FB_WIDTH)
 	parameter MUX_CW = (MUX_BITS > 0) ? MUX_BITS : 1
 )(
-	input rst,
-	input clk,
+	input wire rst,
+	input wire clk,
 
 	// Data stream input
-	input [WIDTH * CHANS - 1:0]        din_data,
-	input                              din_valid,
-	output                             din_ready,
+	input wire [WIDTH * CHANS - 1:0]   din_data,
+	input wire                         din_valid,
+	output wire                        din_ready,
 
 	// Data stream output
-	output  [OWIDTH * CHANS - 1:0]     dout_data,
-	output  [MUX_CW - 1:0]             dout_chan,  // channel of dout_data (MUX_BITS > 0)
-	output                             dout_valid,
-	input                              dout_ready,
+	output wire [OWIDTH * CHANS - 1:0]     dout_data,
+	output wire  [MUX_CW - 1:0]        dout_chan,  // channel of dout_data (MUX_BITS > 0)
+	output wire                        dout_valid,
+	input wire                         dout_ready,
 
 	// Const / Data stream
-	input [WIDTH_B * CHANS - 1:0]      dbin_data,
+	input wire [WIDTH_B * CHANS - 1:0] dbin_data,
 	//input                            dbin_valid
 
 	// PCIN / PCOUT cascase
-	input [WIDTH_P * CHANS - 1:0]  pcin_data,
-	output [WIDTH_P * CHANS - 1:0] pcout_data,
+	input wire [WIDTH_P * CHANS - 1:0] pcin_data,
+	output wire [WIDTH_P * CHANS - 1:0] pcout_data,
 
 	// Execution / control / configuration
-	input [FIFO_PA_BITS-1:0]       exe_faa,  // Address from PA stack register file
-	input [FIFO_PD_BITS-1:0]       exe_fad,  // Address from PD stack register file
-	input [FIFO_PF_BITS-1:0]       exe_fac,  // Address from PC stack register file
-	input                          exe_pa_l, // Load din_data into PA stack register
-	input                          exe_pd_l, // Load din_data into PD stack register
-	input                          exe_pc_l, // Load din_data into PC stack register
-	input                          exe_pi_r, // Signal to consume ( put ready )
-	input                          exe_pp_l, // Push data signal to the next stage
-	input [CMD_WIDTH-1:0]          exe_cmd,
-	input [MUX_CW-1:0]             exe_sel_ad, // delay-line offset for PA/PD: PADL ? '1 : ~channel (MUX_BITS > 0)
-	input [MUX_CW-1:0]             exe_sel_c,  // delay-line offset for PC:    PCL  ? '1 : ~channel
-	input                          exe_cfg_omux,
+	input wire [FIFO_PA_BITS-1:0]  exe_faa,  // Address from PA stack register file
+	input wire [FIFO_PD_BITS-1:0]  exe_fad,  // Address from PD stack register file
+	input wire [FIFO_PF_BITS-1:0]  exe_fac,  // Address from PC stack register file
+	input wire                     exe_pa_l, // Load din_data into PA stack register
+	input wire                     exe_pd_l, // Load din_data into PD stack register
+	input wire                     exe_pc_l, // Load din_data into PC stack register
+	input wire                     exe_pi_r, // Signal to consume ( put ready )
+	input wire                     exe_pp_l, // Push data signal to the next stage
+	input wire [CMD_WIDTH-1:0]     exe_cmd,
+	input wire [MUX_CW-1:0]        exe_sel_ad, // delay-line offset for PA/PD: PADL ? '1 : ~channel (MUX_BITS > 0)
+	input wire [MUX_CW-1:0]        exe_sel_c,  // delay-line offset for PC:    PCL  ? '1 : ~channel
+	input wire                     exe_cfg_omux,
 
-	input                          exe_cin_ready,
-	output                         exe_cout_ready,
+	input wire                     exe_cin_ready,
+	output wire                    exe_cout_ready,
 
-    output                         exe_ready, // 1 -- means command accepted and PC need to be updated
+    output wire                    exe_ready, // 1 -- means command accepted and PC need to be updated
 
-	output                         alarm_ovf
+	output wire                    alarm_ovf
 );
 
 // Overall pipeline stages
@@ -540,3 +541,4 @@ endgenerate
 
 endmodule
 
+`default_nettype wire

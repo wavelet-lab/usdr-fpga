@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module dc_estimator #(
     parameter CHANS = 4,
     parameter IN_WIDTH = 12,
@@ -12,14 +13,14 @@ module dc_estimator #(
     parameter ACC_WIDTH = 8,
     parameter CNT_WIDTH = 4
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input [IN_WIDTH * CHANS - 1:0]    in_data,
-    input                             in_valid,
-    input [ACC_WIDTH - 1:0]           in_acc,
+    input wire [IN_WIDTH * CHANS - 1:0] in_data,
+    input wire                        in_valid,
+    input wire [ACC_WIDTH - 1:0]      in_acc,
 
-    output     [OUT_WIDTH * CHANS - 1:0]    out_data,
+    output wire [OUT_WIDTH * CHANS - 1:0]    out_data,
     output reg [CNT_WIDTH - 1:0]            out_cnt
 );
 
@@ -70,3 +71,5 @@ endgenerate
 
 
 endmodule
+
+`default_nettype wire

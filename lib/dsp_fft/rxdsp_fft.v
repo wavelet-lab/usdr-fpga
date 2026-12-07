@@ -1,31 +1,32 @@
+`default_nettype none
 module rxdsp_fft #(
   parameter BUFFER_SIZE_ADDR = 16,
   parameter TIME_BITS = 32,
   parameter DATA_WIDTH = 12,
   parameter PIPELINED = 0
 )(
-  input                         clk,
-  input                         reset,
+  input wire                    clk,
+  input wire                    reset,
 
-  input [BUFFER_SIZE_ADDR-1:0]  cfg_bsz,
-  input                         dspcmd_valid,
-  output                        dspcmd_ready,
-  input [31:0]                  dspcmd_data,
+  input wire [BUFFER_SIZE_ADDR-1:0] cfg_bsz,
+  input wire                    dspcmd_valid,
+  output wire                   dspcmd_ready,
+  input wire [31:0]             dspcmd_data,
 
-  input [DATA_WIDTH-1:0]        in_ai,
-  input [DATA_WIDTH-1:0]        in_aq,
-  input [DATA_WIDTH-1:0]        in_bi,
-  input [DATA_WIDTH-1:0]        in_bq,
-  input                         in_valid,
-  output                        in_ready,
-  input                         in_last,
-  input [TIME_BITS-1:0]         in_time,
+  input wire [DATA_WIDTH-1:0]   in_ai,
+  input wire [DATA_WIDTH-1:0]   in_aq,
+  input wire [DATA_WIDTH-1:0]   in_bi,
+  input wire [DATA_WIDTH-1:0]   in_bq,
+  input wire                    in_valid,
+  output wire                   in_ready,
+  input wire                    in_last,
+  input wire [TIME_BITS-1:0]    in_time,
 
-  output [63:0]                 dsp_data,
-  output                        dsp_valid,
-  output                        dsp_last,
-  output [7:0]                  dsp_keep,
-  output [BUFFER_SIZE_ADDR-1:3] dsp_waddr
+  output wire [63:0]            dsp_data,
+  output wire                   dsp_valid,
+  output wire                   dsp_last,
+  output wire [7:0]             dsp_keep,
+  output wire [BUFFER_SIZE_ADDR-1:3] dsp_waddr
 );
 
 
@@ -239,3 +240,4 @@ assign dspcmd_ready = 1'b1;
 
 endmodule
 
+`default_nettype wire

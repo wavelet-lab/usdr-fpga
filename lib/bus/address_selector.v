@@ -3,6 +3,7 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module address_selector #(
     parameter ADDR_WIDTH = 32,
     parameter ADDR_ALIGN = 32,
@@ -11,9 +12,9 @@ module address_selector #(
     parameter COUNT = 1,
     parameter COUNT_BITS = $clog2(COUNT)
 ) (
-    input  [ADDR_WIDTH-1:0] addr,
-    output [COUNT_BITS-1:0] selector,
-    output                  nmatch
+    input wire [ADDR_WIDTH-1:0] addr,
+    output wire [COUNT_BITS-1:0] selector,
+    output wire             nmatch
 );
 
 wire [COUNT - 1:0] mask_comb;
@@ -26,3 +27,4 @@ ctz_clz #(.BITS(COUNT)) ctz_arddr_i(.data_i(mask_comb), .num_o(selector), .zero_
 
 endmodule
 
+`default_nettype wire

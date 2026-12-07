@@ -1,3 +1,4 @@
+`default_nettype none
 module usb_rom_descriptors #(
     parameter         REQ_WIDTH = 8,
     parameter [15:0]  USDR_PID = 0,
@@ -37,18 +38,18 @@ module usb_rom_descriptors #(
     parameter [127:0] ROM_USB_1f = 128'hcccccccccccccccccccccccccccccccc, //00
     parameter         LAST = 0
 )(
-    input clk,
-    input reset,
+    input wire clk,
+    input wire reset,
 
-    input                 req_valid,
-    input [REQ_WIDTH-1:0] req_data,
-    input                 req_par,
+    input wire            req_valid,
+    input wire [REQ_WIDTH-1:0] req_data,
+    input wire            req_par,
 
-    output                out_valid,
-    output [7:0]          out_data,
-    output                out_last,
+    output wire           out_valid,
+    output wire [7:0]     out_data,
+    output wire           out_last,
     output reg            out_nomatch,
-    input                 out_ready
+    input wire            out_ready
 );
 
 // Descriptots ROM
@@ -154,3 +155,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

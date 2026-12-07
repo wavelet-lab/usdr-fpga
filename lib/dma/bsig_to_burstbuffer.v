@@ -7,6 +7,7 @@
 //
 // Based on 3 ASYNC signals we reconstruct burst cnfiguration
 //
+`default_nettype none
 module bsig_to_burstbuffer #(
   parameter MAX_BUSRTS_BITS    = 5,
   parameter MAX_BUSRTS         = 1 << MAX_BUSRTS_BITS, // Maximum number of bursts in a buffer
@@ -16,27 +17,27 @@ module bsig_to_burstbuffer #(
   parameter DATA_BITS          = 4,       // Minimum transfer burst 3 - 64bits; 4 - 128bits; 5 - 256bits
   parameter _TBUFFER_WIDTH     = BUFFER_SIZE_BITS + MAX_BUSRTS_BITS
 )(
-    input                                clk,
-    input                                dma_en,
+    input wire                           clk,
+    input wire                           dma_en,
 
     // cfg
-    input [1:0]                          cfg_max_payload_sz, // 128b / 256b / 512b / 1024b
-    input                                cfg_dis_lowwmrk,
-    input [MAX_BUSRTS_BITS-1:0]          cfg_buff_brst_z,
-    input [BUFFER_SIZE_BITS-1:DATA_BITS] cfg_brst_words_z,
+    input wire [1:0]                     cfg_max_payload_sz, // 128b / 256b / 512b / 1024b
+    input wire                           cfg_dis_lowwmrk,
+    input wire [MAX_BUSRTS_BITS-1:0]     cfg_buff_brst_z,
+    input wire [BUFFER_SIZE_BITS-1:DATA_BITS] cfg_brst_words_z,
 
     // BUSRT pulses
-    input                                fifo_burst_skip,
-    input                                fifo_burst_fill,
-    input                                fifo_burst_mlowmrk, //Signaled when burst filled with cfg_max_payload_sz
+    input wire                           fifo_burst_skip,
+    input wire                           fifo_burst_fill,
+    input wire                           fifo_burst_mlowmrk, //Signaled when burst filled with cfg_max_payload_sz
 
-    output                               tbuffer_valid,     // Buffer update stats
-    output                               tbuffer_last,      // Last update for this buffer
-    output [_TBUFFER_WIDTH:DATA_BITS]    tbuffer_data,      // Number of bytes filled in current buffer
+    output wire                          tbuffer_valid,     // Buffer update stats
+    output wire                          tbuffer_last,      // Last update for this buffer
+    output wire [_TBUFFER_WIDTH:DATA_BITS]    tbuffer_data, // Number of bytes filled in current buffer
     
-    output                                     tburst_valid,     // 
-    output                                     tburst_last,      // Last burst in complete buffer
-    output [MAX_BUFF_SKIP_BITS+MAX_BUSRTS-1:0] tburst_data       // fillstatus & skipped count
+    output wire                                tburst_valid,     // 
+    output wire                                tburst_last,      // Last burst in complete buffer
+    output wire [MAX_BUFF_SKIP_BITS+MAX_BUSRTS-1:0] tburst_data  // fillstatus & skipped count
 );
 
 // Signal generation
@@ -140,3 +141,5 @@ assign tburst_data   = { buff_skiped, nxt_buff_status };
 
 
 endmodule
+
+`default_nettype wire

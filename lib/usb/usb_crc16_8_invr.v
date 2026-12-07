@@ -4,11 +4,12 @@
 //  d in: 15-msb, 0-lsb
 //  crc:  reflected and inverted
 
+`default_nettype none
 module usb_crc16_8_invr(
-    input [7:0]   d,
-    input [15:0]  crci,
-    output [15:0] crco,
-    output        ok
+    input wire [7:0] d,
+    input wire [15:0] crci,
+    output wire [15:0] crco,
+    output wire   ok
 );
 wire [15:0] c = ~crci;
 wire [15:0] crc;
@@ -35,3 +36,5 @@ assign crco = ~crc;
 assign ok = (crc == 16'hb001);
 
 endmodule
+
+`default_nettype wire

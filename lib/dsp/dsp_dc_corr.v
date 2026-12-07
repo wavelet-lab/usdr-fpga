@@ -1,20 +1,21 @@
+`default_nettype none
 module dsp_dc_corr #(
     parameter AVG_BITS = 21,
     parameter CHANS    = 2,
     parameter WIDTH    = 12
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input                            cfg_dc_corr_en,
+    input wire                       cfg_dc_corr_en,
 
-    input [WIDTH * CHANS - 1:0]      in_data,
-    input                            in_valid,
+    input wire [WIDTH * CHANS - 1:0] in_data,
+    input wire                       in_valid,
 
     output reg [WIDTH * CHANS - 1:0] out_data,
     output reg                       out_valid,
 
-    output [WIDTH * CHANS - 1:0]     corr_data
+    output wire [WIDTH * CHANS - 1:0] corr_data
 );
 
 reg [AVG_BITS:0]              wnd_counter;
@@ -69,3 +70,5 @@ endgenerate
 
 
 endmodule
+
+`default_nettype wire

@@ -95,6 +95,7 @@
 //   - EP0 / MCU control path not implemented (OUT bulk endpoints only;
 //     the setup flag of the header is ignored).
 //
+`default_nettype none
 module usb_fe_axis_tx #(
     parameter ULTRA_SCALE = 1,
     parameter RAM_WIDTH = 12,
@@ -114,42 +115,42 @@ module usb_fe_axis_tx #(
     parameter [63:0] AUX_BUS_IDX_TO_EP = 64'h0_f_e_d_c_b_a_9_8_7_6_5_4_3_2_1,
     parameter [63:0] AUX_BUS_EP_TO_IDX = 64'he_d_c_b_a_9_8_7_6_5_4_3_2_1_0_f
 ) (
-    input          clk,
-    input          reset,
+    input wire     clk,
+    input wire     reset,
 
-    output [RAM_WIDTH-1:RAM_FIFO_ALIGH]   mmfifo_addr,
-    output                                mmfifo_valid,
-    output                                mmfifo_tag,
-    input                                 mmfifo_ready,
+    output wire [RAM_WIDTH-1:RAM_FIFO_ALIGH] mmfifo_addr,
+    output wire                           mmfifo_valid,
+    output wire                           mmfifo_tag,
+    input wire                            mmfifo_ready,
 
-    output                       mmfifo_rb_ready,
-    input                        mmfifo_rb_valid,
-    input [DATA_WIDTH-1:0]       mmfifo_rb_data,
-    input                        mmfifo_rb_tag,
+    output wire                  mmfifo_rb_ready,
+    input wire                   mmfifo_rb_valid,
+    input wire [DATA_WIDTH-1:0]  mmfifo_rb_data,
+    input wire                   mmfifo_rb_tag,
 
     // usb2_tran_if -> frontend messages: {len[8:0], ep[4:0]} (see above)
-    input                                                          updfifo_valid,
-    input [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]       updfifo_data,
-    output                                                         updfifo_ready,
+    input wire                                                     updfifo_valid,
+    input wire [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]  updfifo_data,
+    output wire                                                    updfifo_ready,
 
     // frontend -> usb2_tran_if messages: {DW freed - 1, ep[4:0]}
     output reg                                                     cnffifo_valid,
-    output     [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]  cnffifo_data,
-    input                                                          cnffifo_ready,
+    output wire [EP_WIDTH + MAX_EPSZ_WIDTH - RAM_FIFO_ALIGH - 1:0]  cnffifo_data,
+    input wire                                                     cnffifo_ready,
 
     // endpoint configuration of ep_addr ({dir = 0, ep[3:0]})
-    output [EP_WIDTH - 1:0]                   ep_addr,
-    input  [RAM_WIDTH-1:RAM_PARAGRAPH_WIDTH]  cfg_ep_ramoffset,   // ring offset, paragraphs
-    input  [RAM_WIDTH-2:RAM_PARAGRAPH_WIDTH]  cfg_ep_fifozsz,     // ring size - 1, paragraphs
-    input  [MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH]  cfg_ep_size,        // max packet DW - 1 (unused)
+    output wire [EP_WIDTH - 1:0]              ep_addr,
+    input wire [RAM_WIDTH-1:RAM_PARAGRAPH_WIDTH]  cfg_ep_ramoffset,   // ring offset, paragraphs
+    input wire [RAM_WIDTH-2:RAM_PARAGRAPH_WIDTH]  cfg_ep_fifozsz,     // ring size - 1, paragraphs
+    input wire  [MAX_EPSZ_WIDTH-1:RAM_FIFO_ALIGH]  cfg_ep_size,   // max packet DW - 1 (unused)
 
     // AXI-S master per stream (last / data / keep shared)
-    input  [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_busy,  // do not start a packet
-    output [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_valid,
-    input  [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_ready,
-    output                                    m_axis_endpoint_tx_last,
-    output [DATA_WIDTH-1:0]                   m_axis_endpoint_tx_data,
-    output [4-1:0]                            m_axis_endpoint_tx_keep
+    input wire  [AUX_BUS_TX-1:0]              mn_axis_endpoint_tx_busy,  // do not start a packet
+    output wire [AUX_BUS_TX-1:0]              mn_axis_endpoint_tx_valid,
+    input wire  [AUX_BUS_TX-1:0]              mn_axis_endpoint_tx_ready,
+    output wire                               m_axis_endpoint_tx_last,
+    output wire [DATA_WIDTH-1:0]              m_axis_endpoint_tx_data,
+    output wire [4-1:0]                       m_axis_endpoint_tx_keep
 );
 
 localparam MAX_ENDPOINT_SZ_WIDTH = MAX_EPSZ_WIDTH - 1;
@@ -401,3 +402,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

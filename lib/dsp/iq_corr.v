@@ -59,22 +59,23 @@
 //          /                                   \
 //   Q ----+--------------[reg]------ * AMP_Q --(+)--[reg]-- Q'
 //
+`default_nettype none
 module iq_corr #(
     parameter WIDTH     = 16,
     parameter CFG_WIDTH = 16,
     parameter OUT_WIDTH = 16,
     parameter ROUNDING  = 1      // 1: round half up to OUT_WIDTH, 0: truncate (floor)
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input [CFG_WIDTH * 2 - 1:0]  cfg_amp,
-    input [CFG_WIDTH * 2 - 1:0]  cfg_tan,
+    input wire [CFG_WIDTH * 2 - 1:0] cfg_amp,
+    input wire [CFG_WIDTH * 2 - 1:0] cfg_tan,
 
-    input [WIDTH * 2 - 1:0]      in_data,
-    input                        in_valid,
+    input wire [WIDTH * 2 - 1:0] in_data,
+    input wire                   in_valid,
 
-    output     [OUT_WIDTH * 2 - 1:0] out_data,
+    output wire [OUT_WIDTH * 2 - 1:0] out_data,
     output reg                       out_valid
 
 );
@@ -124,3 +125,5 @@ assign out_data = {
 };
 
 endmodule
+
+`default_nettype wire

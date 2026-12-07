@@ -1,3 +1,4 @@
+`default_nettype none
 module usb2_ulpi_usbeps #(
     parameter AUX_BUS_RX = 1,
     parameter AUX_BUS_TX = 1,
@@ -7,47 +8,47 @@ module usb2_ulpi_usbeps #(
     parameter RX_HOLD_LAST = 1  // usb2_phy_chirp: token / handshake checked to the end of the packet
 ) (
     //ULPI ports
-    input            phy_rst,
-    input            phy_clk,
+    input wire       phy_rst,
+    input wire       phy_clk,
 
-    output     [7:0] phy_do,
-    input      [7:0] phy_di,
-    output           phy_doe,
+    output wire [7:0] phy_do,
+    input wire [7:0] phy_di,
+    output wire      phy_doe,
 
-    input            phy_dir,
-    input            phy_nxt,
-    output           phy_stp,
+    input wire       phy_dir,
+    input wire       phy_nxt,
+    output wire      phy_stp,
 
     // Control
-    input            cfg_usb2_en,
+    input wire       cfg_usb2_en,
 
     // RB
     // Streaming [tag] OUT
     // Streaming [tag] IN
-    output [31:0]    usb2_stat,
-    output [31:0]    usb2_stat2,
-    output           usb_bus_reset,
+    output wire [31:0] usb2_stat,
+    output wire [31:0] usb2_stat2,
+    output wire      usb_bus_reset,
 
     //Data fifo IF
-    input            clk,
-    input            rst,
+    input wire       clk,
+    input wire       rst,
 
 
     // AXIS_M
-    input  [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_valid,
-    output [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_ready,
-    input  [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_last,
-    input  [AUX_BUS_RX * 32-1:0]              sn_axis_endpoint_rx_data,
-    input  [AUX_BUS_RX * 4-1:0]               sn_axis_endpoint_rx_keep,
-    input  [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_stall,
+    input wire  [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_valid,
+    output wire [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_ready,
+    input wire  [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_last,
+    input wire  [AUX_BUS_RX * 32-1:0]         sn_axis_endpoint_rx_data,
+    input wire  [AUX_BUS_RX * 4-1:0]          sn_axis_endpoint_rx_keep,
+    input wire  [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_stall,
 
     // AXIS_M
-    input  [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_busy, //(busy flag -- do not try to push data)
-    output [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_valid,
-    input  [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_ready,
-    output                                    m_axis_endpoint_tx_last,
-    output [32-1:0]                           m_axis_endpoint_tx_data,
-    output [4-1:0]                            m_axis_endpoint_tx_keep
+    input wire  [AUX_BUS_TX-1:0]              mn_axis_endpoint_tx_busy, //(busy flag -- do not try to push data)
+    output wire [AUX_BUS_TX-1:0]              mn_axis_endpoint_tx_valid,
+    input wire  [AUX_BUS_TX-1:0]              mn_axis_endpoint_tx_ready,
+    output wire                               m_axis_endpoint_tx_last,
+    output wire [32-1:0]                      m_axis_endpoint_tx_data,
+    output wire [4-1:0]                       m_axis_endpoint_tx_keep
 );
 
 // Output 32 bit streams are in little-endian format (both TX & RX)
@@ -533,3 +534,5 @@ endgenerate
 
 
 endmodule
+
+`default_nettype wire

@@ -13,6 +13,7 @@
 //   TX counterpart: data_unpacker2, which uses lanes 0 .. 3*CH_COUNT/4-1
 //   (same layout for CH_COUNT = 8, differs for 16).
 //
+`default_nettype none
 module data_packer #(
     parameter DATA_WIDTH = 16,
     parameter CH_COUNT = 16,
@@ -20,25 +21,25 @@ module data_packer #(
     parameter NO_BACKPRESSURE = 0,
     parameter COMPACT_3X16 = 0
 ) (
-  input                                 rst,
-  input                                 clk,
+  input wire                            rst,
+  input wire                            clk,
 
-  input                                 cfg_mode_12,
-  input                                 cfg_mode_3x16, // do 3x16 instead of 4x12 packing
+  input wire                            cfg_mode_12,
+  input wire                            cfg_mode_3x16, // do 3x16 instead of 4x12 packing
 
-  input [CH_COUNT * DATA_WIDTH - 1:0]   s_in_data,
-  input [TAG_WIDTH - 1:0]               s_in_tag,
-  input                                 s_in_valid,
-  input                                 s_in_last,
-  input [CH_COUNT-1:0]                  s_in_keep,
-  output                                s_in_ready,
+  input wire [CH_COUNT * DATA_WIDTH - 1:0] s_in_data,
+  input wire [TAG_WIDTH - 1:0]          s_in_tag,
+  input wire                            s_in_valid,
+  input wire                            s_in_last,
+  input wire [CH_COUNT-1:0]             s_in_keep,
+  output wire                           s_in_ready,
 
   output reg [CH_COUNT * 16 - 1:0]      m_out_data,
   output reg [TAG_WIDTH - 1:0]          m_out_tag,
   output reg                            m_out_valid,
   output reg                            m_out_last,
   output reg [CH_COUNT * 2 - 1:0]       m_out_keep,
-  input                                 m_out_ready
+  input wire                            m_out_ready
 );
 
 
@@ -210,3 +211,4 @@ end
 
 endmodule
 
+`default_nettype wire

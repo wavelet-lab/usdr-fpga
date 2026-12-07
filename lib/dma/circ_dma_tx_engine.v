@@ -97,6 +97,7 @@
 //   - The free slot count (can_post_diff / user_bufs_busy) is computed but
 //     not used; posts are limited by the FIFO depths only.
 //
+`default_nettype none
 module circ_dma_tx_engine #(
     parameter TIMESTAMP_BITS = 48,
     parameter TIMESTAMP_LATE_DISCARD = 1,
@@ -117,63 +118,63 @@ module circ_dma_tx_engine #(
     parameter        FE_DESCR_WIDTH = TIMESTAMP_BITS + SAMPLES_WIDTH + (RAM_ADDR_WIDTH - DATA_BITS) + 2 * TX_EX_CORE,
     parameter _USER_BUF_CONFIG_WIDTH = TIMESTAMP_BITS + BURSTS_BITS + SAMPLES_WIDTH + RAM_ADDR_WIDTH
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // DMA configuration
-    input [USER_BUF_BITS:0]    s_dmacfg_waddr,
-    input [31:0]               s_dmacfg_wdata,
-    input                      s_dmacfg_wvalid,
-    output                     s_dmacfg_wready,
+    input wire [USER_BUF_BITS:0] s_dmacfg_waddr,
+    input wire [31:0]          s_dmacfg_wdata,
+    input wire                 s_dmacfg_wvalid,
+    output wire                s_dmacfg_wready,
 
     // Buffer post  TS | bursts_cnt | length_sps | length_bytes (per burst)
-    input                                  s_bufcmd_valid,
-    output                                 s_bufcmd_ready,
-    input [_USER_BUF_CONFIG_WIDTH - 1 : 0] s_bufcmd_data,
+    input wire                             s_bufcmd_valid,
+    output wire                            s_bufcmd_ready,
+    input wire [_USER_BUF_CONFIG_WIDTH - 1 : 0] s_bufcmd_data,
 
-    input        s_control_valid,
-    output       s_control_ready,
-    input  [0:0] s_control_data,
+    input wire   s_control_valid,
+    output wire  s_control_ready,
+    input wire [0:0] s_control_data,
 
     // All initialization are done
-    output       core_ready,
+    output wire  core_ready,
     output reg   stat_dmareq_ovf,
 
     // Stats & interrupts
-    output [31:0]                        m_dma_stat_data,
-    output [31:0]                        m_dma_tsl_data, // Current TS (for latency measurement)
+    output wire [31:0]                   m_dma_stat_data,
+    output wire [31:0]                   m_dma_tsl_data, // Current TS (for latency measurement)
     output reg [TX_LATE_WIDTH - 1:0]     m_dma_late,
-    output [RAM_ADDR_WIDTH:8]            m_dma_fifo_avail,
+    output wire [RAM_ADDR_WIDTH:8]       m_dma_fifo_avail,
 
     output reg        m_int_valid,
-    input             m_int_ready,
+    input wire        m_int_ready,
 
     //////////////////////////////////////////////////
     // interface to dma_buff
-    output     [RAM_ADDR_WIDTH:DATA_BITS]       m_rq_loc_addr,
+    output wire     [RAM_ADDR_WIDTH:DATA_BITS]  m_rq_loc_addr,
     output reg [BUS_ADDR_WIDTH-1:DATA_BITS]     m_rq_bus_addr,
-    output     [RAM_ADDR_WIDTH-1:DATA_BITS]     m_rq_length,
+    output wire [RAM_ADDR_WIDTH-1:DATA_BITS]     m_rq_length,
     output reg                                  m_rq_valid,
-    output      [USER_BUF_BITS+BURSTS_BITS-1:0] m_rq_tag,
-    input                                       m_rq_ready,
+    output wire [USER_BUF_BITS+BURSTS_BITS-1:0] m_rq_tag,
+    input wire                                  m_rq_ready,
 
     // competion
-    input  [USER_BUF_BITS+BURSTS_BITS-1:0]      m_rc_tag,
-    input                                       m_rc_valid,
-    output                                      m_rc_ready,
+    input wire  [USER_BUF_BITS+BURSTS_BITS-1:0] m_rc_tag,
+    input wire                                  m_rc_valid,
+    output wire                                 m_rc_ready,
 
     //////////////////////////////////////////////
     // Interface to FE
-    input  [TIMESTAMP_BITS - 1:0]        s_fedma_ts,         //Current TS to discard old buffer requests
-    input  [RAM_ADDR_WIDTH:8]            s_fedma_ram_addr,   //Determines availability of RAM
+    input wire  [TIMESTAMP_BITS - 1:0]   s_fedma_ts,         //Current TS to discard old buffer requests
+    input wire  [RAM_ADDR_WIDTH:8]       s_fedma_ram_addr,   //Determines availability of RAM
 
     // Burst processed and is ready to be reused
-    input                                s_proc_idx_valid,
-    output                               s_proc_idx_ready,
+    input wire                           s_proc_idx_valid,
+    output wire                          s_proc_idx_ready,
 
-    input                                m_descr_ready,
-    output                               m_descr_valid,
-    output [FE_DESCR_WIDTH-1:0]          m_descr_data
+    input wire                           m_descr_ready,
+    output wire                          m_descr_valid,
+    output wire [FE_DESCR_WIDTH-1:0]     m_descr_data
 );
 // TODO: add handling of late buffers
 
@@ -605,3 +606,5 @@ assign core_ready             = !dma_rst;
 
 
 endmodule
+
+`default_nettype wire

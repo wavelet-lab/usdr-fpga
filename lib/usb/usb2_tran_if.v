@@ -120,6 +120,7 @@
 //   - tokens to endpoints without a ring use configuration entry 0;
 //   - bulk endpoints respond before SET_CONFIGURATION.
 //
+`default_nettype none
 module usb2_tran_if #(
     parameter ROM_WIDTH = 8,
     parameter RAM_WIDTH = 12,
@@ -130,28 +131,28 @@ module usb2_tran_if #(
     parameter ULTRA_SCALE = 0,
     parameter USDR_PID = 0
 )(
-    input            clk,
-    input            reset,
+    input wire       clk,
+    input wire       reset,
 
-    input            cfg_usb_highspeed,
+    input wire       cfg_usb_highspeed,
     output reg [6:0] cfg_usb_addr,
     output reg       cfg_usb_configured,
 
-    output [EP_WIDTH-1:0]                         cfg_ep_addr,
-    input [RAM_WIDTH - 1:RAM_PARAGRAPH_WIDTH]     cfg_ep_ramoffset,
-    input [RAM_WIDTH - 2:RAM_PARAGRAPH_WIDTH]     cfg_ep_fifozsz,
+    output wire [EP_WIDTH-1:0]                    cfg_ep_addr,
+    input wire [RAM_WIDTH - 1:RAM_PARAGRAPH_WIDTH] cfg_ep_ramoffset,
+    input wire [RAM_WIDTH - 2:RAM_PARAGRAPH_WIDTH] cfg_ep_fifozsz,
     // input [MAX_EPSZ_WIDTH-1:2]                    cfg_ep_maxsize,
 
-    input [7:0]    axis_usb_rx_data,
-    input          axis_usb_rx_valid,
-    input          axis_usb_rx_last,
-    input          axis_usb_rx_error,
+    input wire [7:0] axis_usb_rx_data,
+    input wire     axis_usb_rx_valid,
+    input wire     axis_usb_rx_last,
+    input wire     axis_usb_rx_error,
 
-    output [7:0]   axis_usb_tx_data,
-    output         axis_usb_tx_valid,
-    output         axis_usb_tx_last,
-    output         axis_usb_tx_error,
-    input          axis_usb_tx_ready,
+    output wire [7:0] axis_usb_tx_data,
+    output wire    axis_usb_tx_valid,
+    output wire    axis_usb_tx_last,
+    output wire    axis_usb_tx_error,
+    input wire     axis_usb_tx_ready,
 
     //Memory mmaped ram
     output reg [RAM_WIDTH-1:0] mmfifo_addr,
@@ -159,25 +160,25 @@ module usb2_tran_if #(
     output reg                 mmfifo_wr,
     output reg                 mmfifo_valid,
     output reg                 mmfifo_tag,
-    input                      mmfifo_ready,
+    input wire                 mmfifo_ready,
 
-    output                     mmfifo_rb_ready,
-    input                      mmfifo_rb_valid,
-    input [7:0]                mmfifo_rb_data,
-    input                      mmfifo_rb_tag,
+    output wire                mmfifo_rb_ready,
+    input wire                 mmfifo_rb_valid,
+    input wire [7:0]           mmfifo_rb_data,
+    input wire                 mmfifo_rb_tag,
 
     // Update interface format [ext][size][epaddr]; size of payload only in DW-z format
     output reg                                       updfifo_valid,
     output reg [EP_WIDTH + MAX_EPSZ_WIDTH - 2 - 1:0] updfifo_data,
-    input                                            updfifo_ready,
+    input wire                                       updfifo_ready,
 
     // Cnf format [size][epaddr]; size in DW z-format  (inc. header)
-    input                                            cnffifo_valid,
-    input [EP_WIDTH + MAX_EPSZ_WIDTH - 2 - 1:0]      cnffifo_data,
-    output                                           cnffifo_ready,
+    input wire                                       cnffifo_valid,
+    input wire [EP_WIDTH + MAX_EPSZ_WIDTH - 2 - 1:0] cnffifo_data,
+    output wire                                      cnffifo_ready,
 
-    output [11+8:0] debug_state,
-    output [31:0]   debug2
+    output wire [11+8:0] debug_state,
+    output wire [31:0] debug2
 );
 
 // NYET and STALL / halt TODOs: see the header
@@ -1330,3 +1331,5 @@ assign debug_state = { seen_reg[10:0], tran_state, act_state, ctrlstat };
 assign debug2      = { in_cnt, data_cnt, setup_cnt };
 
 endmodule
+
+`default_nettype wire

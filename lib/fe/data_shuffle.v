@@ -4,6 +4,7 @@
 //
 // USDR PROJECT
 //
+`default_nettype none
 module data_shuffle #(
     parameter DATA_WIDTH = 16,
     parameter CH_COUNT = 16,
@@ -13,22 +14,22 @@ module data_shuffle #(
     parameter STAGE_SKIP = 0
 ) (
 
-  input                                 rst,
-  input                                 clk,
+  input wire                            rst,
+  input wire                            clk,
 
-  input [CH_COUNT * _CFG_WIDTH - 1:0]   cfg,
+  input wire [CH_COUNT * _CFG_WIDTH - 1:0] cfg,
 
-  input [CH_COUNT * DATA_WIDTH - 1:0]   s_in_data,
-  input [TAG_WIDTH - 1:0]               s_in_tag,
-  input                                 s_in_valid,
-  input                                 s_in_last,
-  output                                s_in_ready,
+  input wire [CH_COUNT * DATA_WIDTH - 1:0] s_in_data,
+  input wire [TAG_WIDTH - 1:0]          s_in_tag,
+  input wire                            s_in_valid,
+  input wire                            s_in_last,
+  output wire                           s_in_ready,
 
-  output [CH_COUNT * DATA_WIDTH - 1:0]  m_out_data,
-  output [TAG_WIDTH - 1:0]              m_out_tag,
-  output                                m_out_valid,
-  output                                m_out_last,
-  input                                 m_out_ready
+  output wire [CH_COUNT * DATA_WIDTH - 1:0] m_out_data,
+  output wire [TAG_WIDTH - 1:0]         m_out_tag,
+  output wire                           m_out_valid,
+  output wire                           m_out_last,
+  input wire                            m_out_ready
 );
 
 // Mux config
@@ -127,3 +128,4 @@ assign staged_ready[ST_STAGES] = m_out_ready;
 
 endmodule
 
+`default_nettype wire

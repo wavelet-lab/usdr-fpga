@@ -84,6 +84,7 @@
 // Formal verification (all BRAM_STAGES / RD_PRIO combinations):
 // sym/alrdwr_to_bram/formal.
 //
+`default_nettype none
 module alrdwr_to_bram #(
     parameter ADDR_WIDTH = 12,
     parameter DATA_BITS = 2,
@@ -92,34 +93,34 @@ module alrdwr_to_bram #(
     parameter ID_WIDTH = 1,
     parameter RD_PRIO = 1
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // AL Write address channel
-    input [ADDR_WIDTH - 1:DATA_BITS]  s_al_waddr,
-    input                             s_al_wvalid,
-    input [DATA_WIDTH-1:0]            s_al_wdata,
-    output                            s_al_wready,
+    input wire [ADDR_WIDTH - 1:DATA_BITS] s_al_waddr,
+    input wire                        s_al_wvalid,
+    input wire [DATA_WIDTH-1:0]       s_al_wdata,
+    output wire                       s_al_wready,
 
     // AL Read address channel
-    input [ADDR_WIDTH - 1:DATA_BITS]  s_al_araddr,
-    input                             s_al_arvalid,
-    input [ID_WIDTH-1:0]              s_al_arid,
-    output                            s_al_arready,
+    input wire [ADDR_WIDTH - 1:DATA_BITS] s_al_araddr,
+    input wire                        s_al_arvalid,
+    input wire [ID_WIDTH-1:0]         s_al_arid,
+    output wire                       s_al_arready,
 
     // AL Read data channel signals
-    output [DATA_WIDTH-1:0]           s_al_rdata,
-    output                            s_al_rvalid,
-    output [ID_WIDTH-1:0]             s_al_rid,
-    input                             s_al_rready,
+    output wire [DATA_WIDTH-1:0]      s_al_rdata,
+    output wire                       s_al_rvalid,
+    output wire [ID_WIDTH-1:0]        s_al_rid,
+    input wire                        s_al_rready,
 
     // BRAM interface
-    output [ADDR_WIDTH - 1:DATA_BITS] bram_addr,
-    output                            bram_en,
-    output                            bram_we,
-    output                            bram_le,
-    output [DATA_WIDTH-1:0]           bram_data_wr,
-    input  [DATA_WIDTH-1:0]           bram_data_rd
+    output wire [ADDR_WIDTH - 1:DATA_BITS] bram_addr,
+    output wire                       bram_en,
+    output wire                       bram_we,
+    output wire                       bram_le,
+    output wire [DATA_WIDTH-1:0]      bram_data_wr,
+    input wire  [DATA_WIDTH-1:0]      bram_data_rd
 );
 
 wire read_ready_flag;
@@ -174,3 +175,5 @@ axis_pipeline_mover #(.WIDTH(ID_WIDTH), .DEEP(BRAM_STAGES)) axis_pipeline_mover 
 
 
 endmodule
+
+`default_nettype wire

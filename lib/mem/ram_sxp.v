@@ -8,19 +8,20 @@
 // Simple Single and Dual port memory primitive optimized for xilinx 7s and us 
 // TODO: add initializaton parameters!!!
 //
+`default_nettype none
 module ram_sxp #(
     parameter DATA_WIDTH  = 6,
     parameter ADDR_WIDTH  = 5,
     parameter ULTRA_SCALE = 0,
     parameter MODE_SDP    = 1
 )(
-   input                   wclk,
-   input                   we,
-   input  [ADDR_WIDTH-1:0] waddr,
-   input  [DATA_WIDTH-1:0] wdata,
+   input wire              wclk,
+   input wire              we,
+   input wire [ADDR_WIDTH-1:0] waddr,
+   input wire [DATA_WIDTH-1:0] wdata,
 
-   input  [ADDR_WIDTH-1:0] raddr,
-   output [DATA_WIDTH-1:0] rdata
+   input wire [ADDR_WIDTH-1:0] raddr,
+   output wire [DATA_WIDTH-1:0] rdata
 );
 
 `ifdef SYM
@@ -288,3 +289,5 @@ endgenerate
 
 
 endmodule
+
+`default_nettype wire

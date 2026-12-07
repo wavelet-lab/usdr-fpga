@@ -3,25 +3,26 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module time_sync #(
     parameter TIMER_WIDTH = 48 
 )(
-    input      rx_streamingready,
-    input      tx_streamingready,
+    input wire rx_streamingready,
+    input wire tx_streamingready,
     output reg tx_timer_en,
     output reg rx_timer_en,
 
     // sync events
-    input            onepps_raw,
+    input wire       onepps_raw,
 
     // control
-    input            igp_clk,
-    input            igp_reset,
-    input            igp_timecmd_valid,
-    input [15:0]     igp_timecmd_data,
-    output           igp_timecmd_ready,
+    input wire       igp_clk,
+    input wire       igp_reset,
+    input wire       igp_timecmd_valid,
+    input wire [15:0] igp_timecmd_data,
+    output wire      igp_timecmd_ready,
 
-    output           sysref_gen
+    output wire      sysref_gen
 );
 
 assign igp_timecmd_ready = 1'b1;
@@ -146,4 +147,4 @@ end
 
 endmodule
 
-
+`default_nettype wire

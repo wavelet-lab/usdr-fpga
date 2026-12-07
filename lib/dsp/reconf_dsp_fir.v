@@ -3,6 +3,7 @@
 // Copyright 2022-2025 Wavelet Lab
 //
 //
+`default_nettype none
 module reconf_dsp_fir #(
 	parameter CHANS = 2,
 	parameter IN_WIDTH = 16,
@@ -20,25 +21,25 @@ module reconf_dsp_fir #(
 	parameter MUX_FB_WIDTH = 36,  // P bits in the per-channel accumulator feedback (MULTIPLEX_BITS > 0); >= IN_WIDTH + EXT_RANGE + 17
 	parameter MUX_CW = (MULTIPLEX_BITS > 0) ? MULTIPLEX_BITS : 1
 )(
-	input rst,
-	input clk,
+	input wire rst,
+	input wire clk,
 
-	input                                             in_valid,
-	input [IN_WIDTH * CHANS - 1:0]                    in_data,
-	input [MUX_CW - 1:0]                              in_channel,   // must follow 0, 1, .. NC-1, 0, .. from reset
-	output                                            in_ready,
+	input wire                                        in_valid,
+	input wire [IN_WIDTH * CHANS - 1:0]               in_data,
+	input wire [MUX_CW - 1:0]                         in_channel,   // must follow 0, 1, .. NC-1, 0, .. from reset
+	output wire                                       in_ready,
 
-	output                                            out_valid,
-	output [OUT_WIDTH * CHANS - 1:0]                  out_data,
-	output [MUX_CW - 1:0]                             out_channel,
-	input                                             out_ready,
+	output wire                                       out_valid,
+	output wire [OUT_WIDTH * CHANS - 1:0]             out_data,
+	output wire [MUX_CW - 1:0]                        out_channel,
+	input wire                                        out_ready,
 
 	// input                                             cfg_rst,
-	input                                             cfg_valid,
-	input [CFG_WIDTH-1:0]                             cfg_data,
-	input [STAGES-1:0]                                cfg_e_omux,
+	input wire                                        cfg_valid,
+	input wire [CFG_WIDTH-1:0]                        cfg_data,
+	input wire [STAGES-1:0]                           cfg_e_omux,
 
-	output [STAGES-1:0]                               alarm_ovf
+	output wire [STAGES-1:0]                          alarm_ovf
 );
 
 localparam CMD_B_W = 18;
@@ -283,3 +284,4 @@ endgenerate
 
 endmodule
 
+`default_nettype wire

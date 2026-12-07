@@ -4,6 +4,7 @@
 //
 // USDR PROJECT
 //
+`default_nettype none
 module data_expander #(
     parameter DATA_WIDTH = 16,
     parameter CH_COUNT = 16,
@@ -11,28 +12,28 @@ module data_expander #(
     parameter _CFG_WIDTH = $clog2(CH_COUNT),
     parameter SKIP_LOW_BITS = 0
 ) (
-  input                                 rst,
-  input                                 clk,
+  input wire                            rst,
+  input wire                            clk,
 
-  input [_CFG_WIDTH-1:0]                cfg_expand,
+  input wire [_CFG_WIDTH-1:0]           cfg_expand,
 
-  input [CH_COUNT * DATA_WIDTH - 1:0]   s_in_data,
-  input [TAG_WIDTH - 1:0]               s_in_tag,
-  input                                 s_in_valid,
-  input [_CFG_WIDTH - 1:0]              s_in_lccnt,
-  input                                 s_in_last,
-  output                                s_in_ready,
+  input wire [CH_COUNT * DATA_WIDTH - 1:0] s_in_data,
+  input wire [TAG_WIDTH - 1:0]          s_in_tag,
+  input wire                            s_in_valid,
+  input wire [_CFG_WIDTH - 1:0]         s_in_lccnt,
+  input wire                            s_in_last,
+  output wire                           s_in_ready,
 
   // lookahead data (1 beat)
-  input                                 s_in_nxt_valid,
-  input [_CFG_WIDTH - 1:0]              s_in_nxt_lccnt,
-  input                                 s_in_nxt_last,
+  input wire                            s_in_nxt_valid,
+  input wire [_CFG_WIDTH - 1:0]         s_in_nxt_lccnt,
+  input wire                            s_in_nxt_last,
 
   output reg [CH_COUNT * DATA_WIDTH - 1:0]  m_out_data,
   output reg [TAG_WIDTH - 1:0]              m_out_tag,
   output reg                                m_out_valid,
   output reg                                m_out_last,
-  input                                     m_out_ready
+  input wire                                m_out_ready
 );
 
 localparam C_WIDTH = $clog2(CH_COUNT);
@@ -145,3 +146,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

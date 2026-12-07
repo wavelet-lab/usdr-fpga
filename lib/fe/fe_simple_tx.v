@@ -4,6 +4,7 @@
 //
 // USDR PROJECT
 //
+`default_nettype none
 module fe_simple_tx #(
     parameter TIMESTAMP_BITS = 48,
     parameter RAM_ADDR_WIDTH = 18,
@@ -29,55 +30,55 @@ module fe_simple_tx #(
     parameter DAC_CMD_WIDTH    = 1,
     parameter [0:0] DEBUG         = 1'b0
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input rst_fe, // Not used
+    input wire rst_fe, // Not used
 
     // Burst processed and is ready to be reused (clocked @m_fedma_clk)
-    output                                  m_proc_idx_valid,
-    input                                   m_proc_idx_ready,
+    output wire                             m_proc_idx_valid,
+    input wire                              m_proc_idx_ready,
 
-    output                                  s_descr_ready,
-    input                                   s_descr_valid,
-    input  [FE_DESCR_WIDTH-1:0]             s_descr_data,
+    output wire                             s_descr_ready,
+    input wire                              s_descr_valid,
+    input wire  [FE_DESCR_WIDTH-1:0]        s_descr_data,
 
     // CC-stat
-    input                                   m_fedma_clk,
-    input                                   m_fedma_rst,
-    output [TIMESTAMP_BITS - 1:0]           m_fedma_ts,         //Current TS to discard old buffer requests
-    output [RAM_ADDR_WIDTH:RAM_CHECK_BIT]   m_fedma_ram_addr,   //Determines availability of RAM
+    input wire                              m_fedma_clk,
+    input wire                              m_fedma_rst,
+    output wire [TIMESTAMP_BITS - 1:0]      m_fedma_ts,         //Current TS to discard old buffer requests
+    output wire [RAM_ADDR_WIDTH:RAM_CHECK_BIT] m_fedma_ram_addr,   //Determines availability of RAM
 
 
     // Configurations
-    input [1:0]                             cfg_mute,
-    input                                   cfg_swap,
-    input [1:0]                             cfg_format,
+    input wire [1:0]                        cfg_mute,
+    input wire                              cfg_swap,
+    input wire [1:0]                        cfg_format,
 
-    output                                  sig_underrun,
+    output wire                             sig_underrun,
 
     // FIFO RB interface
-    output     [RAM_ADDR_WIDTH-1:DATA_BITS] m_fifo_araddr,
+    output wire [RAM_ADDR_WIDTH-1:DATA_BITS] m_fifo_araddr,
     output reg                              m_fifo_arvalid,
-    input                                   m_fifo_arready,
+    input wire                              m_fifo_arready,
     output reg  [ID_WIDTH-1:0]              m_fifo_arid,
 
-    input [DATA_WIDTH-1:0]                  m_fifo_rdata,
-    input                                   m_fifo_rvalid,
-    input       [ID_WIDTH-1:0]              m_fifo_rid,
-    output                                  m_fifo_rready,
+    input wire [DATA_WIDTH-1:0]             m_fifo_rdata,
+    input wire                              m_fifo_rvalid,
+    input wire  [ID_WIDTH-1:0]              m_fifo_rid,
+    output wire                             m_fifo_rready,
 
     // Clocked at m_fedma_clk
-    input [31:0] s_fe_cmd_data,
-    input        s_fe_cmd_valid,
-    output       s_fe_cmd_ready,
+    input wire [31:0] s_fe_cmd_data,
+    input wire   s_fe_cmd_valid,
+    output wire  s_fe_cmd_ready,
 
     // DATA to DACs
     output reg [DATA_WIDTH-1:0]       dac_data,
     output reg                        dac_valid,
-    input                             dac_ready,
-    output                            dac_frame,  // LFMC clock
-    input                             dac_sync    // crossing from 0->1 resets TX timer
+    input wire                        dac_ready,
+    output wire                       dac_frame,  // LFMC clock
+    input wire                        dac_sync    // crossing from 0->1 resets TX timer
 );
 
 assign s_fe_cmd_ready = 1'b1;
@@ -466,3 +467,5 @@ end
 endgenerate
 
 endmodule
+
+`default_nettype wire

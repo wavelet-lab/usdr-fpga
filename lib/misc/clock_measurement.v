@@ -5,19 +5,20 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module clock_measurement #(
 	parameter GEN_WIDTH = 4,
 	parameter CNT_WIDTH = 28,
 	parameter POSEDGE_ONLY = 0,
 	parameter GATED_CLOCK = 0
 ) (
-	input meas_clk_i,
-	input meas_clk_ce_i,
+	input wire meas_clk_i,
+	input wire meas_clk_ce_i,
 	
-	input ref_pulse_i,
-	input ref_rst_i,
+	input wire ref_pulse_i,
+	input wire ref_rst_i,
 	
-	output [GEN_WIDTH + CNT_WIDTH - 1:0] meas_data_o
+	output wire [GEN_WIDTH + CNT_WIDTH - 1:0] meas_data_o
 );
 
 wire ref_event;
@@ -51,3 +52,5 @@ end
 assign meas_data_o = { ref_ecounter_l, ref_counter_l };
 
 endmodule
+
+`default_nettype wire

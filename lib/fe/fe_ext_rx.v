@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module fe_ext_rx #(
    parameter BUFFER_SIZE_ADDR  = 16,
    parameter DATA_WIDTH        = 16,
@@ -17,51 +18,51 @@ module fe_ext_rx #(
    parameter NO_KEEP = 0
 )(
   // High speed interface
-  input                                rst,
-  input                                clk,
+  input wire                           rst,
+  input wire                           clk,
 
-  input [RAW_CHANS * DATA_WIDTH - 1:0] s_in_data,
-  input                                s_in_valid,
-  output                               s_in_ready,
+  input wire [RAW_CHANS * DATA_WIDTH - 1:0] s_in_data,
+  input wire                           s_in_valid,
+  output wire                          s_in_ready,
 
-  output                               o_enable,     // phy enable signal, e.g. for calibartion
-  output                               o_tstp,       // phy test pattern gen, e.g. for calibration
-  output                               o_running,    // Timer is active
+  output wire                          o_enable,     // phy enable signal, e.g. for calibartion
+  output wire                          o_tstp,       // phy test pattern gen, e.g. for calibration
+  output wire                          o_running,    // Timer is active
   output reg [RAW_CHANS-1:0]           o_ch_enabled, // raw chans enabled flags
 
   // RAM FIFO Interface
-  output                                   m_rxfe_tvalid,
-  output [BUFFER_SIZE_ADDR-1:_DATA_BITS]   m_rxfe_taddr,
-  output [_DATA_WIDTH-1:0]                 m_rxfe_tdata,
-  output [_DATA_WIDTH/8-1:0]               m_rxfe_tkeep,
-  output                                   m_rxfe_tlast,
+  output wire                              m_rxfe_tvalid,
+  output wire [BUFFER_SIZE_ADDR-1:_DATA_BITS] m_rxfe_taddr,
+  output wire [_DATA_WIDTH-1:0]            m_rxfe_tdata,
+  output wire [_DATA_WIDTH/8-1:0]          m_rxfe_tkeep,
+  output wire                              m_rxfe_tlast,
 
   // Notification of partial block readiness
   // 0 -  128b
   // 1 -  256b
   // 2 -  512b
   // 3 - 1024b
-  input [1:0]                              cfg_mlowmrk,
+  input wire [1:0]                         cfg_mlowmrk,
 
   // FIFO control for DMA
-  input                                    fifo_burst_clk,
-  input                                    fifo_burst_rst,
-  output                                   fifo_burst_rst_ack,  // burst logic is in reset, fifo_burst_clk domain
+  input wire                               fifo_burst_clk,
+  input wire                               fifo_burst_rst,
+  output wire                              fifo_burst_rst_ack,  // burst logic is in reset, fifo_burst_clk domain
 
   // FE control
-  input [31:0]                             s_fifo_burst_cmd_data,
-  input                                    s_fifo_burst_cmd_valid,
-  output                                   s_fifo_burst_cmd_ready,
+  input wire [31:0]                        s_fifo_burst_cmd_data,
+  input wire                               s_fifo_burst_cmd_valid,
+  output wire                              s_fifo_burst_cmd_ready,
 
-  input                                    fifo_burst_timer_rst,
+  input wire                               fifo_burst_timer_rst,
 
-  output [BUFFER_SIZE_ADDR-PARAGRAPH_BITS:0] fifo_burst_avail_z,
-  input                                      fifo_burst_release,
+  output wire [BUFFER_SIZE_ADDR-PARAGRAPH_BITS:0] fifo_burst_avail_z,
+  input wire                                 fifo_burst_release,
 
-  output                                   fifo_burst_skip,
-  output                                   fifo_burst_fill,
+  output wire                              fifo_burst_skip,
+  output wire                              fifo_burst_fill,
 
-  output                                   fifo_burst_mlowmrk
+  output wire                              fifo_burst_mlowmrk
 );
 
 `include "axi_helpers.vh"
@@ -572,3 +573,4 @@ assign m_rxfe_tlast  = axis_tx_tlast;
 
 endmodule
 
+`default_nettype wire

@@ -114,6 +114,7 @@
 //
 // Verification: testbench and formal harness in sym/usb2_phy_chirp.
 
+`default_nettype none
 module usb2_phy_chirp #(
   parameter NO_ADDR_CHECK = 1'b0,
   // 1: token / handshake beat held to the end of the packet, error = RxError
@@ -122,44 +123,44 @@ module usb2_phy_chirp #(
   parameter RX_HOLD_LAST  = 1'b1
 )(
     // PHY
-    input            phy_clk,
+    input wire       phy_clk,
 
     output reg [7:0] phy_do,
-    input      [7:0] phy_di,
-    output           phy_doe,
+    input wire [7:0] phy_di,
+    output wire      phy_doe,
 
-    input            phy_dir,
-    input            phy_nxt,
+    input wire       phy_dir,
+    input wire       phy_nxt,
     output reg       phy_stp,
 
     // Control iface
-    input            reset,
+    input wire       reset,
 
     // Streaming IN (AXI stream)
     output reg [7:0] axis_usb_rx_data,
-    output           axis_usb_rx_valid,
+    output wire      axis_usb_rx_valid,
     output reg       axis_usb_rx_last,
-    output           axis_usb_rx_error,
+    output wire      axis_usb_rx_error,
 
     // Streaming OUT (AXI stream)
-    input [7:0]      usb_out_data,
-    input            usb_out_valid,
-    input            usb_out_txerror, //TX error sampled on the LAST byte
-    input            usb_out_last,
-    output           usb_out_ready,
+    input wire [7:0] usb_out_data,
+    input wire       usb_out_valid,
+    input wire       usb_out_txerror, //TX error sampled on the LAST byte
+    input wire       usb_out_last,
+    output wire      usb_out_ready,
 
     // Configuration
-    input            cfg_usb2_en,
-    input [6:0]      cfg_usb_addr,
+    input wire       cfg_usb2_en,
+    input wire [6:0] cfg_usb_addr,
 
     // Status
-    output           stat_usb_hs,        // Entered HS mode succesfully
-    output           stat_phy_ready,     // All initializations are done, phy is ready
-    output           stat_usb_reset,
+    output wire      stat_usb_hs,        // Entered HS mode succesfully
+    output wire      stat_phy_ready,     // All initializations are done, phy is ready
+    output wire      stat_usb_reset,
 
-    output           host_disconnected,
+    output wire      host_disconnected,
 
-    output [9:0] debug_state
+    output wire [9:0] debug_state
 );
 
 // phy_dir: 1 - PHY sends data, 0 - PHY recives data
@@ -1268,3 +1269,5 @@ end
 // 3, 3, 4
 assign debug_state = { rx_ps, state, phyctrl_state };
 endmodule
+
+`default_nettype wire

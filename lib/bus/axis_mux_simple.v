@@ -5,18 +5,19 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module axis_mux_simple #(
     parameter PORTS = 2,
     parameter PORT_BITS = $clog2(PORTS),
     parameter DATA_WIDTH = 64
 )(
-    input                             m_axis_tready,
-    output [DATA_WIDTH-1:0]           m_axis_tdata,
-    output                            m_axis_tvalid,
+    input wire                        m_axis_tready,
+    output wire [DATA_WIDTH-1:0]      m_axis_tdata,
+    output wire                       m_axis_tvalid,
 
-    output [PORTS-1:0]                sn_axis_tready,
-    input  [PORTS * DATA_WIDTH-1:0]   sn_axis_tdata,
-    input  [PORTS-1:0]                sn_axis_tvalid
+    output wire [PORTS-1:0]           sn_axis_tready,
+    input wire [PORTS * DATA_WIDTH-1:0]   sn_axis_tdata,
+    input wire  [PORTS-1:0]           sn_axis_tvalid
 );
 
 wire [PORT_BITS - 1:0] sn_valid_idx;
@@ -29,3 +30,5 @@ assign m_axis_tvalid  = sn_axis_tvalid >> sn_valid_idx;
 assign sn_axis_tready = m_axis_tready  << sn_valid_idx;
 
 endmodule
+
+`default_nettype wire

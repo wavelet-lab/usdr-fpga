@@ -1,17 +1,18 @@
+`default_nettype none
 module simple_uart_tx #(
     parameter BITS_DATA = 8,
     parameter STOP_BITS = 1,
     parameter COUNTER_BITS = 16
 )(
-    input rst,
-    input clk,
+    input wire rst,
+    input wire clk,
 
-    input [COUNTER_BITS-1:0] cfg_counter_div,
+    input wire [COUNTER_BITS-1:0] cfg_counter_div,
 
-    output txd,
+    output wire txd,
 
-    input [BITS_DATA-1:0] axis_data,
-    input                 axis_valid,
+    input wire [BITS_DATA-1:0] axis_data,
+    input wire            axis_valid,
     output reg            axis_ready
 );
 
@@ -57,3 +58,5 @@ end
 assign txd = data[0];
 
 endmodule
+
+`default_nettype wire

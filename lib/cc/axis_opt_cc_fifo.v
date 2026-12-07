@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module axis_opt_cc_fifo #(
   parameter CLK_CC = 1,
   parameter NO_DATA = 0,
@@ -19,20 +20,20 @@ module axis_opt_cc_fifo #(
   parameter CC_RX_VALID_PIPELINE_S = 1'b0,
   parameter KEEP_FIFO = 0
 ) (
-  input                            rx_clk,
-  input                            rx_rst,
+  input wire                       rx_clk,
+  input wire                       rx_rst,
 
-  input [WIDTH-1:0]                s_rx_tdata,
-  input                            s_rx_tvalid,
-  output                           s_rx_tready,
+  input wire [WIDTH-1:0]           s_rx_tdata,
+  input wire                       s_rx_tvalid,
+  output wire                      s_rx_tready,
 
 
-  input                            tx_clk,
-  input                            tx_rst,
+  input wire                       tx_clk,
+  input wire                       tx_rst,
 
-  output [WIDTH-1:0]               m_tx_tdata,
-  output                           m_tx_tvalid,
-  input                            m_tx_tready
+  output wire [WIDTH-1:0]          m_tx_tdata,
+  output wire                      m_tx_tvalid,
+  input wire                       m_tx_tready
 );
 
 wire [WIDTH-1:0] tx_tdata;
@@ -152,3 +153,4 @@ axis_opt_pipeline #(.WIDTH(WIDTH), .PIPELINE(DATA_PIPELINE), .REG_READY(1'b0), .
 
 endmodule
 
+`default_nettype wire

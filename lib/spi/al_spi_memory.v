@@ -3,47 +3,48 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module al_spi_memory #(
     parameter [7:0] FIXED_DIV = 1
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
     
     // Extended data (address & special parameters)
-    input [31:0] s_edata,
+    input wire [31:0] s_edata,
     
     // Command
-    input        s_valid,
-    output       s_ready,
-    input [7:0]  s_cmd,
-    input [1:0]  s_edata_wr_sz,
-    input        s_edata_wr_valid,
-    input [3:0]  s_dummy_sz,
-    input        s_dummy_valid,
+    input wire   s_valid,
+    output wire  s_ready,
+    input wire [7:0] s_cmd,
+    input wire [1:0] s_edata_wr_sz,
+    input wire   s_edata_wr_valid,
+    input wire [3:0] s_dummy_sz,
+    input wire   s_dummy_valid,
     
-    input        s_mem_valid,
-    input [7:2]  s_mem_length,
-    input        s_mem_wr,
+    input wire   s_mem_valid,
+    input wire [7:2] s_mem_length,
+    input wire   s_mem_wr,
     
     //Memory interface
-    output [31:0] m_mem_wdata,
-    output [7:2]  m_mem_waddr,
-    output        m_mem_wvalid,
-    input         m_mem_wready,
+    output wire [31:0] m_mem_wdata,
+    output wire [7:2] m_mem_waddr,
+    output wire   m_mem_wvalid,
+    input wire    m_mem_wready,
 
-    output [7:2]  m_mem_araddr,
-    output        m_mem_arvalid,
-    input         m_mem_arready,
+    output wire [7:2] m_mem_araddr,
+    output wire   m_mem_arvalid,
+    input wire    m_mem_arready,
         
-    input [31:0]  m_mem_rdata,
-    input         m_mem_rvalid,
-    output        m_mem_rready,
+    input wire [31:0] m_mem_rdata,
+    input wire    m_mem_rvalid,
+    output wire   m_mem_rready,
     
     //SPI
-    output        spi_sclk,
-    output        spi_csn,
-    output        spi_mosi,
-    input         spi_miso
+    output wire   spi_sclk,
+    output wire   spi_csn,
+    output wire   spi_mosi,
+    input wire    spi_miso
 );
 
 localparam [2:0]
@@ -217,3 +218,5 @@ axis_tag_spi #(
 );
 
 endmodule
+
+`default_nettype wire

@@ -57,6 +57,7 @@
 //
 // Formal verification (7-Series 64, US+ 128/256): sym/pcie_notification_gen_us/formal.
 //
+`default_nettype none
 module pcie_notification_gen_us #(
     parameter EVENT_WIDTH = 32,
     parameter INT_NUM_BITS = 2,
@@ -71,42 +72,42 @@ module pcie_notification_gen_us #(
     parameter LONG_EVENTS = 0, // 1: accept events longer than the record (extra words dropped)
     parameter RQ256_ALIGN = 0  // DATA_BITS = 5: 0 TLP in the low 128 bits, 1 placed in the 256-bit word
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input [1:0]                     cfg_pcie_attr,
-    input [15:0]                    cfg_pcie_reqid,
-    input [5:0]                     pcie7s_tx_buf_av,
-    input                           pcieus_tx_busy,
+    input wire [1:0]                cfg_pcie_attr,
+    input wire [15:0]               cfg_pcie_reqid,
+    input wire [5:0]                pcie7s_tx_buf_av,
+    input wire                      pcieus_tx_busy,
 
     // PCIe TLP
-    input                           m_axis_tx_tready,
-    output [DATA_WIDTH_-1:0]        m_axis_tx_tdata,
-    output [KEEP_WIDTH_-1:0]        m_axis_tx_tkeep,
-    output                          m_axis_tx_tlast,
-    output                          m_axis_tx_tvalid,
-    output [USER_WIDTH_-1:0]        m_axis_tx_tuser,
+    input wire                      m_axis_tx_tready,
+    output wire [DATA_WIDTH_-1:0]   m_axis_tx_tdata,
+    output wire [KEEP_WIDTH_-1:0]   m_axis_tx_tkeep,
+    output wire                     m_axis_tx_tlast,
+    output wire                     m_axis_tx_tvalid,
+    output wire [USER_WIDTH_-1:0]   m_axis_tx_tuser,
 
     // Interrupt logic generator
-    output     [INT_NUM_BITS - 1:0] m_int_data,
-    output                          m_int_valid,
-    input                           m_int_ready,
+    output wire [INT_NUM_BITS - 1:0] m_int_data,
+    output wire                     m_int_valid,
+    input wire                      m_int_ready,
 
     // Configuration channel
-    input [31:0]                    s_cfg_data,
-    input                           s_cfg_valid,
-    output                          s_cfg_ready,
+    input wire [31:0]               s_cfg_data,
+    input wire                      s_cfg_valid,
+    output wire                     s_cfg_ready,
 
     // ACK channel
-    input [31:0]                    s_ack_data,
-    input                           s_ack_valid,
-    output                          s_ack_ready,
+    input wire [31:0]               s_ack_data,
+    input wire                      s_ack_valid,
+    output wire                     s_ack_ready,
 
     // Event nfo
-    input [EVENT_WIDTH - 1:0]       s_evd_data,
-    input                           s_evd_valid,
-    input                           s_evd_last,
-    output                          s_evd_ready
+    input wire [EVENT_WIDTH - 1:0]  s_evd_data,
+    input wire                      s_evd_valid,
+    input wire                      s_evd_last,
+    output wire                     s_evd_ready
 );
 // The record path and memwr run at 64 (7-Series) or 128 bits. A 256-bit RQ
 // gets the 128-bit TLP widened at the output.
@@ -436,3 +437,5 @@ end
 endgenerate
 
 endmodule
+
+`default_nettype wire

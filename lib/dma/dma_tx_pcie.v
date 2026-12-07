@@ -82,6 +82,7 @@
 //     before core_ready (gate m_tcq_valid with the sweep done; the tag
 //     allocator fills in the same number of cycles).
 //
+`default_nettype none
 module dma_tx_pcie #(
     parameter RAM_ADDR_WIDTH = 18,
     parameter BUS_ADDR_WIDTH = 32,
@@ -92,45 +93,45 @@ module dma_tx_pcie #(
     parameter ULTRA_SCALE = 0,
     parameter USE_DATA_CREDITS = 0
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    output core_ready,
+    output wire core_ready,
 
     // for data credits calculations
     // TODO: add proper interface
-    input   [RAM_ADDR_WIDTH:8]            s_consume_ram_addr,
-    output                                fifo_full,
-    output  [RAM_ADDR_WIDTH:8]            fifo_used,
-    output  [PCIE_TAG_BITS:0]             pcie_tags_avail,
+    input wire   [RAM_ADDR_WIDTH:8]       s_consume_ram_addr,
+    output wire                           fifo_full,
+    output wire  [RAM_ADDR_WIDTH:8]       fifo_used,
+    output wire  [PCIE_TAG_BITS:0]        pcie_tags_avail,
       
     // request
-    input  [RAM_ADDR_WIDTH  :DATA_BITS]   s_rq_loc_addr,
-    input  [BUS_ADDR_WIDTH-1:DATA_BITS]   s_rq_bus_addr,
-    input  [RAM_ADDR_WIDTH-1:DATA_BITS]   s_rq_length,
-    input                                 s_rq_valid,
-    input  [USER_TAG_BITS-1:0]            s_rq_tag,
+    input wire [RAM_ADDR_WIDTH  :DATA_BITS]   s_rq_loc_addr,
+    input wire [BUS_ADDR_WIDTH-1:DATA_BITS]   s_rq_bus_addr,
+    input wire [RAM_ADDR_WIDTH-1:DATA_BITS]   s_rq_length,
+    input wire                            s_rq_valid,
+    input wire  [USER_TAG_BITS-1:0]       s_rq_tag,
     output reg                            s_rq_ready,
 
     // competion
     output reg [USER_TAG_BITS-1:0]        m_rc_tag,
     output reg                            m_rc_valid,
-    input                                 m_rc_ready,
+    input wire                            m_rc_ready,
     
-    input  [2:0]                          cfg_max_req_sz,
+    input wire  [2:0]                     cfg_max_req_sz,
 
     // memory op request
-    output                                      m_tcq_valid,
-    input                                       m_tcq_ready,
-    output [RAM_ADDR_WIDTH - 1:DATA_BITS]       m_tcq_laddr,
-    output [BUS_ADDR_WIDTH - 1:DATA_BITS]       m_tcq_raddr,
-    output [REQUEST_LEN_BITS - 1:DATA_BITS]     m_tcq_length,
-    output [PCIE_TAG_BITS-1:0]                  m_tcq_tag,
+    output wire                                 m_tcq_valid,
+    input wire                                  m_tcq_ready,
+    output wire [RAM_ADDR_WIDTH - 1:DATA_BITS]  m_tcq_laddr,
+    output wire [BUS_ADDR_WIDTH - 1:DATA_BITS]  m_tcq_raddr,
+    output wire [REQUEST_LEN_BITS - 1:DATA_BITS] m_tcq_length,
+    output wire [PCIE_TAG_BITS-1:0]             m_tcq_tag,
 
     // Request termination, s_tcq_ctag can be reused
-    input                                       m_tcq_cvalid,
-    output                                      m_tcq_cready,
-    input  [PCIE_TAG_BITS-1:0]                  m_tcq_ctag
+    input wire                                  m_tcq_cvalid,
+    output wire                                 m_tcq_cready,
+    input wire  [PCIE_TAG_BITS-1:0]             m_tcq_ctag
 );
 
 // cfg_max_req_sz
@@ -280,3 +281,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

@@ -8,6 +8,7 @@
 // ID format
 // { DAC_CMD_WIDTH , DATA_BITS, 2 }
 //   id to pass for abort; last beat bytes count; more beats to come
+`default_nettype none
 module data_packeter_rb #(
     parameter       RAM_ADDR_WIDTH = 18,
     parameter [7:0] CHANS = 4,
@@ -20,30 +21,30 @@ module data_packeter_rb #(
     parameter ID_WIDTH = DAC_CMD_WIDTH + DATA_BITS + 1
 //    parameter PIPELINE_ABORT_READY = 1'b1
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    output                                  s_descr_ready,
-    input                                   s_descr_valid,
-    input  [RAM_ADDR_WIDTH+1-DATA_BITS:0]   s_descr_addr,
-    input  [RAM_ADDR_WIDTH-1:0]             s_descr_data,
+    output wire                             s_descr_ready,
+    input wire                              s_descr_valid,
+    input wire [RAM_ADDR_WIDTH+1-DATA_BITS:0]   s_descr_addr,
+    input wire  [RAM_ADDR_WIDTH-1:0]        s_descr_data,
 
     // FIFO RB interface
-    output     [RAM_ADDR_WIDTH-1:DATA_BITS] m_fifo_araddr,
+    output wire [RAM_ADDR_WIDTH-1:DATA_BITS] m_fifo_araddr,
     output reg                              m_fifo_arvalid,
-    input                                   m_fifo_arready,
+    input wire                              m_fifo_arready,
     output reg  [ID_WIDTH-1:0]              m_fifo_arid,
 
-    input  [DAC_CMD_WIDTH-1:0]              s_abort_id,
-    input                                   s_abort_valid,
+    input wire  [DAC_CMD_WIDTH-1:0]         s_abort_id,
+    input wire                              s_abort_valid,
 
     // CC-stat
-    input                                   m_fedma_clk,
-    input                                   m_fedma_rst,
-    output [RAM_ADDR_WIDTH:RAM_CHECK_BIT]   m_fedma_ram_addr,   //Determines availability of RAM
+    input wire                              m_fedma_clk,
+    input wire                              m_fedma_rst,
+    output wire [RAM_ADDR_WIDTH:RAM_CHECK_BIT] m_fedma_ram_addr,   //Determines availability of RAM
 
-    output                                  m_fedma_idx_valid,
-    input                                   m_fedma_idx_ready
+    output wire                             m_fedma_idx_valid,
+    input wire                              m_fedma_idx_ready
 );
 
 
@@ -210,3 +211,5 @@ always @(posedge clk) begin
 end
 
 endmodule
+
+`default_nettype wire

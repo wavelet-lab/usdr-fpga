@@ -1,3 +1,4 @@
+`default_nettype none
 module usbeps_tx_deframer #(
     parameter DATA_BITS           = 3,
     parameter _DATA_BYTES         = 1 << DATA_BITS,
@@ -8,34 +9,34 @@ module usbeps_tx_deframer #(
     parameter [0:0] TX_EX_CORE    = 1'b0,
     parameter TX_FE_DESCR_WIDTH   = TX_TIMESTAMP_BITS + TX_SAMPLES_WIDTH + (TX_RAM_ADDR_WIDTH - DATA_BITS) + 2 * TX_EX_CORE
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     output reg                        s_axis_endpoint_tx_busy, //(busy flag -- do not try to push data)
-    input                             s_axis_endpoint_tx_valid,
-    output                            s_axis_endpoint_tx_ready,
-    input                             s_axis_endpoint_tx_last,
-    input [32-1:0]                    s_axis_endpoint_tx_data,
-    input [4-1:0]                     s_axis_endpoint_tx_keep,
+    input wire                        s_axis_endpoint_tx_valid,
+    output wire                       s_axis_endpoint_tx_ready,
+    input wire                        s_axis_endpoint_tx_last,
+    input wire [32-1:0]               s_axis_endpoint_tx_data,
+    input wire [4-1:0]                s_axis_endpoint_tx_keep,
 
     output reg                             mem_tvalid,
-    input                                  mem_tready,
-    output     [TX_RAM_ADDR_WIDTH-1:DATA_BITS] mem_taddr,
+    input wire                             mem_tready,
+    output wire [TX_RAM_ADDR_WIDTH-1:DATA_BITS] mem_taddr,
     output reg [_DATA_BYTES*8-1:0]         mem_tdata,
-    output     [_DATA_BYTES-1:0]           mem_tkeep,
+    output wire     [_DATA_BYTES-1:0]      mem_tkeep,
 
-    output [TX_FE_DESCR_WIDTH-1:0]         usbs_burst_data,
+    output wire [TX_FE_DESCR_WIDTH-1:0]    usbs_burst_data,
     output reg                             usbs_burst_valid,
-    input                                  usbs_burst_ready,
-    input                                  usbs_burst_busy,
+    input wire                             usbs_burst_ready,
+    input wire                             usbs_burst_busy,
 
-    input [TX_RAM_ADDR_WIDTH:RAM_CHECK_BIT] out_rd_addr,
-    input [TX_TIMESTAMP_BITS-1:0]           out_rd_time,
+    input wire [TX_RAM_ADDR_WIDTH:RAM_CHECK_BIT] out_rd_addr,
+    input wire [TX_TIMESTAMP_BITS-1:0]      out_rd_time,
 
-    output [31:0]                          stat_drop_tsd_last,
-    output [63:0]                          stat,
-    output                                 fifo_full,
-    input                                  fetx_mode_format
+    output wire [31:0]                     stat_drop_tsd_last,
+    output wire [63:0]                     stat,
+    output wire                            fifo_full,
+    input wire                             fetx_mode_format
 );
 
 /*
@@ -261,3 +262,4 @@ endgenerate
 
 endmodule
 
+`default_nettype wire

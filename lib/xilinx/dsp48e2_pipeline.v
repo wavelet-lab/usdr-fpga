@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module dsp48e2_pipeline #(
 	parameter TAG_WIDTH = 1'b1,
 	parameter RESET_DSP48 = 1'b0,
@@ -17,32 +18,32 @@ module dsp48e2_pipeline #(
 	                             // only carry upward, so P[FB_WIDTH-1:0] stays exact for any width;
 	                             // >= OWIDTH + 17 keeps the tile output exact
 )(
-	input                  clk,
-	input                  rst,
+	input wire             clk,
+	input wire             rst,
 
-	input                  s_stall_n,
+	input wire             s_stall_n,
 
-	input [30+27+18-1:0]   s_adb_data,
-	input                  s_adb_valid,
-	input [16:0]           s_adb_cmd,
-	input [TAG_WIDTH-1:0]  s_adb_tag,
-	input                  s_adb_fb,    // op accumulates on its channel's previous P via C (FB_DEPTH > 1)
+	input wire [30+27+18-1:0] s_adb_data,
+	input wire             s_adb_valid,
+	input wire [16:0]      s_adb_cmd,
+	input wire [TAG_WIDTH-1:0] s_adb_tag,
+	input wire             s_adb_fb,    // op accumulates on its channel's previous P via C (FB_DEPTH > 1)
 
 	// Async C update
-	input [47:0]           s_c_data,
-	input                  s_c_valid,
+	input wire [47:0]      s_c_data,
+	input wire             s_c_valid,
 
-	output [47:0]          m_p_data,
-	output                 m_p_valid,
-	output [TAG_WIDTH-1:0] m_p_tag,
+	output wire [47:0]     m_p_data,
+	output wire            m_p_valid,
+	output wire [TAG_WIDTH-1:0] m_p_tag,
 	output reg             m_p_tv,
-	input                  m_p_tready,  // result taken by consumer; m_p_tv is held while stalled until taken
+	input wire             m_p_tready,  // result taken by consumer; m_p_tv is held while stalled until taken
 
-	output [3:0]           m_p_svalid,
+	output wire [3:0]      m_p_svalid,
 
 	// Cascase
-	output [47:0]          dspcasc_p_o,
-	input  [47:0]          dspcasc_p_i
+	output wire [47:0]     dspcasc_p_o,
+	input wire  [47:0]     dspcasc_p_i
 );
 //    01_0010101_0000_010    P = P + PCIN + (D+A)*B  0901   //0010010_0000_001
 //    00_0100101_0000_010    P = P + (D+A)*B         1282
@@ -280,3 +281,4 @@ DSP48E2 #(
 
 endmodule
 
+`default_nettype wire

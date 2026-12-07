@@ -3,6 +3,7 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module al_ram_to_rx_usbeps #(
     parameter LOCAL_ADDR_WIDTH = 17,
     parameter MEM_TAG = 1,
@@ -13,44 +14,44 @@ module al_ram_to_rx_usbeps #(
     parameter ULTRA_SCALE = 0,
     parameter DUAL_NTFY_EN = 1
 )(
-    input                                      clk,
-    input                                      rst,
+    input wire                                 clk,
+    input wire                                 rst,
 
-    input                                      s_tcq_valid,
+    input wire                                 s_tcq_valid,
     output reg                                 s_tcq_ready,
-    input [LOCAL_ADDR_WIDTH - 1:DATA_BITS]     s_tcq_laddr,
-    input [REQUEST_LEN_BITS - 1:0]             s_tcq_length,
-    input [MEM_TAG-1:0]                        s_tcq_tag,
-    input                                      s_tcq_trailer,
+    input wire [LOCAL_ADDR_WIDTH - 1:DATA_BITS] s_tcq_laddr,
+    input wire [REQUEST_LEN_BITS - 1:0]        s_tcq_length,
+    input wire [MEM_TAG-1:0]                   s_tcq_tag,
+    input wire                                 s_tcq_trailer,
 
     // Bus data move confirmation
     output reg                                 s_tcq_cvalid,
-    input                                      s_tcq_cready,
+    input wire                                 s_tcq_cready,
     output reg [MEM_TAG-1:0]                   s_tcq_ctag,
 
     // USB EP-S
-    input                                      m_axis_usbtx_tready,
+    input wire                                 m_axis_usbtx_tready,
     output reg [31:0]                          m_axis_usbtx_tdata,
     output reg                                 m_axis_usbtx_tlast,
     output reg                                 m_axis_usbtx_tvalid,
-    output     [3:0]                           m_axis_usbtx_tkeep,
+    output wire     [3:0]                      m_axis_usbtx_tkeep,
 
     // in-place USB notification
-    input [127:0]                              s_usbtx_ntfy_data,
-    input                                      s_usbtx_ntfy_valid,
-    input                                      s_usbtx_ntfy_dual,
+    input wire [127:0]                         s_usbtx_ntfy_data,
+    input wire                                 s_usbtx_ntfy_valid,
+    input wire                                 s_usbtx_ntfy_dual,
     output reg                                 s_usbtx_ntfy_ready,
 
     // RAM interface
     output reg [LOCAL_ADDR_WIDTH-1:DATA_BITS]  m_al_araddr,
     output reg                                 m_al_arvalid,
     output reg                                 m_al_arid,    // 1 -- last beat;
-    input                                      m_al_arready,
+    input wire                                 m_al_arready,
 
-    input [DATA_WIDTH_-1:0]                    m_al_rdata,
-    input                                      m_al_rvalid,
-    output                                     m_al_rready,
-    input                                      m_al_rid
+    input wire [DATA_WIDTH_-1:0]               m_al_rdata,
+    input wire                                 m_al_rvalid,
+    output wire                                m_al_rready,
+    input wire                                 m_al_rid
 );
 
 assign m_axis_usbtx_tkeep = 4'b1111;
@@ -185,3 +186,5 @@ always @(posedge clk) begin
 end
 
 endmodule
+
+`default_nettype wire

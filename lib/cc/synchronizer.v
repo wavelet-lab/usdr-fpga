@@ -7,15 +7,16 @@
 //
 // a_in  -- async input
 // s_out -- sync output
+`default_nettype none
 module synchronizer #(
    parameter [0:0] INIT         = 0,
    parameter       ASYNC_RESET  = 0,
    parameter       SYNC_STAGES  = 2
 ) (
-   input  clk,
-   input  rst,
-   input  a_in,
-   output s_out
+   input wire clk,
+   input wire rst,
+   input wire a_in,
+   output wire s_out
 );
 
 (* ASYNC_REG = "TRUE" *)
@@ -31,3 +32,5 @@ end
 endgenerate
 
 endmodule
+
+`default_nettype wire

@@ -6,6 +6,7 @@
 //
 // Compatibility wrapper with old software, replace by modern I2C ABI
 //
+`default_nettype none
 module axis_i2c_dme_wrapper #(
     parameter I2C_SPEED = 100000,
     parameter BUS_SPEED = 125000000,
@@ -13,25 +14,25 @@ module axis_i2c_dme_wrapper #(
     parameter CLOCK_STRETCHING = 1,
     parameter STRETCH_TIMEOUT_BITS = 15
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input  [1:0]  sda_in,
-    input  [1:0]  scl_in,
-    output [1:0]  sda_out_eo,
-    output [1:0]  scl_out_eo,
+    input wire [1:0]  sda_in,
+    input wire [1:0]  scl_in,
+    output wire [1:0] sda_out_eo,
+    output wire [1:0] scl_out_eo,
 
-    input [31:0]  addr_lut,
+    input wire [31:0] addr_lut,
 
-    input         s_cmd_valid,
-    input [31:0]  s_cmd_data,
-    output        s_cmd_ready,
+    input wire    s_cmd_valid,
+    input wire [31:0] s_cmd_data,
+    output wire   s_cmd_ready,
 
-    output        m_rb_valid,
-    output [31:0] m_rb_data,
-    input         m_rb_ready,
+    output wire   m_rb_valid,
+    output wire [31:0] m_rb_data,
+    input wire    m_rb_ready,
 
-    input         m_int_ready,
+    input wire    m_int_ready,
     output reg    m_int_valid
 
 );
@@ -134,3 +135,5 @@ assign m_rb_valid = 1'b1;
 
 
 endmodule
+
+`default_nettype wire

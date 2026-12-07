@@ -122,6 +122,7 @@
 // Formal verification (7-Series 32/64-bit address, US+ 128/256, with and
 // without EARLY_CNF): sym/al_ram_to_pcie_memwr/formal.
 //
+`default_nettype none
 module al_ram_to_pcie_memwr #(
     parameter LOCAL_ADDR_WIDTH = 17,
     parameter REMOTE_ADDR_WIDTH = 32,
@@ -138,28 +139,28 @@ module al_ram_to_pcie_memwr #(
     parameter TX_BUF_CTRL = 0,  // for 7-Series
     parameter EN64BIT = 0       // for 7-Series
 )(
-    input                                      clk,
-    input                                      rst,
+    input wire                                 clk,
+    input wire                                 rst,
 
-    input                                      s_tcq_valid,
+    input wire                                 s_tcq_valid,
     output reg                                 s_tcq_ready,
-    input [LOCAL_ADDR_WIDTH - 1:DATA_BITS]     s_tcq_laddr,
-    input [REMOTE_ADDR_WIDTH - 1:DATA_BITS]    s_tcq_raddr,
-    input [REQUEST_LEN_BITS - 1:0]             s_tcq_length,
-    input [MEM_TAG-1:0]                        s_tcq_tag,
+    input wire [LOCAL_ADDR_WIDTH - 1:DATA_BITS] s_tcq_laddr,
+    input wire [REMOTE_ADDR_WIDTH - 1:DATA_BITS] s_tcq_raddr,
+    input wire [REQUEST_LEN_BITS - 1:0]        s_tcq_length,
+    input wire [MEM_TAG-1:0]                   s_tcq_tag,
 
     // Bus data move confirmation
     output reg                                 s_tcq_cvalid,
-    input                                      s_tcq_cready,
+    input wire                                 s_tcq_cready,
     output reg [MEM_TAG-1:0]                   s_tcq_ctag,
 
-    input [15:0]                               cfg_pcie_reqid,
-    input [1:0]                                cfg_pcie_attr,
-    input [5:0]                                pcie7s_tx_buf_av,
-    input                                      pcieus_tx_busy,
+    input wire [15:0]                          cfg_pcie_reqid,
+    input wire [1:0]                           cfg_pcie_attr,
+    input wire [5:0]                           pcie7s_tx_buf_av,
+    input wire                                 pcieus_tx_busy,
 
     // AXIs PCIe TX/RQ
-    input                                      m_axis_tx_tready,
+    input wire                                 m_axis_tx_tready,
     output reg [DATA_WIDTH_-1:0]               m_axis_tx_tdata,
     output reg [KEEP_WIDTH_-1:0]               m_axis_tx_tkeep,
     output reg                                 m_axis_tx_tlast,
@@ -170,12 +171,12 @@ module al_ram_to_pcie_memwr #(
     output reg [LOCAL_ADDR_WIDTH-1:DATA_BITS]  m_al_araddr,
     output reg                                 m_al_arvalid,
     output reg                                 m_al_arid,    // 1 -- last beat;
-    input                                      m_al_arready,
+    input wire                                 m_al_arready,
 
-    input [DATA_WIDTH_-1:0]                    m_al_rdata,
-    input                                      m_al_rvalid,
-    output                                     m_al_rready,
-    input                                      m_al_rid
+    input wire [DATA_WIDTH_-1:0]               m_al_rdata,
+    input wire                                 m_al_rvalid,
+    output wire                                m_al_rready,
+    input wire                                 m_al_rid
 );
 
 wire can_send_fc = (ULTRA_SCALE) ? !TX_BUF_CTRL || !pcieus_tx_busy : !TX_BUF_CTRL || (pcie7s_tx_buf_av > S7_TX_BUF_AV);
@@ -378,3 +379,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

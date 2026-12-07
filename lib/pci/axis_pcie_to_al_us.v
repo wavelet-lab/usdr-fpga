@@ -81,6 +81,7 @@
 //
 // Formal verification: sym/axis_pcie_to_al_us/formal
 //
+`default_nettype none
 module axis_pcie_to_al_us #(
     parameter ADDR_WIDTH = 10,
     parameter BUS_WIDTH = 128,
@@ -93,43 +94,43 @@ module axis_pcie_to_al_us #(
     parameter CQ_TUSER_WIDTH = (BUS_WIDTH == 512) ? 183 : 88,
     parameter CC_TUSER_WIDTH = (BUS_WIDTH == 512) ? 81 : 33
 )(
-    input             clk,
-    input             rst_n,
+    input wire        clk,
+    input wire        rst_n,
 
     // Configuration
-    input  [15:0]                       cfg_completer_id,
+    input wire  [15:0]                  cfg_completer_id,
 
     // AXI-S PCIe RX
-    input  [BUS_WIDTH-1:0]              s_axis_rx_tdata,
-    input  [TKEEP_WIDTH-1:0]            s_axis_rx_tkeep,
-    input                               s_axis_rx_tlast,
-    input                               s_axis_rx_tvalid,
-    input  [CQ_TUSER_WIDTH-1:0]         s_axis_rx_tuser,
-    output                              s_axis_rx_tready,
+    input wire  [BUS_WIDTH-1:0]         s_axis_rx_tdata,
+    input wire  [TKEEP_WIDTH-1:0]       s_axis_rx_tkeep,
+    input wire                          s_axis_rx_tlast,
+    input wire                          s_axis_rx_tvalid,
+    input wire  [CQ_TUSER_WIDTH-1:0]    s_axis_rx_tuser,
+    output wire                         s_axis_rx_tready,
 
     // AXI-S PCIe TX
-    input                               m_axis_tx_tready,
+    input wire                          m_axis_tx_tready,
     output  reg [BUS_WIDTH-1:0]         m_axis_tx_tdata,
     output  reg [TKEEP_WIDTH-1:0]       m_axis_tx_tkeep,
     output  reg                         m_axis_tx_tlast,
     output  reg                         m_axis_tx_tvalid,
-    output      [CC_TUSER_WIDTH-1:0]    m_axis_tx_tuser,
+    output wire [CC_TUSER_WIDTH-1:0]    m_axis_tx_tuser,
 
     // AL Write channel
     output reg [ADDR_WIDTH - 1:2]       m_al_waddr,
     output reg [31:0]                   m_al_wdata,
     output reg                          m_al_wvalid,
-    input                               m_al_wready,
+    input wire                          m_al_wready,
 
     // AL Read address channel
     output reg [ADDR_WIDTH - 1:2]       m_al_araddr,
     output reg                          m_al_arvalid,
-    input                               m_al_arready,
+    input wire                          m_al_arready,
 
     // AL Read data channel signals
-    input [31:0]                        m_al_rdata,
-    input                               m_al_rvalid,
-    output                              m_al_rready
+    input wire [31:0]                   m_al_rdata,
+    input wire                          m_al_rvalid,
+    output wire                         m_al_rready
 );
 
 // 7-series AXI-S PCIe bytes are already swapped
@@ -817,3 +818,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

@@ -3,6 +3,7 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module dma_tx_wrapper #(
     parameter TIMESTAMP_BITS   = 49,
     parameter TIMESTAMP_LATE_DISCARD = 1,
@@ -21,8 +22,8 @@ module dma_tx_wrapper #(
     parameter [0:0] TX_EX_CORE = 1'b0,
     parameter FE_DESCR_WIDTH   = TIMESTAMP_BITS + SAMPLES_WIDTH + (RAM_ADDR_WIDTH - DATA_BITS) + 2 * TX_EX_CORE
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     ///////////////////////////////////////////////////////
     // Front end interface (compatibility with old software)
@@ -30,107 +31,107 @@ module dma_tx_wrapper #(
     output reg [1:0]                     fe_format,
     output reg                           fe_swap,
 
-    input  [TIMESTAMP_BITS - 1:0]        s_fedma_ts,         //Current TS to discard old buffer requests
-    input  [RAM_ADDR_WIDTH:8]            s_fedma_ram_addr,   //Determines availability of RAM
+    input wire  [TIMESTAMP_BITS - 1:0]   s_fedma_ts,         //Current TS to discard old buffer requests
+    input wire  [RAM_ADDR_WIDTH:8]       s_fedma_ram_addr,   //Determines availability of RAM
 
-    input                                m_descr_ready,
-    output                               m_descr_valid,
-    output [FE_DESCR_WIDTH-1:0]          m_descr_data,
+    input wire                           m_descr_ready,
+    output wire                          m_descr_valid,
+    output wire [FE_DESCR_WIDTH-1:0]     m_descr_data,
 
     // Burst processed and is ready to be reused
-    input                                s_proc_idx_valid,
-    output                               s_proc_idx_ready,
+    input wire                           s_proc_idx_valid,
+    output wire                          s_proc_idx_ready,
 
-    input   [STAT_FE_WIDTH-1:0]          fe_late_bursts,
+    input wire   [STAT_FE_WIDTH-1:0]     fe_late_bursts,
     ///////////////////////////////////////////////////////
     // AL DMA configuration channel
-    input [7:0]               s_dmacfg_waddr,  //1 KB space
-    input [31:0]              s_dmacfg_wdata,
-    input                     s_dmacfg_wvalid,
-    output                    s_dmacfg_wready,
+    input wire [7:0]          s_dmacfg_waddr,  //1 KB space
+    input wire [31:0]         s_dmacfg_wdata,
+    input wire                s_dmacfg_wvalid,
+    output wire               s_dmacfg_wready,
 
     // PCIe mover interface
-    output                                      m_tcq_valid,
-    input                                       m_tcq_ready,
-    output [RAM_ADDR_WIDTH - 1:DATA_BITS]       m_tcq_laddr,
-    output [BUS_ADDR_WIDTH - 1:DATA_BITS]       m_tcq_raddr,
-    output [REQUEST_LEN_BITS - 1:DATA_BITS]     m_tcq_length,
-    output [PCIE_TAG_BITS-1:0]                  m_tcq_tag,
+    output wire                                 m_tcq_valid,
+    input wire                                  m_tcq_ready,
+    output wire [RAM_ADDR_WIDTH - 1:DATA_BITS]  m_tcq_laddr,
+    output wire [BUS_ADDR_WIDTH - 1:DATA_BITS]  m_tcq_raddr,
+    output wire [REQUEST_LEN_BITS - 1:DATA_BITS] m_tcq_length,
+    output wire [PCIE_TAG_BITS-1:0]             m_tcq_tag,
 
     // Request termination, s_tcq_ctag can be reused
-    input                                       m_tcq_cvalid,
-    output                                      m_tcq_cready,
-    input  [PCIE_TAG_BITS-1:0]                  m_tcq_ctag,
+    input wire                                  m_tcq_cvalid,
+    output wire                                 m_tcq_cready,
+    input wire  [PCIE_TAG_BITS-1:0]             m_tcq_ctag,
 
     // Interrupt for buffer completion (aired)
-    input                                       m_int_ready,
-    output                                      m_int_valid,
+    input wire                                  m_int_ready,
+    output wire                                 m_int_valid,
 
-    input [2:0]                                 cfg_max_req_sz,
+    input wire [2:0]                            cfg_max_req_sz,
 
     ///////////////////////////////////////////////////////
     // Control& status: Compatibility interface
     // Burst len (OLD)
-    input [31:0]              axis_cnf_len_data,
-    input                     axis_cnf_len_valid,
-    output                    axis_cnf_len_ready,
+    input wire [31:0]         axis_cnf_len_data,
+    input wire                axis_cnf_len_valid,
+    output wire               axis_cnf_len_ready,
 
     // Burst TS (OLD)
-    input [31:0]              axis_tm_len_data,
-    input                     axis_tm_len_valid,
-    output                    axis_tm_len_ready,
+    input wire [31:0]         axis_tm_len_data,
+    input wire                axis_tm_len_valid,
+    output wire               axis_tm_len_ready,
 
     // New configuration interface
-    input [31:0]              axis_ncfg0_data,
-    input                     axis_ncfg0_valid,
-    output                    axis_ncfg0_ready,
+    input wire [31:0]         axis_ncfg0_data,
+    input wire                axis_ncfg0_valid,
+    output wire               axis_ncfg0_ready,
 
-    input [31:0]              axis_ncfg1_data,
-    input                     axis_ncfg1_valid,
-    output                    axis_ncfg1_ready,
+    input wire [31:0]         axis_ncfg1_data,
+    input wire                axis_ncfg1_valid,
+    output wire               axis_ncfg1_ready,
 
-    input [31:0]              axis_ntsh_data,
-    input                     axis_ntsh_valid,
-    output                    axis_ntsh_ready,
+    input wire [31:0]         axis_ntsh_data,
+    input wire                axis_ntsh_valid,
+    output wire               axis_ntsh_ready,
 
-    input [31:0]              axis_ntsl_data,
-    input                     axis_ntsl_valid,
-    output                    axis_ntsl_ready,
+    input wire [31:0]         axis_ntsl_data,
+    input wire                axis_ntsl_valid,
+    output wire               axis_ntsl_ready,
 
     // Control
-    input [31:0]              axis_control_data,
-    input                     axis_control_valid,
-    output                    axis_control_ready,
+    input wire [31:0]         axis_control_data,
+    input wire                axis_control_valid,
+    output wire               axis_control_ready,
 
     // Output data status stream
-    output [31:0]             axis_stat_data,
-    output                    axis_stat_valid,
-    input                     axis_stat_ready,
+    output wire [31:0]        axis_stat_data,
+    output wire               axis_stat_valid,
+    input wire                axis_stat_ready,
 
     // Output data ext status stream
-    output [31:0]             axis_stat_m_data,
-    output                    axis_stat_m_valid,
-    input                     axis_stat_m_ready,
+    output wire [31:0]        axis_stat_m_data,
+    output wire               axis_stat_m_valid,
+    input wire                axis_stat_m_ready,
 
     // Output data current TS stream
-    output [31:0]             axis_stat_ts_data,
-    output                    axis_stat_ts_valid,
-    input                     axis_stat_ts_ready,
+    output wire [31:0]        axis_stat_ts_data,
+    output wire               axis_stat_ts_valid,
+    input wire                axis_stat_ts_ready,
 
     // Output data ext status stream
-    output [31:0]             axis_stat_cpl_data,
-    output                    axis_stat_cpl_valid,
-    input                     axis_stat_cpl_ready,
+    output wire [31:0]        axis_stat_cpl_data,
+    output wire               axis_stat_cpl_valid,
+    input wire                axis_stat_cpl_ready,
 
     // AUX status
     output reg                  tx_buffprecharged,
-    output                      txdma_nactive,
+    output wire                 txdma_nactive,
 
-    input [STAT_CNTR_WIDTH-1:0] stat_cpl_nodata,
-    input                       stat_notlp,
+    input wire [STAT_CNTR_WIDTH-1:0] stat_cpl_nodata,
+    input wire                  stat_notlp,
 
-    input                       tran_usb_active,
-    input [63:0]                usb_fetx_stat
+    input wire                  tran_usb_active,
+    input wire [63:0]           usb_fetx_stat
 );
 
 localparam [0:0] FINE_RAMFIFO_AVAIL_CHECK = 1'b1;
@@ -574,3 +575,5 @@ always @(posedge clk) begin
 end
 
 endmodule
+
+`default_nettype wire

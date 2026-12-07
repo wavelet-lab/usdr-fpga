@@ -3,6 +3,7 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module axis_i2c_smaster #(
     parameter BUS_COUNT = 1,
     parameter BUS_BITS  = (BUS_COUNT == 1) ? 1 : $clog2(BUS_COUNT),
@@ -22,27 +23,27 @@ module axis_i2c_smaster #(
 
     parameter STRETCH_TIMEOUT_BITS = 15
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input  [BUS_COUNT-1:0] sda_i,
-    output [BUS_COUNT-1:0] sda_t,
-    input  [BUS_COUNT-1:0] scl_i,
-    output [BUS_COUNT-1:0] scl_t,
+    input wire [BUS_COUNT-1:0] sda_i,
+    output wire [BUS_COUNT-1:0] sda_t,
+    input wire [BUS_COUNT-1:0] scl_i,
+    output wire [BUS_COUNT-1:0] scl_t,
 
     //
-    input  [BUS_BITS-1:0]             s_busno,
-    input  [DATA_WR_BITS:0]           s_wrlen,
-    input  [DATA_RD_BITS:0]           s_rdlen,
-    input  [6:0]                      s_addr,
-    input  [DATA_WR_COUNT * 8 - 1:0]  s_data,
-    input                             s_valid,
-    output                            s_ready,
+    input wire  [BUS_BITS-1:0]        s_busno,
+    input wire  [DATA_WR_BITS:0]      s_wrlen,
+    input wire  [DATA_RD_BITS:0]      s_rdlen,
+    input wire  [6:0]                 s_addr,
+    input wire [DATA_WR_COUNT * 8 - 1:0]  s_data,
+    input wire                        s_valid,
+    output wire                       s_ready,
 
 
     output reg [DATA_RD_COUNT * 8 - 1:0]  m_rx_data,
     output reg                            m_rx_valid,
-    input                                 m_rx_ready
+    input wire                            m_rx_ready
 );
 
 localparam [2:0]
@@ -275,3 +276,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

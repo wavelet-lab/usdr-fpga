@@ -1,18 +1,19 @@
+`default_nettype none
 module simple_uart_rx #(
     parameter BITS_DATA = 8,
     parameter COUNTER_BITS = 16
 )(
-    input rst,
-    input clk,
+    input wire rst,
+    input wire clk,
 
-    input [COUNTER_BITS-1:0] cfg_counter_div,
+    input wire [COUNTER_BITS-1:0] cfg_counter_div,
 
-    input rxd,
+    input wire rxd,
 
-    output     [BITS_DATA-1:0] axis_data,
+    output wire [BITS_DATA-1:0] axis_data,
     output reg                 axis_valid,
     output reg                 axis_fault,
-    output                     axis_stop
+    output wire                axis_stop
 );
 
 wire rxd_sync;
@@ -83,3 +84,5 @@ assign axis_data = data[BITS_DATA-1:0];
 assign axis_stop = data[BITS_DATA]; // Stop bit, should always be 1, 0 -- indicates incorrect baud rate
 
 endmodule
+
+`default_nettype wire

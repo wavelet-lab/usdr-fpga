@@ -3,30 +3,31 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module axis_i2c_sphy #(
     parameter CLOCK_DIV = 256,
     parameter CLOCK_DIV_BITS = $clog2(CLOCK_DIV),
     parameter CLOCK_STRETCHING = 1'b1,
     parameter STRETCH_TIMEOUT_BITS = 15
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // I2C drive
-    input      sda_i,
+    input wire sda_i,
     output reg sda_t,
-    input      scl_i, // For clock stretching
+    input wire scl_i, // For clock stretching
     output reg scl_t,
 
     //
-    input       s_tx_valid,
-    output      s_tx_ready,
-    input [2:0] s_tx_data,
+    input wire  s_tx_valid,
+    output wire s_tx_ready,
+    input wire [2:0] s_tx_data,
 
     // Data bit
-    output      m_rx_valid,
-    output      m_rx_data,
-    output      m_rx_user
+    output wire m_rx_valid,
+    output wire m_rx_data,
+    output wire m_rx_user
 );
 
 localparam [2:0]
@@ -124,3 +125,5 @@ assign m_rx_user  = (state == PHY_ACK);
 
 
 endmodule
+
+`default_nettype wire
