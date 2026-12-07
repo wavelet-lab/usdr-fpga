@@ -278,6 +278,7 @@ if (ULTRA_SCALE) begin
 end else begin
     wire [1:0] tlp_fmt;
     wire [4:0] tlp_type;
+    wire       tlp_dp;
     
     // Beat 0:
     assign tlp_length    = s_axis_rx_tdata[9:0];
