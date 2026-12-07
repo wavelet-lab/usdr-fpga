@@ -105,7 +105,7 @@ reg [DATA_WBITS:0]   reg_transfer_sz;
 
 reg                  nxt_read_valid;
 
-assign recharge_strobe = spi_out_ready && (reg_transfer_sz == 0);
+wire   recharge_strobe = spi_out_ready && (reg_transfer_sz == 0);
 assign axis_tx_ready   = spi_ready || !NO_TRANSACT && reg_transaction && recharge_strobe;
 
 always @(posedge clk) begin
