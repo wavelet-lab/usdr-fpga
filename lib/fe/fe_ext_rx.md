@@ -14,7 +14,7 @@ RX DMA scheduler picks them up burst by burst.
 | `lib/cc/axis_opt_cc_fifo.v`, `cc_counter.v`, `synchronizer.v` | Clock-domain crossings to and from `fifo_burst_clk` |
 | `lib/dma/dma_rxrq_us.v` | The consumer of the burst events, see [dma_rxrq_us.md](../dma/dma_rxrq_us.md) |
 | `sym/lib/fe_ext_rx_defs.vh` | Command map and reference functions shared by the testbench and the formal harness |
-| `sym/fe_ext_rx/` | Testbench (`run_iverilog.sh`) and formal harness (`formal/`) |
+| `sym/fe_ext_rx/` | Testbench (`run_iverilog.sh`, under a minute) and formal harness (`formal/`: 5 minutes for the proofs and covers, about 6 hours for all tasks). Run times in §12 |
 
 ![fe_ext_rx: pipeline stages, command path and burst FIFO control](fe_ext_rx.svg)
 
@@ -666,7 +666,18 @@ task, OSS CAD Suite with Yosys 0.71. Each task is one single-threaded solver pro
 
 `sym/fe_ext_rx/run_iverilog.sh`: a reference model checks every RAM write, commit, skip
 and the RAM content at release, for 4, 8 and 16 lanes, every packing mode and compaction,
-with slow DMA, stop / start and throttling. One clock. It runs for about a minute.
+with slow DMA, stop / start and throttling. One clock.
+
+The three configurations run one after the other, 50 seconds in all:
+
+| Configuration | Run time |
+|---|---|
+| `ch4` | 9 s |
+| `ch8` | 9 s |
+| `ch16` | 30 s |
+
+Measured on the same machine as §12.1, idle. `./run_iverilog.sh ch4` runs one
+configuration.
 
 ### 12.3 Simulation for this document
 
