@@ -7,7 +7,8 @@ module usdr_top_all #(
     parameter [7:0] DEVICE_ID = 8'h2f,
     parameter [7:0] DEVICE_REVISION = 4,
     parameter       USB2_PRESENT = 1'b1,
-    parameter       PCIE_INIT_ONLY = 1'b0
+    parameter       PCIE_INIT_ONLY = 1'b0,
+    parameter       RFFE_PRESENT = 1'b1
 )(
   output  [1:0] pci_exp_txp,
   output  [1:0] pci_exp_txn,
@@ -62,7 +63,9 @@ module usdr_top_all #(
   input         usb_dir,
   input         usb_nxt,
 
-  input [1:0]   board_rev
+  // board_rev[1] is the revision strap and, with RFFE_PRESENT in RFFE mode,
+  // RFFE_SDATA3
+  inout [1:0]   board_rev
 );
 
 localparam USE_EXT_RXFE = 1'b1;
@@ -70,8 +73,35 @@ localparam USE_EXT_TXFE = 1'b1;
 
 wire [1:0] board_rev_b;
 
-IBUF board_rev_0_ibuf( .O(board_rev_b[1]),     .I(board_rev[1]));
+wire       user_clk_pcie;
+wire       rffe_mode_active;
+wire       rffe_sdata3_in;
+wire       rffe_sdata3_out;
+wire       rffe_sdata3_out_eo;
+
 IBUF board_rev_1_ibuf( .O(board_rev_b[0]),     .I(board_rev[0]));
+
+generate
+if (RFFE_PRESENT) begin: gen_rffe_sdata3
+    // The pin of board_rev[1] carries RFFE_SDATA3 while the application is
+    // in RFFE mode; the strap value read before that is kept for the revision
+    reg board_rev1_strap;
+
+    IOBUF board_rev_0_iobuf( .IO(board_rev[1]), .I(rffe_sdata3_out), .T(~rffe_sdata3_out_eo), .O(rffe_sdata3_in));
+
+    always @(posedge user_clk_pcie) begin
+        if (!rffe_mode_active) begin
+            board_rev1_strap <= rffe_sdata3_in;
+        end
+    end
+
+    assign board_rev_b[1] = board_rev1_strap;
+end else begin: gen_no_rffe_sdata3
+    IBUF board_rev_0_ibuf( .O(board_rev_b[1]),     .I(board_rev[1]));
+
+    assign rffe_sdata3_in = 1'b0;
+end
+endgenerate
 
 // This is universal top file for uSDR rev 1,2,3,4`
 // XDC constains are different for revision 1 / 2 and 3 / 4
@@ -111,7 +141,6 @@ localparam PCIE_BITS        = 2;
 localparam I2C_SPEED        = 100_000;
 localparam MASTER_BUS_SPEED = 125_000_000;
 
-wire      user_clk_pcie;
 wire      sys_rst_n_c = 1'b1;
 wire      sys_clk;
 
@@ -743,7 +772,8 @@ app_usdr_pcie #(
     .USB2_PRESENT(USB2_PRESENT),
     .USE_EXT_RXFE(USE_EXT_RXFE),
     .USE_EXT_TXFE(USE_EXT_TXFE),
-    .TX_EX_CORE(FE_TX_IPCORE_EXT)
+    .TX_EX_CORE(FE_TX_IPCORE_EXT),
+    .RFFE_PRESENT(RFFE_PRESENT)
 ) app (
     .gclk_dsp(dsp_clk),
     .gclk_master(user_clk_pcie),
@@ -837,6 +867,11 @@ app_usdr_pcie #(
     .user_gpio_oe(user_gpio_oe),
     .user_gpio_out(user_gpio_out),
     .user_gpio_in(user_gpio_in),
+
+    .rffe_mode_active(rffe_mode_active),
+    .rffe_sdata3_in(rffe_sdata3_in),
+    .rffe_sdata3_out(rffe_sdata3_out),
+    .rffe_sdata3_out_eo(rffe_sdata3_out_eo),
 
     .enable_osc(osc_buf_en_p)
 );

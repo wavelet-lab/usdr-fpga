@@ -121,7 +121,7 @@ text { font-family: Montserrat, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial
 <text x="670" y="472" class="t">Events &amp; Timing</text>
 <rect x="668" y="486" width="250" height="41" rx="3" fill="#37848f"/>
 <text x="793" y="504" class="b" text-anchor="middle">Event serializer</text>
-<text x="793" y="519" class="m" text-anchor="middle">event_serialzer · 9 sources</text>
+<text x="793" y="519" class="m" text-anchor="middle">event_serialzer · 10 sources</text>
 <rect x="668" y="540" width="250" height="41" rx="3" fill="#37848f"/>
 <text x="793" y="558" class="b" text-anchor="middle">Event router</text>
 <text x="793" y="573" class="m" text-anchor="middle">event_router</text>
@@ -163,21 +163,23 @@ text { font-family: Montserrat, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial
 <rect x="50" y="716" width="1140" height="64" rx="3" fill="#d9d9d9"/>
 <text x="64" y="744" class="gt">Low-speed</text>
 <text x="64" y="765" class="gt">Peripherals</text>
-<rect x="200" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
-<text x="255.875" y="753" class="c" text-anchor="middle">2 x I2C</text>
-<rect x="323.75" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
-<text x="379.625" y="753" class="c" text-anchor="middle">4 x SPI</text>
-<rect x="447.5" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
-<text x="503.375" y="753" class="c" text-anchor="middle">SPI_EXT</text>
-<rect x="571.25" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
-<text x="627.125" y="753" class="c" text-anchor="middle">QSPI Flash</text>
-<rect x="695" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
-<text x="750.875" y="753" class="c" text-anchor="middle">UART</text>
-<rect x="818.75" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
-<text x="874.625" y="753" class="c" text-anchor="middle">EGPIO</text>
-<rect x="942.5" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
-<text x="998.375" y="753" class="c" text-anchor="middle">IGPI / IGPO</text>
-<rect x="1066.25" y="728" width="111.75" height="40" rx="3" fill="#86c1e8"/>
-<text x="1122.12" y="753" class="c" text-anchor="middle">PHY Config</text>
+<rect x="200" y="728" width="98" height="40" rx="3" fill="#86c1e8"/>
+<text x="249" y="753" class="c" text-anchor="middle">2 x I2C</text>
+<rect x="310" y="728" width="98" height="40" rx="3" fill="#86c1e8"/>
+<text x="359" y="753" class="c" text-anchor="middle">RFFE</text>
+<rect x="420" y="728" width="98" height="40" rx="3" fill="#86c1e8"/>
+<text x="469" y="753" class="c" text-anchor="middle">4 x SPI</text>
+<rect x="530" y="728" width="98" height="40" rx="3" fill="#86c1e8"/>
+<text x="579" y="753" class="c" text-anchor="middle">SPI_EXT</text>
+<rect x="640" y="728" width="98" height="40" rx="3" fill="#86c1e8"/>
+<text x="689" y="753" class="c" text-anchor="middle">QSPI Flash</text>
+<rect x="750" y="728" width="98" height="40" rx="3" fill="#86c1e8"/>
+<text x="799" y="753" class="c" text-anchor="middle">UART</text>
+<rect x="860" y="728" width="98" height="40" rx="3" fill="#86c1e8"/>
+<text x="909" y="753" class="c" text-anchor="middle">EGPIO</text>
+<rect x="970" y="728" width="98" height="40" rx="3" fill="#86c1e8"/>
+<text x="1019" y="753" class="c" text-anchor="middle">IGPI / IGPO</text>
+<rect x="1080" y="728" width="98" height="40" rx="3" fill="#86c1e8"/>
+<text x="1129" y="753" class="c" text-anchor="middle">PHY Config</text>
 </g>
 </svg>

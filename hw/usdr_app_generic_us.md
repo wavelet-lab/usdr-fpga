@@ -38,7 +38,7 @@ Each row is one path, from the host on the left to the pins on the right.
 
  Events
  PCIe RQ+MSI <--   pcie_notification_gen_us <--+
-                                               +--  event_fifo_gen  <-- event_router <-- 9 sources
+                                               +--  event_fifo_gen  <-- event_router <-- 10 sources
  USB EP2 IN  <--   (event words, unchanged) <--+       (bus 1)              |
  PCIe MSI    <--   pci_msi_intrrupt <-------------------------------------- + (bus 0, no data)
 ```
@@ -160,6 +160,7 @@ AL writes are not switched: `alwr_mux` merges `pul` and `uul` writes.
 | 59 | `REG_SPI_EXT_DATA` | SPI_EXT data | `axis_spi_ext_wrapper` |
 | 60 | `REG_I2C2_CFG` I2C2 address LUT | 0 | top level |
 | 61 | `REG_I2C2` command | I2C2 readback | second `axis_i2c_dme_wrapper` |
+| 62 | `REG_RFFE` command | RFFE readback | `axis_rffe_wrapper` |
 
 All other numbers ignore writes and read 0.
 
@@ -409,8 +410,8 @@ block: with `NO_TX = 1` there is no `time_sync`, `rx_timer_en` is always 1 and
   2..5  SPI0..SPI3    +--> event_serialzer --> event_router --- bus 0: MSI number -------+
   6  I2C              |                                 |                                |
   7  SPI_EXT          |                               bus 1                              |
-  8  I2C2           --+                                 v                                |
-                                                 event_fifo_gen <-- egrb --> CSR read    |
+  8  I2C2             |                                 v                                |
+  9  RFFE           --+                          event_fifo_gen <-- egrb --> CSR read    |
                                                    |         |                           |
                                header + CSR values |         +--> event_deserialzer      |
                                                    v              --> dma_rxrq_us        |
@@ -448,6 +449,7 @@ block: with `NO_TX = 1` there is no `time_sync`, `rx_timer_en` is always 1 and
 | 6 | I2C | 1 | 2 |
 | 7 | SPI_EXT | 59 | 2 |
 | 8 | I2C2 (when `I2C_COUNT > 1`) | 61 | 2 |
+| 9 | RFFE (when `RFFE_PRESENT`) | 62 | 2 |
 
 Event word format: first a header, then the CSR values.
 
@@ -532,6 +534,7 @@ All run on `pclk` and are reached only through their CSRs.
 |-------|------|------|-------|
 | I2C (`axis_i2c_dme_wrapper`), 2 buses, address LUT from CSR0 | 1 | `sda/scl[1:0]` | 6 |
 | I2C2, when `I2C_COUNT > 1`, address LUT from CSR60 | 61 | `sda/scl[3:2]` | 8 |
+| MIPI RFFE (`axis_rffe_wrapper`), when `RFFE_PRESENT`: `RFFE_BUS_COUNT` buses with a common SCLK of at most `RFFE_SPEED` | 62 | `rffe_sclk`, `rffe_sdata_*` | 9 |
 | SPI0–SPI3 (`axis_spi_wrapper`), width and divider from `SPI_WIDTH`, `SPI_DIV` | 2, 48–50 | `spi_*[3:0]` | 2–5 |
 | SPI_EXT, 8 chip selects, when `SPI_EXT_PRESENT` | 58, 59 | `spi_ext_*` | 7 |
 | QSPI flash (`al_spi_memory_wrapper`) + 128-byte buffer at `0x800` | 10, 11 | `flash_*` | — |
@@ -553,4 +556,4 @@ All run on `pclk` and are reached only through their CSRs.
 | `TX_EX_CORE` | Extended TX: 64-bit timestamps, late burst discard, wider descriptors |
 | `TX_SUPPORT_4CH`, `TX_SUPPORT_8CH`, `DAC_CHANS`, `ADC_CHANS` | Channel count of the FE data buses |
 | `COLLAPSE_CC_REPLY`, `COLLAPSE_RQ_EVENT` | Store whole packets before sending on CC / event RQ |
-| `I2C_COUNT`, `SPI_EXT_PRESENT`, `EGPIO_PRESENT`, `UART_PRESENT` | Optional peripherals; `I2C_COUNT > 1` also widens the event number to 4 bits |
+| `I2C_COUNT`, `SPI_EXT_PRESENT`, `EGPIO_PRESENT`, `UART_PRESENT`, `RFFE_PRESENT` | Optional peripherals; `I2C_COUNT > 1` or `RFFE_PRESENT` also widens the event number to 4 bits (16 event sources) |

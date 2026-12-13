@@ -195,6 +195,13 @@ app_usdr_pcie #(
     .user_gpio_out(user_gpio_out),
     .user_gpio_in(user_gpio_in),
 
+    // RFFE_SDATA3 shares the board_rev[1] pin, which is not modelled here:
+    // bus 3 has no slave. Buses 0..2 are on user_gpio.
+    .rffe_mode_active(),
+    .rffe_sdata3_in(1'b0),
+    .rffe_sdata3_out(),
+    .rffe_sdata3_out_eo(),
+
     .enable_osc(enable_osc),
 
     // In USB mode the resets come from the startup sequencer of the top

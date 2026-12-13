@@ -102,6 +102,27 @@ set_property PACKAGE_PIN U14            [get_ports lms_sen]
 ##########################################################
 set_property IOSTANDARD LVCMOS18        [get_ports {gpio[*] gpled[*] gpledint}]
 
+##  normal       #usdr_pro
+##########################################
+##  gpio[8]]     #GPLED0    M.2
+##  gpio[10]]    #GPIO14 -- RFFE_SDATA2
+##  gpio[7]]     #GPIO1_P   M.2
+##  gpio[6]]     #GPIO1_N   M.2
+##  gpio[3]]     #GPIO3_N
+##  gpio[5]]     #PCI_PERSTN
+##  gpio[11]]    #GPIO11 -- RFFE_SCLK
+##  gpio[12]]    #GPIO12 -- RFFE_SDATA0
+##  gpio[13]]    #GPIO10 -- TX_PA1_DIS
+##  gpio[1]]     #GPIO13 -- RFFE_SDATA1
+##  gpio[4]]     #GPIO8  -- TX_BAND_SWITCH
+##  gpled[0]]    #GPIO0_P    M.2
+##  gpio[2]]     #GPIO0_N    M.2
+##  gpio[14]]    #GPIO2_P    M.2
+##  gpio[0]]     #GPIO2_N    M.2
+##  gpled[1]]    #GPIO9  -- TX_SEL_PA2_DIS
+##  board_rev[0] #GPIO3_P
+##  board_rev[1] #GPIO15 -- RFFE_SDATA3
+
 set_property PACKAGE_PIN G3             [get_ports gpledint]
 set_property PACKAGE_PIN G2             [get_ports gpio[9]]
 set_property PACKAGE_PIN H2             [get_ports gpio[8]]
@@ -122,6 +143,10 @@ set_property PACKAGE_PIN N1             [get_ports gpio[2]]
 set_property PACKAGE_PIN N3             [get_ports gpio[14]]
 set_property PACKAGE_PIN P3             [get_ports gpio[0]]
 set_property PACKAGE_PIN P1             [get_ports gpled[1]]
+
+set_property PULLDOWN      true         [get_ports {gpio[1]}]
+set_property PULLDOWN      true         [get_ports {gpio[12]}]
+set_property PULLDOWN      true         [get_ports {gpio[10]}]
 
 # fake port for TOP module
 set_property PULLUP      true           [get_ports {board_rev[0]}]
@@ -150,6 +175,9 @@ set_property PACKAGE_PIN C17            [get_ports usb_stp]
 set_property PACKAGE_PIN B17            [get_ports usb_nxt]
 set_property PACKAGE_PIN B18            [get_ports usb_dir]
 set_property PACKAGE_PIN A18            [get_ports usb_d[0]]
+
+
+
 
 
 #########################################################

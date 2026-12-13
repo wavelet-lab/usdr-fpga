@@ -57,7 +57,7 @@ set(VSIM_VERILATOR_ARGS
     -y ${FPGA_ROOT}/sym/xilinx -y ${FPGA_ROOT}/sym/lib
     -y ${RTL_HW} -y ${RTL_HW}/usdr -y ${RTL_HW}/xsdr
 )
-foreach(d bus cc dma dsp dsp_fft fe gpio i2c lfsr mem misc pci spi uart usb xilinx)
+foreach(d bus cc dma dsp dsp_fft fe gpio i2c lfsr mem misc pci rffe spi uart usb xilinx)
     list(APPEND VSIM_VERILATOR_ARGS -y ${RTL_LIB}/${d})
 endforeach()
 

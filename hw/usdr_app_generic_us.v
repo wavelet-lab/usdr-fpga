@@ -45,7 +45,10 @@ module usdr_app_generic_us #(
     parameter TX_SUPPORT_8CH      = 1'b0,
     parameter TX_SUPPORT_4CH      = 1'b0,
     parameter [0:0] TX_EX_CORE    = 1'b0,
-    parameter WIDE_DMA_TO_FE      = 1'b0
+    parameter WIDE_DMA_TO_FE      = 1'b0,
+    parameter RFFE_PRESENT        = 0,
+    parameter RFFE_BUS_COUNT      = 4,
+    parameter RFFE_SPEED          = 1_000_000
 )(
     // high speed data interfaces
     input  wire hrst,
@@ -172,6 +175,12 @@ module usdr_app_generic_us #(
 
     input  wire [0:0] uart_rxd,
     output wire [0:0] uart_txd,
+
+    // MIPI RFFE: common SCLK, one SDATA per bus (rffe_sdata_out_eo = 1 drives)
+    output wire                      rffe_sclk,
+    input  wire [RFFE_BUS_COUNT-1:0] rffe_sdata_in,
+    output wire [RFFE_BUS_COUNT-1:0] rffe_sdata_out,
+    output wire [RFFE_BUS_COUNT-1:0] rffe_sdata_out_eo,
 
     // Internal GPI & GPO
     output reg  [IGPO_COUNT * 8 - 1:0] igpo_data,
@@ -726,7 +735,7 @@ wire [12 * 32 - 1:0] igpi_data_ext = igpi_data;
 
 `CSR32_WR(REG_I2C2_CFG, i2c2_cfg);  `CSR32_RD_NULL(60);
 `CSR32_RDWR(REG_I2C2,  i2c2);
-`CSR32_WR_NULL(62); `CSR32_RD_NULL(62);
+`CSR32_RDWR(REG_RFFE,  rffe);
 `CSR32_WR_NULL(63); `CSR32_RD_NULL(63);
 
 
@@ -743,6 +752,7 @@ assign axis_rd_gpi_valid = 1'b1;
 `DEFINE_AXIS_RV_PORT(axis_int_spi3_);
 `DEFINE_AXIS_RV_PORT(axis_int_spi_ext_);
 `DEFINE_AXIS_RV_PORT(axis_int_i2c2_);
+`DEFINE_AXIS_RV_PORT(axis_int_rffe_);
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 // I2C
@@ -805,6 +815,40 @@ end else begin
     assign axis_rd_i2c2_valid = 1'b1;
     assign axis_rd_i2c2_data  = 32'h0;
     assign axis_int_i2c2_valid = 1'b0;
+end
+endgenerate
+
+/////////////////////////////////////////////////////////////////////////////////////////////
+// RFFE
+generate
+if (RFFE_PRESENT) begin: gen_has_rffe
+    axis_rffe_wrapper #(
+        .BUS_COUNT(RFFE_BUS_COUNT),
+        .RFFE_SPEED(RFFE_SPEED),
+        .BUS_SPEED(PUL_BUS_SPEED)
+    ) axis_rffe_wrapper (
+        .rst(prst),
+        .clk(pclk),
+
+        .sclk_out(rffe_sclk),
+        .sdata_in(rffe_sdata_in),
+        .sdata_out(rffe_sdata_out),
+        .sdata_out_eo(rffe_sdata_out_eo),
+
+        `AXIS_RVD_PORT_CONN(s_cmd_, axis_wr_rffe_),
+        `AXIS_RVD_PORT_CONN(m_rb_, axis_rd_rffe_),
+        `AXIS_RV_PORT_CONN(m_int_, axis_int_rffe_)
+    );
+end else begin
+    // NO RFFE
+    assign rffe_sclk         = 1'b0;
+    assign rffe_sdata_out    = {RFFE_BUS_COUNT{1'b0}};
+    assign rffe_sdata_out_eo = {RFFE_BUS_COUNT{1'b0}};
+
+    assign axis_wr_rffe_ready  = 1'b1;
+    assign axis_rd_rffe_valid  = 1'b1;
+    assign axis_rd_rffe_data   = 32'h0;
+    assign axis_int_rffe_valid = 1'b0;
 end
 endgenerate
 
@@ -939,9 +983,11 @@ always @(posedge pclk) begin
 end
 
 // interrupts
-localparam INT_COUNT      = (I2C_COUNT > 1) ? 16 : 8;
+// Events 8 and above (I2C2, RFFE) need the 4-bit event number
+localparam INT_WIDE       = (I2C_COUNT > 1) || RFFE_PRESENT;
+localparam INT_COUNT      = INT_WIDE ? 16 : 8;
 
-localparam INT_COUNT_BITS = (I2C_COUNT > 1) ? 4 : 3;
+localparam INT_COUNT_BITS = INT_WIDE ? 4 : 3;
 localparam INT_PUSH_BITS  = 2;
 
 wire [INT_COUNT-1:0] int_valid;
@@ -981,11 +1027,14 @@ assign int_valid[7] = axis_int_spi_ext_valid;
 assign axis_int_spi_ext_ready = int_ready[7];
 
 generate
-if (I2C_COUNT > 1) begin
+if (INT_WIDE) begin
 assign int_valid[8] = axis_int_i2c2_valid;
 assign axis_int_i2c2_ready = int_ready[8];
 
-assign int_valid[15:9] = 0;
+assign int_valid[9] = axis_int_rffe_valid;
+assign axis_int_rffe_ready = int_ready[9];
+
+assign int_valid[15:10] = 0;
 
 assign evntproc_ready[15:8] = ~0;
 end
@@ -1055,9 +1104,9 @@ event_fifo_gen #(
     .ADDR_WIDTH(USER_CSR_BITS + 2),
     .DATA_WIDTH(32),
     .AUX_WIDTH(INT_COUNT_BITS + INT_PUSH_BITS),
-    //                     i2c2    spi_e      i2c     spi3     spi2     spi1     spi0     tx0     rx0
-    .A_EVENT_ADDRS(288'h0000003D_0000003B_00000001_00000032_00000031_00000030_00000002_0000001C_00000004),
-    .A_EVENT_LEN(  288'h00000000_00000000_00000000_00000000_00000000_00000000_00000000_00000002_00000002)
+    //                     rffe     i2c2    spi_e      i2c     spi3     spi2     spi1     spi0     tx0     rx0
+    .A_EVENT_ADDRS(320'h0000003E_0000003D_0000003B_00000001_00000032_00000031_00000030_00000002_0000001C_00000004),
+    .A_EVENT_LEN(  320'h00000000_00000000_00000000_00000000_00000000_00000000_00000000_00000000_00000002_00000002)
 ) event_fifo_gen (
     .clk(pclk),
     .rst(prst),

@@ -45,6 +45,7 @@ add_files -norecurse -fileset $obj $lib_dir/i2c
 add_files -norecurse -fileset $obj $lib_dir/mem
 add_files -norecurse -fileset $obj $lib_dir/misc
 add_files -norecurse -fileset $obj $lib_dir/pci
+add_files -norecurse -fileset $obj $lib_dir/rffe
 add_files -norecurse -fileset $obj $lib_dir/spi
 add_files -norecurse -fileset $obj $lib_dir/uart
 add_files -norecurse -fileset $obj $lib_dir/usb

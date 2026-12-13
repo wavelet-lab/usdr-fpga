@@ -11,7 +11,8 @@ module app_usdr_pcie #(
     parameter USDR_PID     = 16'h1001,
     parameter USE_EXT_RXFE = 1'b0,
     parameter USE_EXT_TXFE = 1'b0,
-    parameter [0:0] TX_EX_CORE = 1'b0
+    parameter [0:0] TX_EX_CORE = 1'b0,
+    parameter RFFE_PRESENT = 1'b1
 )(
     // Global clock domains for the device
     input          gclk_dsp,
@@ -105,6 +106,16 @@ module app_usdr_pcie #(
     output [17:0]  user_gpio_oe,
     output [17:0]  user_gpio_out,
     input  [17:0]  user_gpio_in,
+
+    // MIPI RFFE. SCLK and SDATA of buses 0..2 are alternative functions of
+    // user_gpio (see the GPIO functions below). SDATA of bus 3 has no GPIO:
+    // the top module owns its pin and should drive it only while
+    // rffe_sdata3_out_eo is set; rffe_mode_active tells that the pins
+    // belong to RFFE.
+    output         rffe_mode_active,
+    input          rffe_sdata3_in,
+    output         rffe_sdata3_out,
+    output         rffe_sdata3_out_eo,
 
     output         enable_osc,
 
@@ -497,6 +508,12 @@ wire         alt_i2c_scl_in;
 wire         sel_uart_rxd;
 wire         sel_uart_txd;
 
+localparam   RFFE_BUS_COUNT = 4;
+wire                      rffe_sclk;
+wire [RFFE_BUS_COUNT-1:0] rffe_sdata_in;
+wire [RFFE_BUS_COUNT-1:0] rffe_sdata_out;
+wire [RFFE_BUS_COUNT-1:0] rffe_sdata_out_eo;
+
 wire         pps_on_in;
 wire         sysref_gen;
 
@@ -558,6 +575,8 @@ usdr_app_generic_us #(
     .EGPIO_PRESENT(1'b1),
     .EGPIO_WIDTH(14),
     .UART_PRESENT(1'b1),
+    .RFFE_PRESENT(RFFE_PRESENT),
+    .RFFE_BUS_COUNT(RFFE_BUS_COUNT),
     .ULTRA_SCALE(0),
     .C_DATA_WIDTH(C_DATA_WIDTH),
     .NO_TX(0),
@@ -655,6 +674,11 @@ usdr_app_generic_us #(
     .uart_rxd(sel_uart_rxd),
     .uart_txd(sel_uart_txd),
 
+    .rffe_sclk(rffe_sclk),
+    .rffe_sdata_in(rffe_sdata_in),
+    .rffe_sdata_out(rffe_sdata_out),
+    .rffe_sdata_out_eo(rffe_sdata_out_eo),
+
     .flash_dout(flash_dout),
     .flash_din(flash_din),
     .flash_ndrive(flash_ndrive),
@@ -726,20 +750,45 @@ endgenerate
 // device_uart_rxd -- UART_TX  GPIO3
 // device_uart_txd -- UART_RX  GPIO4
 // SYSREF_GEN                  GPIO7
+// RFFE_SDATA2                 GPIO10
+// RFFE_SCLK                   GPIO11
+// RFFE_SDATA0                 GPIO12
+// RFFE_SDATA1                 GPIO1   (no function of its own, follows RFFE mode)
+// RFFE_SDATA3                 not a GPIO, rffe_sdata3_* ports
 
-localparam GPIO_FUNC_SDA        = 0;
-localparam GPIO_FUNC_SCL        = 1;
-localparam GPIO_FUNC_PPS        = 2;
-localparam GPIO_FUNC_UART_TX    = 3;
-localparam GPIO_FUNC_UART_RX    = 4;
-localparam GPIO_FUNC_TDD_SW     = 5;
-localparam GPIO_FUNC_SYSREF_GEN = 7;
+localparam GPIO_FUNC_SDA         = 0;
+localparam GPIO_FUNC_SCL         = 1;
+localparam GPIO_FUNC_PPS         = 2;
+localparam GPIO_FUNC_UART_TX     = 3;
+localparam GPIO_FUNC_UART_RX     = 4;
+localparam GPIO_FUNC_TDD_SW      = 5;
+localparam GPIO_FUNC_SYSREF_GEN  = 7;
+localparam GPIO_FUNC_RFFE_SDATA2 = 10;
+localparam GPIO_FUNC_RFFE_SCLK   = 11;
+localparam GPIO_FUNC_RFFE_SDATA0 = 12;
+
+// RFFE_SDATA1 shares GPIO1 with SCL. The alternative function of GPIO1
+// already selects the I2C pins, so GPIO1 goes to RFFE together with the
+// other three pins, whatever its own function is
+localparam GPIO_RFFE_SDATA1      = 1;
 
 
 wire alt_i2c_pins   = egpio_altf0_active[GPIO_FUNC_SDA] && egpio_altf0_active[GPIO_FUNC_SCL];
 wire alt_uart_tx    = egpio_altf0_active[GPIO_FUNC_UART_TX];
 wire alt_uart_rx    = egpio_altf0_active[GPIO_FUNC_UART_RX];
 wire alt_sysref_gen = egpio_altf0_active[GPIO_FUNC_SYSREF_GEN];
+
+// RFFE mode needs all three RFFE functions selected
+assign rffe_mode_active        = RFFE_PRESENT &&
+                                 egpio_altf0_active[GPIO_FUNC_RFFE_SDATA2] &&
+                                 egpio_altf0_active[GPIO_FUNC_RFFE_SCLK] &&
+                                 egpio_altf0_active[GPIO_FUNC_RFFE_SDATA0];
+
+wire [RFFE_BUS_COUNT-1:0] rffe_sdata_drive = rffe_mode_active ? rffe_sdata_out_eo : {RFFE_BUS_COUNT{1'b0}};
+
+// I2C on GPIO0 / GPIO1 has no SCL pin in RFFE mode: the bus goes nowhere,
+// the master sees both lines high and GPIO0 is released
+wire alt_i2c_off    = alt_i2c_pins && rffe_mode_active;
 
 
 wire [1:0] agpio_led_oe        = alt_i2c_pins ? 2'b11 : { alt_i2c_scl_out_oe, alt_i2c_sda_out_oe };
@@ -748,21 +797,37 @@ wire [1:0] agpio_led_out       = alt_i2c_pins ? { ~txd_enable, ~rxd_enable } : 2
 wire [1:0] agpio_i2c_oe        = alt_i2c_pins ? { alt_i2c_scl_out_oe, alt_i2c_sda_out_oe } : egpio_data_oe[1:0];
 wire [1:0] agpio_i2c_out       = alt_i2c_pins ? 2'b00                                      : egpio_data_out[1:0];
 
-assign user_gpio_oe            = { agpio_led_oe,  1'b0, egpio_data_oe[14:2],  agpio_i2c_oe  };
-assign user_gpio_out           = { agpio_led_out, 1'b0, egpio_data_out[14:2], agpio_i2c_out };
+wire [1:0] agpio_lo_oe         = { rffe_mode_active ? rffe_sdata_drive[1] : agpio_i2c_oe[1],
+                                   alt_i2c_off      ? 1'b0                : agpio_i2c_oe[0] };
+wire [1:0] agpio_lo_out        = { rffe_mode_active ? rffe_sdata_out[1]   : agpio_i2c_out[1],
+                                   agpio_i2c_out[0] };
+
+assign user_gpio_oe            = { agpio_led_oe,  1'b0, egpio_data_oe[14:2],  agpio_lo_oe  };
+assign user_gpio_out           = { agpio_led_out, 1'b0, egpio_data_out[14:2], agpio_lo_out };
 assign egpio_data_in           = user_gpio_in[14:0];
 
-assign alt_i2c_sda_in          = alt_i2c_pins ? egpio_alt0_in[GPIO_FUNC_SDA] : user_gpio_in[16];
-assign alt_i2c_scl_in          = alt_i2c_pins ? egpio_alt0_in[GPIO_FUNC_SCL] : user_gpio_in[17];
+assign alt_i2c_sda_in          = alt_i2c_off ? 1'b1 : alt_i2c_pins ? egpio_alt0_in[GPIO_FUNC_SDA] : user_gpio_in[16];
+assign alt_i2c_scl_in          = alt_i2c_off ? 1'b1 : alt_i2c_pins ? egpio_alt0_in[GPIO_FUNC_SCL] : user_gpio_in[17];
 
 assign pps_on_in               = egpio_alt0_in[GPIO_FUNC_PPS];
 assign sel_uart_rxd            = alt_uart_rx ? egpio_alt0_in[GPIO_FUNC_UART_RX] : uart_rxd;
 
+// A bus reads 0 (no slave) while its pin is not in RFFE mode
+assign rffe_sdata_in           = !rffe_mode_active ? {RFFE_BUS_COUNT{1'b0}} :
+                                 { rffe_sdata3_in,
+                                   egpio_alt0_in[GPIO_FUNC_RFFE_SDATA2],
+                                   user_gpio_in[GPIO_RFFE_SDATA1],
+                                   egpio_alt0_in[GPIO_FUNC_RFFE_SDATA0] };
+
+assign rffe_sdata3_out         = rffe_sdata_out[3];
+assign rffe_sdata3_out_eo      = rffe_sdata_drive[3];
+
 assign egpio_alt0_out[7:0]     = { sysref_gen, 3'b000, sel_uart_txd, 3'b000 };
 assign egpio_alt0_out_oe[7:0]  = { alt_sysref_gen, 3'b000,  alt_uart_tx, 1'b0, alt_i2c_scl_out_oe, alt_i2c_sda_out_oe };
 
-assign egpio_alt0_out[14:8]    = 7'h0;
-assign egpio_alt0_out_oe[14:8] = 7'h0;
+//                                 14:13  RFFE_SDATA0          RFFE_SCLK         RFFE_SDATA2          9:8
+assign egpio_alt0_out[14:8]    = { 2'b00, rffe_sdata_out[0],   rffe_sclk,        rffe_sdata_out[2],   2'b00 };
+assign egpio_alt0_out_oe[14:8] = { 2'b00, rffe_sdata_drive[0], rffe_mode_active, rffe_sdata_drive[2], 2'b00 };
 
 
 wire [1:0] clk_tr_sel = intgpo[8 * IGPO_CLKMEAS + 1 : 8 * IGPO_CLKMEAS + 0];
