@@ -3,7 +3,7 @@
 // Simulation top of the uSDR board: app_usdr_pcie with the parameters of
 // hw/usdr/usdr_top_all.v, without the PCIe hard core, clocking and IO buffers.
 // The simulation daemon drives the PCIe user interface with TLPs and
-// models the chips behind the SPI, I2C, UART and LMS6002D sample pins.
+// models the chips behind the SPI, I2C, UART, RFFE and LMS6002D sample pins.
 //
 // usb_mode = 1 is the USB startup mode of the board (no PCIe link at power
 // on): the application is reached through the ULPI PHY, which the daemon
@@ -95,7 +95,14 @@ module vsim_usdr #(
     input  [31:0] usr_access2,      // bitstream build timestamp
     output [17:0] user_gpio_oe,
     output [17:0] user_gpio_out,
-    input  [17:0] user_gpio_in
+    input  [17:0] user_gpio_in,
+
+    // MIPI RFFE. SCLK and SDATA of buses 0..2 are alternative functions of
+    // user_gpio: 11 SCLK, 12 SDATA0, 1 SDATA1, 10 SDATA2
+    output        rffe_mode_active, // 1: the host has given these pins to RFFE
+    input         rffe_sdata3_in,
+    output        rffe_sdata3_out,
+    output        rffe_sdata3_oe    // 1: the FPGA drives SDATA3
 );
 
 localparam USE_EXT_RXFE = 1'b1;
@@ -195,12 +202,12 @@ app_usdr_pcie #(
     .user_gpio_out(user_gpio_out),
     .user_gpio_in(user_gpio_in),
 
-    // RFFE_SDATA3 shares the board_rev[1] pin, which is not modelled here:
-    // bus 3 has no slave. Buses 0..2 are on user_gpio.
-    .rffe_mode_active(),
-    .rffe_sdata3_in(1'b0),
-    .rffe_sdata3_out(),
-    .rffe_sdata3_out_eo(),
+    // RFFE_SDATA3 shares the board_rev[1] pin on the board; the strap is not
+    // modelled here, the pin is SDATA3 only. Buses 0..2 are on user_gpio.
+    .rffe_mode_active(rffe_mode_active),
+    .rffe_sdata3_in(rffe_sdata3_in),
+    .rffe_sdata3_out(rffe_sdata3_out),
+    .rffe_sdata3_out_eo(rffe_sdata3_oe),
 
     .enable_osc(enable_osc),
 

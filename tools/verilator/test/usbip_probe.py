@@ -11,6 +11,9 @@ through the register endpoints (EP1 OUT command, EP1 IN readback).
     vsim_usdr --usb=13240 &
     test/usbip_probe.py --port 13240
 
+--rffe adds the MIPI RFFE master of the uSDR: it gives the user GPIO pins to
+RFFE and talks to the SKY13638 model through the command register.
+
 Exit code 0: every check passed.
 """
 
@@ -19,6 +22,10 @@ import socket
 import struct
 import sys
 import time
+
+REG_GPIO = 3            # GPIO control (write) / output and input levels (read)
+REG_RFFE = 62           # RFFE command (write) / readback (read)
+RFFE_ERROR = 0xbaad     # readback of a read with a parity error: nobody answered
 
 USBIP_VERSION = 0x0111
 OP_REQ_DEVLIST, OP_REP_DEVLIST = 0x8005, 0x0005
@@ -112,6 +119,92 @@ class Device:
         setup = struct.pack("<BBHHH", bm, req, value, index, length if bm & 0x80 else len(data))
         return self.xfer(0, bool(bm & 0x80), length, data, setup)
 
+    def reg_write(self, addr, value):
+        st, _, n = self.xfer(1, False, data=struct.pack("<II", addr, value))
+        if st or n != 8:
+            raise RuntimeError("register write %d (status %d)" % (addr, st))
+
+    def reg_read(self, addr):
+        st, _, n = self.xfer(1, False, data=struct.pack("<I", 0xC0000000 | addr))
+        if st or n != 4:
+            raise RuntimeError("register read command %d (status %d)" % (addr, st))
+        st, rd, _ = self.xfer(1, True, 4)
+        if st or len(rd) != 4:
+            raise RuntimeError("register readback %d (status %d, %d bytes)" % (addr, st, len(rd)))
+        return struct.unpack("<I", rd)[0]
+
+
+def rffe_checks(dev, check, bus, usid):
+    """RFFE master of the uSDR against the SKY13638 model at `usid` on `bus`."""
+
+    def gpio_function(pin, func):
+        dev.reg_write(REG_GPIO, (3 << 30) | (pin << 26) | func)
+
+    def sequence(cmd, byte0=0, byte1=0, on=bus, sa=usid):
+        dev.reg_write(REG_RFFE, (on << 28) | (sa << 24) | (cmd << 16) | (byte0 << 8) | byte1)
+        # The longest sequence here takes 46 us of bus time at 1 MHz SCLK, a
+        # register read 2 us: no need for the interrupt
+        for _ in range(40):
+            dev.reg_read(0)
+
+    def reg0_write(value):
+        sequence(0x80 | value)
+
+    def write(reg, value):
+        sequence(0x40 | reg, value)
+
+    def read(reg, **where):
+        sequence(0x60 | reg, **where)
+        return dev.reg_read(REG_RFFE)
+
+    def ext_write(reg, value):
+        sequence(0x00, reg, value)
+
+    def ext_read(reg, count=1):
+        sequence(0x20 | (count - 1), reg)
+        return dev.reg_read(REG_RFFE)
+
+    def expect(got, want, what):
+        check(got == want, "%s: %04x%s" % (what, got, "" if got == want else ", expected %04x" % want))
+
+    # RFFE mode: alternative function 0 on GPIO 10 (SDATA2), 11 (SCLK), 12
+    # (SDATA0); GPIO 1 (SDATA1) follows. The SDATA pins then read the bus,
+    # which idles low.
+    gpio = dev.reg_read(REG_GPIO)
+    for pin in (10, 11, 12):
+        gpio_function(pin, 2)
+    sdata_pins = (1 << 12) | (1 << 1) | (1 << 10)
+    expect(dev.reg_read(REG_GPIO), gpio & ~sdata_pins, "GPIO in RFFE mode, SDATA low")
+
+    expect(read(0x1d), 0x0a, "Register Read 1d, PRODUCT_ID")
+    expect(read(0x1e), 0xa5, "Register Read 1e, MANUFACTURER_ID")
+    expect(read(0x1f), 0x10 | usid, "Register Read 1f, MAN_USID")
+
+    reg0_write(0x0e)
+    expect(read(0x00), 0x0e, "Register 0 Write 0e, read back")
+    write(0x1c, 0x38)
+    expect(read(0x1c), 0x38, "Register Write 1c = 38, read back")
+
+    expect(ext_read(0x2c), 0xd2, "Extended Register Read 2c, TEST_PATT")
+    ext_write(0x2b, 0x02)
+    expect(ext_read(0x2b), 0x02, "Extended Register Write 2b = 02, read back")
+    expect(ext_read(0x2b, 2), 0x02d2, "Extended Register Read 2b, 2 bytes")
+
+    expect(read(0x1d, sa=usid ^ 0x5), RFFE_ERROR, "Register Read from the absent USID %x" % (usid ^ 0x5))
+    for other in range(4):
+        if other != bus:
+            expect(read(0x1d, on=other), RFFE_ERROR, "Register Read on bus %d" % other)
+    expect(read(0x1d), 0x0a, "Register Read 1d again")
+
+    # Every frame the switch got had the right parity
+    expect(ext_read(0x24), 0x00, "Extended Register Read 24, ERR_SUM")
+
+    write(0x1c, 0x00)
+    reg0_write(0x00)
+    for pin in (10, 11, 12):
+        gpio_function(pin, 0)
+    expect(dev.reg_read(REG_GPIO), gpio, "GPIO as before")
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -121,6 +214,9 @@ def main():
     ap.add_argument("--regs", type=int, default=16, help="registers to read (default 16)")
     ap.add_argument("--speed", choices=("high", "full"), default="high",
                     help="speed the device has to come up in (full: daemon with --usb-full-speed)")
+    ap.add_argument("--rffe", action="store_true", help="check the RFFE master against the SKY13638 model (uSDR)")
+    ap.add_argument("--rffe-bus", type=int, default=0, help="RFFE bus of the SKY13638 model (default 0)")
+    ap.add_argument("--rffe-usid", type=lambda v: int(v, 0), default=0xa, help="its USID (default 0xa)")
     args = ap.parse_args()
 
     fails = []
@@ -207,6 +303,13 @@ def main():
     st2, rd, _ = dev.xfer(1, True, 16)
     burst = list(struct.unpack("<4I", rd)) if st == 0 and st2 == 0 and len(rd) == 16 else None
     check(burst is not None, "burst read of 4 registers")
+
+    if args.rffe:
+        print("RFFE (command and readback in register %d)" % REG_RFFE)
+        try:
+            rffe_checks(dev, check, args.rffe_bus, args.rffe_usid)
+        except RuntimeError as e:
+            check(False, str(e))
 
     print("unlink")
     for seq in ntfy:

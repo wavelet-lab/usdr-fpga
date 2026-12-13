@@ -7,6 +7,11 @@
 //   I2C 1   M.2 front-end connector (user GPIO 16/17), empty
 //   SPI 0   LMS6002D
 //   UART 0  alternate function of user GPIO 3 (TXD) / 4 (RXD), nothing attached
+//   RFFE 0  SKY13638 antenna switch (USID 0xa); SDATA0 on user GPIO 12
+//   RFFE 1  SDATA1 on user GPIO 1, empty
+//   RFFE 2  SDATA2 on user GPIO 10, empty
+//   RFFE 3  SDATA3 on its own pin, empty
+//           (SCLK of all four: user GPIO 11; alternate functions the host selects)
 //   USB     ULPI PHY and high / full speed host (USB startup mode only)
 
 #include "board_common.h"
@@ -152,6 +157,38 @@ protected:
         comps_.emplace_back(uart0);
         master_->attach(uart0);
         add_uart(uart0, "9600 baud, user GPIO 3 (TXD) / 4 (RXD)");
+
+        // RFFE: four buses on one SCLK. SCLK and SDATA 0..2 are alternate
+        // functions of the user GPIO; the bus models leave the pins alone
+        // until the host has selected them (rffe_mode_active).
+        static const struct {
+            int         gpio;       // -1: pin of its own
+            const char* note;
+        } rffe_sdata[4] = {
+            { 12, "user GPIO 12 (SDATA0) / 11 (SCLK)" },
+            { 1,  "user GPIO 1 (SDATA1) / 11 (SCLK)" },
+            { 10, "user GPIO 10 (SDATA2) / 11 (SCLK)" },
+            { -1, "SDATA3 pin / user GPIO 11 (SCLK)" },
+        };
+        for (unsigned n = 0; n < 4; n++) {
+            RffePins rf;
+            rf.sclk = PinRef::of(&t->user_gpio_out, 11);
+            rf.active = PinRef(&t->rffe_mode_active);
+            if (rffe_sdata[n].gpio >= 0) {
+                rf.sdata_out = PinRef::of(&t->user_gpio_out, rffe_sdata[n].gpio);
+                rf.sdata_oe = PinRef::of(&t->user_gpio_oe, rffe_sdata[n].gpio);
+                rf.sdata_in = PinRef::of(&t->user_gpio_in, rffe_sdata[n].gpio);
+            } else {
+                rf.sdata_out = PinRef(&t->rffe_sdata3_out);
+                rf.sdata_oe = PinRef(&t->rffe_sdata3_oe);
+                rf.sdata_in = PinRef(&t->rffe_sdata3_in);
+            }
+            RffeBus* rffe = new RffeBus("rffe" + std::to_string(n), rf);
+            comps_.emplace_back(rffe);
+            master_->attach(rffe);
+            add_rffe(rffe, rffe_sdata[n].note);
+        }
+        populate_rffe(0, 0xa, "sky13638");
 
         // LMS6002D sample ports
         Lms6RxPins rp;

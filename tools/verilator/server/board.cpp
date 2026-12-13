@@ -94,6 +94,12 @@ void Board::add_uart(UartBus* bus, const std::string& note)
     uart_notes_.push_back(BusNote{ bus->name(), note, {} });
 }
 
+void Board::add_rffe(RffeBus* bus, const std::string& note)
+{
+    rffe_.push_back(bus);
+    rffe_notes_.push_back(BusNote{ bus->name(), note, {} });
+}
+
 bool Board::populate_i2c(unsigned bus, uint8_t addr, const std::string& model, const std::string& params)
 {
     char text[96];
@@ -114,13 +120,21 @@ bool Board::populate_uart(unsigned bus, const std::string& model, const std::str
     return uart_[bus]->attach(model, Params::parse(params));
 }
 
+bool Board::populate_rffe(unsigned bus, uint8_t usid, const std::string& model, const std::string& params)
+{
+    char text[96];
+    snprintf(text, sizeof(text), "0x%x %s%s%s", usid, model.c_str(), params.empty() ? "" : ",", params.c_str());
+    rffe_notes_[bus].devices.push_back(text);
+    return rffe_[bus]->attach(usid, model, Params::parse(params));
+}
+
 std::string Board::describe_buses() const
 {
     std::string out;
     const struct {
         const char* kind;
         const std::vector<BusNote>* notes;
-    } sets[] = { { "i2c", &i2c_notes_ }, { "spi", &spi_notes_ }, { "uart", &uart_notes_ } };
+    } sets[] = { { "i2c", &i2c_notes_ }, { "spi", &spi_notes_ }, { "uart", &uart_notes_ }, { "rffe", &rffe_notes_ } };
 
     for (const auto& s : sets) {
         for (size_t i = 0; i < s.notes->size(); i++) {
@@ -227,6 +241,21 @@ bool Board::apply_overrides(const BoardOptions& opt, std::string* error)
             uart_[bus]->attach(std::unique_ptr<UartDevice>(new UartDevice()));
         } else if (!uart_[bus]->attach(model, Params::parse(params))) {
             *error = "unknown UART device model `" + model + "' (see --list-devices)";
+            return false;
+        }
+    }
+
+    // USID 0 is the broadcast address
+    for (const std::string& s : opt.rffe) {
+        if (!split_spec(s, true, &bus, &addr, &model, &params) || bus >= rffe_.size() || addr < 1 || addr > 0xf) {
+            *error = "bad RFFE device `" + s + "': BUS:USID=model[,options], USID 1..15, " +
+                     std::to_string(rffe_.size()) + " bus(es) on this board";
+            return false;
+        }
+        if (model == "none") {
+            rffe_[bus]->detach((uint8_t)addr);
+        } else if (!rffe_[bus]->attach((uint8_t)addr, model, Params::parse(params))) {
+            *error = "unknown RFFE device model `" + model + "' (see --list-devices)";
             return false;
         }
     }

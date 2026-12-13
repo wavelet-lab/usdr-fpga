@@ -25,11 +25,12 @@ trace with exact logical timestamps.
  |   PCIe bridge: TLPs on the 7-Series user interface, MSI          |
  |        |            +-- TLP trace file                           |
  |   Verilated application core of the board (rtl/vsim_<board>.v)   |
- |        |        |         |          |                           |
- |      I2C bus  SPI bus   UART     sample ports                    |
- |      devices  device    device   LMS6002 / LMS7002 style         |
- |      bus/i2c  bus/spi   bus/uart   tone or looped IQ file in,    |
- |                                    IQ file out                   |
+ |        |        |         |         |          |                 |
+ |      I2C bus  SPI bus   UART     RFFE bus   sample ports         |
+ |      devices  device    device   devices    LMS6002 / LMS7002    |
+ |      bus/i2c  bus/spi   bus/uart bus/rffe   style; tone or IQ    |
+ |                                             file in (looped),    |
+ |                                             IQ file out          |
  +------------------------------------------------------------------+
 ```
 
@@ -43,7 +44,7 @@ PHY and a USB host (high speed, or full speed only), and exports the board as a 
 
 | Daemon      | Board | Gateware top                  | RF chip model | Default devices |
 |-------------|-------|-------------------------------|---------------|-----------------|
-| `vsim_usdr` | uSDR  | `app_usdr_pcie` (`hw/usdr`)   | LMS6002D      | LP8758, Si5332, TPS63811, TMP114 |
+| `vsim_usdr` | uSDR  | `app_usdr_pcie` (`hw/usdr`)   | LMS6002D      | LP8758, Si5332, TPS63811, TMP114, SKY13638 on RFFE |
 | `vsim_xsdr` | xSDR  | `app_xsdr` (`hw/xsdr`)        | LMS7002M      | LP8758, TMP114, DAC80501, GPS on UART |
 
 ## Build
@@ -177,6 +178,7 @@ Devices
       --i2c BUS:ADDR=MODEL[,OPT...]   put a device model on an I2C bus
       --spi BUS=MODEL[,OPT...]        replace the device of an SPI bus
       --uart BUS=MODEL[,OPT...]       connect a device to a UART
+      --rffe BUS:USID=MODEL[,OPT...]  put a device model on an RFFE bus
       --list-devices      list the device models and exit
 Debug
       --wave FILE         dump all signals of the gateware to FILE (FST)
@@ -375,6 +377,12 @@ the register endpoints, unlink. It needs neither root nor the host library.
 `--speed full` expects the device in full speed (daemon with
 `--usb-full-speed`).
 
+`--rffe` (uSDR) adds the RFFE master: it selects the RFFE function of the
+user GPIO pins and runs every kind of command sequence against the SKY13638
+model through the command register (62), then reads from a USID and from
+buses nobody is on (`baad`). `--rffe-bus N` / `--rffe-usid N` say where the
+model is, if not at its default place.
+
 ### USB trace
 
 `--usb-dump FILE` writes every transaction with the bus time, the microframe
@@ -490,6 +498,7 @@ protocol error of the device and is counted under `unexpected packets` too.
 | `usdr_dm_create -r 4e6 -b 0 -c 4`: 4 RX blocks, 2 channels | xSDR | 65 ms | 141 s |
 | `usdr_dm_sensors -t temp`, `--usb-full-speed` ("12 Mbps link") | uSDR | 63 ms | 57 s |
 | `test/usbip_probe.py --speed full`, `--usb-full-speed` | uSDR, xSDR | 0.7 ms | 1 s |
+| `test/usbip_probe.py --rffe`: 20 RFFE command sequences on the 4 buses | uSDR | 1.9 ms | 1 s |
 
 All end with 0 protocol errors. At 4 Msps the library runs the ADC at 32 Msps
 and decimates by 8, so a test tone has to be in band at the port:
@@ -533,6 +542,8 @@ vsim_usdr --i2c 0:0x48=tmp108,temp=71.5      # add a sensor
 vsim_usdr --i2c 0:0x4e=none                   # remove one: the address does not answer
 vsim_usdr --spi 0=lms6002d,nolock             # a transceiver whose PLLs never lock
 vsim_xsdr --uart 0=console                    # print what the gateware sends
+vsim_usdr --rffe 1:0x5=sky13638               # a second antenna switch, on RFFE bus 1 with USID 5
+vsim_usdr --rffe 0:0xa=none                   # no antenna switch
 ```
 
 | Bus | Model | Device |
@@ -549,6 +560,7 @@ vsim_xsdr --uart 0=console                    # print what the gateware sends
 | SPI | `regs` | Generic register file; `abits=`, `dbits=`, `rdflag`, `r<reg>=<value>` |
 | UART | `nmea` | GPS receiver sending `$GPRMC` / `$GPGGA`; `period=<ms>` |
 | UART | `echo`, `console` | Loop back; print to the log |
+| RFFE | `sky13638` | SKY13638-700LF SP10T antenna switch: register map, programmable USID, resets, error summary; logs the selected path; `usid=<n>`, `prod=<id>` |
 
 The RF chip models are register files with the read-only fields the host
 library relies on. They do not model the RF path: what the host receives is
@@ -612,6 +624,29 @@ Derive from `UartDevice`: `received(byte)` gets what the gateware sends,
 devices that talk on their own (`bus/uart/generic.cpp`). Register with
 `VSIM_REGISTER_UART_DEVICE`.
 
+### Writing an RFFE device
+
+An RFFE slave is a file of 8-bit registers. Derive from `RffeDevice` and
+override `reg_read()` / `reg_write()` as above; `reg0_write()` gets the 7
+bits of a Register 0 Write (default: register 0 with bit 7 cleared) and
+`error()` what the bus found wrong in a sequence for the device (frame
+parity, a sequence cut short, a read with the broadcast id), for chips with
+an error register (`bus/rffe/sky13638.cpp`). Register with
+`VSIM_REGISTER_RFFE_DEVICE`.
+
+The bus decodes Register 0 Write, Register Write / Read and Extended
+Register Write / Read and checks the parity of every frame. A device
+answers to the USID of its place on the bus (`--rffe BUS:USID=`) until it
+changes it with `set_usid()`; writes to USID 0 (broadcast) and to its group
+id (`set_gsid()`) reach it too. Nobody drives SDATA for a USID without a
+device: the master reads the pull-down, a parity error.
+
+A master with several SDATA lines on one SCLK gets one `RffeBus` per line.
+On the uSDR the RFFE pins are alternative functions of the user GPIO
+(SCLK 11, SDATA0 12, SDATA1 1, SDATA2 10): the bus models leave the pins
+alone until the host has selected function 0 on GPIO 10, 11 and 12
+(`rffe_mode_active`), and give them back as they were.
+
 ### Devices that make clocks
 
 A model that also derives from `vsim::ClockSource` (`core/clock_source.h`)
@@ -669,14 +704,14 @@ daemon log or in the TLP trace.
 |------|---------|
 | `core/` | Simulation kernel (clocks, model scheduling), device registry, logging |
 | `pcie/` | PCIe user interface bridge, TLP helpers, TLP trace, host memory |
-| `bus/i2c/`, `bus/spi/`, `bus/uart/` | Bus engines (`*_bus.h`) and device models |
+| `bus/i2c/`, `bus/spi/`, `bus/uart/`, `bus/rffe/` | Bus engines (`*_bus.h`) and device models |
 | `stream/` | Sample sources and sinks, LMS6002 / LMS7002 style sample ports |
 | `boards/` | One file per board |
 | `usb/` | ULPI PHY with the high / full speed wire and packet statistics, USB host; `usb.md`: how they work |
 | `server/` | Socket protocol and USB/IP server, session handling, command line |
 | `rtl/` | Simulation tops and behavioural models of the Vivado IP cores |
 | `host/` | `usbip_libusb/`: libusb on top of USB/IP |
-| `test/` | USB/IP self test |
+| `test/` | USB/IP self test, with the RFFE check |
 
 ## Limitations
 
@@ -693,5 +728,7 @@ daemon log or in the TLP trace.
 - The LML PHY of the xSDR is replaced by `Lms7Phy`: link calibration always
   finds an error free link, MMCM registers read back what was written.
 - The QSPI flash has no model (it reads as all ones).
+- RFFE: Extended Register Write Long / Read Long are not decoded. The
+  SKY13638 model has no triggers: MODE_CTRL takes a write at once.
 - Fractional output dividers of the Si5332 and SISO / TRXIQ modes of the
   LMS7002M are not decoded for the sample clocks.

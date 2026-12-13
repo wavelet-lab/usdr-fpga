@@ -8,13 +8,14 @@
 // Adding a board: derive from Board, create the Verilated model in build(),
 // bind its pins to a Pcie7Bridge (and, for a board with USB, to a UlpiPhy
 // with its UsbHost) and to the bus engines, attach the default
-// devices and register the buses with add_i2c() / add_spi() / add_uart() so
-// that they can be repopulated from the command line.
+// devices and register the buses with add_i2c() / add_spi() / add_uart() /
+// add_rffe() so that they can be repopulated from the command line.
 
 #ifndef VSIM_SERVER_BOARD_H
 #define VSIM_SERVER_BOARD_H
 
 #include "../bus/i2c/i2c_bus.h"
+#include "../bus/rffe/rffe_bus.h"
 #include "../bus/spi/spi_bus.h"
 #include "../bus/uart/uart_bus.h"
 #include "../core/sim.h"
@@ -44,10 +45,12 @@ struct BoardOptions {
     UsbInject usb_inject;         // faults the host puts on the bus (default: none)
 
     // Bus population changes: "BUS:ADDR=model[,options]" (I2C),
-    // "BUS=model[,options]" (SPI, UART). Model "none" removes a device.
+    // "BUS=model[,options]" (SPI, UART), "BUS:USID=model[,options]" (RFFE).
+    // Model "none" removes a device.
     std::vector<std::string> i2c;
     std::vector<std::string> spi;
     std::vector<std::string> uart;
+    std::vector<std::string> rffe;
 
     BoardOptions() : rx_clk_hz(0), tx_clk_hz(0), wave_from_ms(0), wave_len_ms(0), usb(false) {}
 };
@@ -95,11 +98,13 @@ protected:
     void add_i2c(I2cBus* bus, const std::string& note);
     void add_spi(SpiBus* bus, const std::string& note);
     void add_uart(UartBus* bus, const std::string& note);
+    void add_rffe(RffeBus* bus, const std::string& note);
 
     // Default population; noted for describe_buses().
     bool populate_i2c(unsigned bus, uint8_t addr, const std::string& model, const std::string& params = "");
     bool populate_spi(unsigned bus, const std::string& model, const std::string& params = "");
     bool populate_uart(unsigned bus, const std::string& model, const std::string& params = "");
+    bool populate_rffe(unsigned bus, uint8_t usid, const std::string& model, const std::string& params = "");
 
     std::unique_ptr<Kernel>      kernel_;
     Clock*                       master_;
@@ -124,7 +129,8 @@ private:
     std::vector<I2cBus*>  i2c_;
     std::vector<SpiBus*>  spi_;
     std::vector<UartBus*> uart_;
-    std::vector<BusNote>  i2c_notes_, spi_notes_, uart_notes_;
+    std::vector<RffeBus*> rffe_;
+    std::vector<BusNote>  i2c_notes_, spi_notes_, uart_notes_, rffe_notes_;
 };
 
 // Defined by the board source file linked into the executable.

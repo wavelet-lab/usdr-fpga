@@ -98,6 +98,7 @@ static void usage(const char* prog, Board* board)
         "      --i2c BUS:ADDR=MODEL[,OPT...]   put a device model on an I2C bus\n"
         "      --spi BUS=MODEL[,OPT...]        replace the device of an SPI bus\n"
         "      --uart BUS=MODEL[,OPT...]       connect a device to a UART\n"
+        "      --rffe BUS:USID=MODEL[,OPT...]  put a device model on an RFFE bus\n"
         "                          MODEL none removes the device\n"
         "      --list-devices      list the device models and exit\n"
         "\n"
@@ -119,7 +120,7 @@ int main(int argc, char** argv)
     enum {
         OPT_ONCE = 256, OPT_NO_IOMMU, OPT_MAX_PAYLOAD, OPT_MAX_READ_REQ, OPT_CPL_DELAY, OPT_TX_STALL, OPT_HOST_GAP, OPT_IRQ_LATENCY,
         OPT_USB, OPT_USB_FULL_SPEED, OPT_USB_TOKEN_LOSS, OPT_USB_BAD_CRC, OPT_USB_SEED, OPT_USB_DUMP, OPT_USB_ADDR,
-        OPT_RX, OPT_RX_B, OPT_TX_DUMP, OPT_RX_CLK, OPT_TX_CLK, OPT_I2C, OPT_SPI, OPT_UART, OPT_LIST, OPT_WAVE, OPT_WAVE_FROM, OPT_WAVE_LEN,
+        OPT_RX, OPT_RX_B, OPT_TX_DUMP, OPT_RX_CLK, OPT_TX_CLK, OPT_I2C, OPT_SPI, OPT_UART, OPT_RFFE, OPT_LIST, OPT_WAVE, OPT_WAVE_FROM, OPT_WAVE_LEN,
     };
     static const struct option longopts[] = {
         { "socket",       required_argument, nullptr, 's' },
@@ -147,6 +148,7 @@ int main(int argc, char** argv)
         { "i2c",          required_argument, nullptr, OPT_I2C },
         { "spi",          required_argument, nullptr, OPT_SPI },
         { "uart",         required_argument, nullptr, OPT_UART },
+        { "rffe",         required_argument, nullptr, OPT_RFFE },
         { "list-devices", no_argument,       nullptr, OPT_LIST },
         { "wave",         required_argument, nullptr, OPT_WAVE },
         { "wave-from",    required_argument, nullptr, OPT_WAVE_FROM },
@@ -195,6 +197,7 @@ int main(int argc, char** argv)
         case OPT_I2C: opt.board.i2c.push_back(optarg); break;
         case OPT_SPI: opt.board.spi.push_back(optarg); break;
         case OPT_UART: opt.board.uart.push_back(optarg); break;
+        case OPT_RFFE: opt.board.rffe.push_back(optarg); break;
         case OPT_WAVE: opt.board.wave = optarg; break;
         case OPT_WAVE_FROM: opt.board.wave_from_ms = strtod(optarg, nullptr); break;
         case OPT_WAVE_LEN: opt.board.wave_len_ms = strtod(optarg, nullptr); break;
@@ -202,6 +205,7 @@ int main(int argc, char** argv)
             list_models<I2cDevice>("I2C device models:");
             list_models<SpiDevice>("SPI device models:");
             list_models<UartDevice>("UART device models:");
+            list_models<RffeDevice>("RFFE device models:");
             return 0;
         case 'v': g_log_level++; break;
         case 'q': g_log_level = LOG_WARN; break;

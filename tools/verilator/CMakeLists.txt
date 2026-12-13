@@ -81,6 +81,7 @@ set(VSIM_COMMON_SOURCES
     bus/i2c/i2c_bus.cpp
     bus/spi/spi_bus.cpp
     bus/uart/uart_bus.cpp
+    bus/rffe/rffe_bus.cpp
     stream/sample_source.cpp
     stream/lms6_port.cpp
     stream/lms7_port.cpp
@@ -96,11 +97,12 @@ set(VSIM_COMMON_SOURCES
 # Every device model in the bus directories is built in: a new model only
 # needs its source file dropped into bus/<kind>/.
 file(GLOB VSIM_DEVICE_SOURCES CONFIGURE_DEPENDS
-    bus/i2c/*.cpp bus/spi/*.cpp bus/uart/*.cpp)
+    bus/i2c/*.cpp bus/spi/*.cpp bus/uart/*.cpp bus/rffe/*.cpp)
 list(REMOVE_ITEM VSIM_DEVICE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/bus/i2c/i2c_bus.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/bus/spi/spi_bus.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/bus/uart/uart_bus.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/bus/uart/uart_bus.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/bus/rffe/rffe_bus.cpp)
 
 # Everything that does not depend on the Verilated model is compiled once and
 # shared by all daemons. It is an object library, not a static one: the device
