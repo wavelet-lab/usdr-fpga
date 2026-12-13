@@ -1,0 +1,94 @@
+# SymbiYosys flow for axis_rffe_smaster
+#   ./run_formal.sh                 # all tasks
+#   ./run_formal.sh cover prove_any # the tasks named
+#
+# The harness is a pin-level reference of the RFFE sequences; the properties
+# are listed in fv_axis_rffe_smaster.sv.
+#
+#   cover        every command and corner case is reachable (any command,
+#                byte counts up to 16); the list is at the end of the harness
+#   prove_<cmd>  unbounded proof with only <cmd> on the request port:
+#                  reg0   Register 0 Write
+#                  regw   Register Write
+#                  regr   Register Read
+#                  extw   Extended Register Write, 1 .. 16 bytes
+#                  extr   Extended Register Read, 1 .. 16 bytes
+#                  drop   the not supported commands (0001xxxx, 0011xxxx)
+#   prove_any    unbounded proof, any command in any order
+#   prove_*      prove_any for other parameters:
+#                  div2, div3   CLOCK_DIV = 2, 3 (default 1)
+#                  notify       NOTIFY_ALL = 1
+#                  noerr        ERROR_SET = 0
+#                  w1r1, w4r4   DATA_WR_COUNT = DATA_RD_COUNT = 1, 4 (default 2)
+#   bmc_<cmd>    bounded check from reset with only <cmd>, without the helper
+#                invariants; extended commands with 1 .. 4 bytes
+#
+# The proofs are k-induction (k = 3) over the properties and the helper
+# invariants h_* of the harness; each takes a few seconds. cover, bmc_extw and
+# bmc_extr take 8 to 9 minutes, the other bmc tasks about one.
+
+[tasks]
+cover           cover any
+prove_reg0      prove reg0
+prove_regw      prove regw
+prove_regr      prove regr
+prove_extw      prove extw
+prove_extr      prove extr
+prove_drop      prove drop
+prove_any       prove any
+prove_div2      prove any
+prove_div3      prove any
+prove_notify    prove any
+prove_noerr     prove any
+prove_w1r1      prove any
+prove_w4r4      prove any
+bmc_reg0        bmc reg0 short
+bmc_regw        bmc regw short
+bmc_regr        bmc regr short
+bmc_extw        bmc extw bc4
+bmc_extr        bmc extr bc4
+bmc_drop        bmc drop short
+
+[options]
+bmc:   mode bmc
+cover: mode cover
+prove: mode prove
+# One sequence takes 2 * (17 + 9 * frames) cycles at DIV = 1: 16 bytes written
+# 340, 4 bytes 124, a register read 54
+cover: depth 360
+bc4:   depth 260
+short: depth 130
+prove: depth 3
+
+[engines]
+bmc:   abc bmc3
+bmc:   smtbmc bitwuzla
+cover: smtbmc bitwuzla
+prove: smtbmc bitwuzla
+
+[script]
+read_verilog -formal axis_rffe_smaster.v
+read_verilog -formal -sv fv_axis_rffe_smaster.sv
+reg0: chparam -set CMD 1 fv_axis_rffe_smaster
+regw: chparam -set CMD 2 fv_axis_rffe_smaster
+regr: chparam -set CMD 3 fv_axis_rffe_smaster
+extw: chparam -set CMD 4 fv_axis_rffe_smaster
+extr: chparam -set CMD 5 fv_axis_rffe_smaster
+drop: chparam -set CMD 6 fv_axis_rffe_smaster
+bc4:  chparam -set MAX_BC 3 fv_axis_rffe_smaster
+prove: chparam -set HELPERS 1 fv_axis_rffe_smaster
+prove_div2:   chparam -set DIV 2 fv_axis_rffe_smaster
+prove_div3:   chparam -set DIV 3 fv_axis_rffe_smaster
+prove_notify: chparam -set NOTIFY_ALL 1 fv_axis_rffe_smaster
+prove_noerr:  chparam -set ERROR_SET 0 fv_axis_rffe_smaster
+prove_w1r1:   chparam -set WR_COUNT 1 -set RD_COUNT 1 fv_axis_rffe_smaster
+prove_w4r4:   chparam -set WR_COUNT 4 -set RD_COUNT 4 fv_axis_rffe_smaster
+prep -top fv_axis_rffe_smaster
+flatten
+script probes.ys
+opt_clean
+
+[files]
+../../../lib/rffe/axis_rffe_smaster.v
+fv_axis_rffe_smaster.sv
+probes.ys

@@ -42,7 +42,7 @@ Where one exists it is the reference; this file only summarizes it.
 | `dsp/`     | DC and IQ correction, reconfigurable FIR engine. |
 | `dsp_fft/` | 512-point FFT with log-power output, NCO mixer. |
 | `usb/`     | USB 2.0 device stack for a ULPI PHY, and its bridges to the AL bus and the sample RAMs. |
-| `i2c/`, `spi/`, `uart/`, `gpio/` | Low-speed peripherals with register-style stream ports. |
+| `i2c/`, `rffe/`, `spi/`, `uart/`, `gpio/` | Low-speed peripherals with register-style stream ports. |
 | `lfsr/`    | PRBS generator and checker. |
 | `misc/`    | Bit counting, clock measurement, timer start control. |
 | `xilinx/`  | Xilinx-specific blocks: DSP48 pipelines, PCIe and startup clocking. |
@@ -325,6 +325,8 @@ differs.
 |------|-----|
 | I2C from one command register (existing host software) | `axis_i2c_dme_wrapper` |
 | I2C from your own logic | `axis_i2c_smaster` |
+| MIPI RFFE from one command register | `axis_rffe_wrapper` |
+| MIPI RFFE from your own logic | `axis_rffe_smaster` |
 | SPI device with a fixed word size and clock | `axis_spi_wrapper` |
 | SPI with runtime divider, chip select and word size | `axis_spi_ext_wrapper` |
 | SPI with tagged or multi-word transfers from your own logic | `axis_tag_spi` |
@@ -535,6 +537,8 @@ in one packet.
 | `axis_i2c_sphy` | I2C bit level: start, stop, data, ack symbols; SCL = clk / (4 x `CLOCK_DIV`). |
 | `axis_i2c_smaster` | I2C byte level: one write-then-read transaction on one of `BUS_COUNT` buses. |
 | `axis_i2c_dme_wrapper` | One 32-bit command per transaction: up to 3 bytes written, up to 4 read, 4 device addresses from a lookup register on 2 buses. Kept for compatibility with existing host software. |
+| `axis_rffe_smaster` | MIPI RFFE master: one command sequence (Register 0 Write, Register Write / Read, Extended Register Write / Read) on one of `BUS_COUNT` buses with a common SCLK; SCLK = clk / (2 x `CLOCK_DIV`). Request and response ports as `axis_i2c_smaster`. |
+| `axis_rffe_wrapper` | `axis_rffe_smaster` behind the ports of `axis_i2c_dme_wrapper`. One 32-bit command per sequence: `[31:28]` bus, `[27:24]` slave address, `[23:16]` command, `[15:8]` and `[7:0]` the two frames after the command; up to 2 bytes read back. |
 | `axis_tag_spi` | SPI master core: per-transfer length, divider, mode and chip select; multi-word transactions. |
 | `axis_spi_wrapper` | One register: a write starts a fixed-size transfer, a read returns the last received word. |
 | `axis_spi_ext_wrapper` | The same with a configuration register: `[7:0]` divider, `[8+]` chip select, `[15:14]` bytes minus one. |
@@ -568,7 +572,7 @@ listed in the [requirements](../README.md#requirements).
 | `sym/<module>/formal/<module>.sby` | SymbiYosys tasks. The header comment lists the tasks and what each proves. |
 | `sym/<module>/formal/fv_<module>.sv` | Harness: environment assumptions and properties. |
 | `sym/<module>/formal/run_formal.sh` | Runs all tasks, or the ones named or matched on the command line. |
-| `sym/lib/` | Shared simulation models (`ram_sxp_sym.v`, CORDIC model). |
+| `sym/lib/` | Shared simulation models (`ram_sxp_sym.v`, CORDIC model, RFFE slave `rffe_slave_sym.v`). |
 | `sym/xilinx/` | Simulation models of the Xilinx primitives. |
 
 ```sh
@@ -607,6 +611,7 @@ and document a known limitation; the `.sby` header says which.
 | `fe/data_packer` | `sym/data_packer/formal` |
 | `fe/data_unpacker2` | `sym/data_unpacker2/formal` |
 | `dsp/reconf_dsp_fir` (address and feedback muxes) | `sym/reconf_dsp_fir/formal` |
+| `rffe/axis_rffe_smaster` | `sym/axis_rffe_smaster/formal` |
 | `usb/usb2_phy_chirp` | `sym/usb2_phy_chirp/formal` |
 | `usb/usb2_tran_if` | `sym/usb2_tran_if/formal` |
 | `usb/usb_fe_axis_rx` | `sym/usb_fe_axis_rx/formal` |
@@ -633,6 +638,7 @@ Harness conventions:
 | `mem/axis_fifo`, `axis_fifo_pkt`, `axis_expand`, `axis_shrink`, `ram_sxp` | `sym/<module>` |
 | `fe/data_compacter`, `data_expander`, `fe_ext_rx` | `sym/<module>` |
 | `dsp/reconf_dsp_fir` | `sym/reconf_dsp_fir` |
+| `rffe/axis_rffe_smaster`, `axis_rffe_wrapper` | `sym/<module>` (slave model `sym/lib/rffe_slave_sym.v`) |
 | `usb/usb2_phy_chirp`, `usb2_core` | `sym/<module>` |
 | `usb/usb2_ulpi_usbeps` | `sym/usb2_ulpi_usbeps/sim` |
 | `dsp/iq_corr`, FIR and CORDIC inside the uSDR chains | `sym/usdr_iqimb`, `sym/usdr_rx_chain_ex`, `sym/usdr_tx_chain`, `sym/usdr_tx_chain_ex` |
@@ -666,6 +672,7 @@ noted, but check them before you reuse a module in a new configuration.
 | `usb/usb2_ulpi_usbeps` | The endpoint table has high-speed sizes only. |
 | `i2c/axis_i2c_smaster` | A transaction with no write bytes sends the address with the write bit. A transaction with no bytes at all is not handled. |
 | `i2c/axis_i2c_dme_wrapper` | A NACK on a write-only command is not reported. |
+| `rffe/axis_rffe_wrapper` | The error value of a two byte read cannot be told from data. Two unread results stop the command port until the first is read. |
 | `uart/simple_uart_trx_axisfifo` | No overflow protection on the FIFOs; no interrupt. |
 | `lfsr/lfsr_checker` | `MAX_ERROR` is unused; resynchronization starts after 16 consecutive bad words. |
 | `dsp/reconf_dsp_elem` | The output shift is fixed at `WIDTH_B - 1` bits. |
