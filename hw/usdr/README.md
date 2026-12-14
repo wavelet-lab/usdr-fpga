@@ -33,8 +33,9 @@ the same `xfft_0` core configured with no block RAM, so the design fits in the
 
 With the FFT in LUTs, the xc7a35t is about 90% full. The 35t and rev2 wrappers
 set `usdr_impl_strategy` to `Congestion_SpreadLogic_high`, which meets setup
-and hold timing there; the default strategy fails hold. The 50t uses the Vivado
-default strategy.
+and hold timing there; the default strategy fails hold. The 50t wrapper sets
+`Performance_ExplorePostRoutePhysOpt`: the design meets setup timing there only
+after the post-route `phys_opt_design` step of this strategy.
 
 ### Telling rev2 from rev3/rev4
 

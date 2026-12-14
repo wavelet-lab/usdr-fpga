@@ -28,7 +28,8 @@
 #
 #   <board>.bit                   bitstream for JTAG programming
 #   <board>.bin                   SPI flash image
-#   <board>_timing_summary.rpt    routed timing summary
+#   <board>_timing_summary.rpt    final timing summary (routed, or after
+#                                 post-route phys_opt if the strategy runs it)
 #   result.txt                    run status and timing numbers
 #
 # With -m or -M the script also writes the multiboot flash images of each
@@ -183,7 +184,10 @@ build_one() {
         for f in "$idir"/*.bit "$idir"/*.bin; do
             [ -f "$f" ] && cp -- "$f" "$bdir/$name.${f##*.}"
         done
-        for f in "$idir"/*_timing_summary_routed.rpt; do
+        # A strategy with a post-route phys_opt step writes a second, final
+        # report; it is the later one in this list and wins.
+        for f in "$idir"/*_timing_summary_routed.rpt \
+                 "$idir"/*_timing_summary_postroute_physopted.rpt; do
             [ -f "$f" ] && cp -- "$f" "$bdir/${name}_timing_summary.rpt"
         done
         [ -f "$bdir/$name.bit" ] && built=1
