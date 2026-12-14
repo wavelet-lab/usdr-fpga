@@ -278,5 +278,15 @@ set_false_path -from [get_clocks usb_clk] -to [get_clocks cfg_mclk]
 set_false_path -from [get_clocks cfg_mclk] -to [get_clocks usb_clk]
 
 
+# TX PA front end control pins: static levels driven straight from the
+# IGPO_TXPAFE_CTRL register (internal GPO 12 of app_usdr_pcie.v, bits
+# [7], [2:0] = igpo_data[103], [98:96]), asynchronous to the outside.
+set_false_path -from [get_cells {app/gen_app/igpo_data_reg[96] \
+                                 app/gen_app/igpo_data_reg[97] \
+                                 app/gen_app/igpo_data_reg[98] \
+                                 app/gen_app/igpo_data_reg[103]}] \
+               -to [get_ports {gpio[4] gpio[13] gpled[1]}]
+
+
 # We need a free running clock for proper debug hub initialization
 connect_debug_port dbg_hub/clk [get_nets user_clk_pcie]

@@ -161,6 +161,8 @@ localparam IGPO_BOOSTER         = 7;
 localparam IGPO_LED             = 8;
 localparam IGPO_DCCORR          = 9;
 localparam IGPO_DSP_RX_CTRL     = 10;
+localparam IGPO_ATTN_CTRL       = 11; // [7] override enable, [1] txsw, [0] rxsw
+localparam IGPO_TXPAFE_CTRL     = 12; // [7] override enable, [2] gpled[1], [1] gpio[4], [0] gpio[13]
 
 localparam IGPO_CLKMEAS         = 16;
 localparam IGPO_ENABLE_OSC      = 17;
@@ -203,8 +205,11 @@ wire      clk_dsp = gclk_dsp;
 
 assign igpo_lms_rst_n  = intgpo[IGPO_LMS_RST * 8 + 0];
 assign igpo_rxmix_en   = intgpo[IGPO_RXMIX_EN * 8 + 0];
-assign igpo_txsw       = intgpo[IGPO_TXSW * 8 + 0];
-assign igpo_rxsw       = intgpo[IGPO_RXSW * 8 + 0];
+// IGPO_ATTN_CTRL[7] set: txsw/rxsw are taken from IGPO_ATTN_CTRL[1]/[0]
+// instead of IGPO_TXSW[0]/IGPO_RXSW[0]
+wire   igpo_attn_ovr   = intgpo[IGPO_ATTN_CTRL * 8 + 7];
+assign igpo_txsw       = igpo_attn_ovr ? intgpo[IGPO_ATTN_CTRL * 8 + 1] : intgpo[IGPO_TXSW * 8 + 0];
+assign igpo_rxsw       = igpo_attn_ovr ? intgpo[IGPO_ATTN_CTRL * 8 + 0] : intgpo[IGPO_RXSW * 8 + 0];
 assign igpo_dcen       = intgpo[IGPO_BOOSTER * 8 + 0];
 assign igpo_led        = intgpo[IGPO_LED * 8 + 0];
 assign enable_osc      = intgpo[IGPO_ENABLE_OSC * 8 + 0];
@@ -772,6 +777,25 @@ localparam GPIO_FUNC_RFFE_SDATA0 = 12;
 // other three pins, whatever its own function is
 localparam GPIO_RFFE_SDATA1      = 1;
 
+// TX PA front end control. IGPO_TXPAFE_CTRL[7] set takes three pins away
+// from their GPIO / alternative functions and drives them as outputs:
+//   IGPO_TXPAFE_CTRL[2] -> GPLED1  (TX_SEL_PA2_DIS)
+//   IGPO_TXPAFE_CTRL[1] -> GPIO4   (TX_BAND_SWITCH)
+//   IGPO_TXPAFE_CTRL[0] -> GPIO13  (TX_PA1_DIS)
+localparam GPIO_TX_PA1_DIS       = 13;
+localparam GPIO_TX_BAND_SWITCH   = 4;
+localparam UGPIO_TX_SEL_PA2_DIS  = 17; // GPLED1 in user_gpio
+
+localparam [17:0] TXPAFE_PINS    = (18'd1 << UGPIO_TX_SEL_PA2_DIS) |
+                                   (18'd1 << GPIO_TX_PA1_DIS) |
+                                   (18'd1 << GPIO_TX_BAND_SWITCH);
+
+wire        txpafe_ovr  = intgpo[IGPO_TXPAFE_CTRL * 8 + 7];
+wire [17:0] txpafe_mask = txpafe_ovr ? TXPAFE_PINS : 18'd0;
+wire [17:0] txpafe_out  = ({17'd0, intgpo[IGPO_TXPAFE_CTRL * 8 + 2]} << UGPIO_TX_SEL_PA2_DIS) |
+                          ({17'd0, intgpo[IGPO_TXPAFE_CTRL * 8 + 1]} << GPIO_TX_BAND_SWITCH) |
+                          ({17'd0, intgpo[IGPO_TXPAFE_CTRL * 8 + 0]} << GPIO_TX_PA1_DIS);
+
 
 wire alt_i2c_pins   = egpio_altf0_active[GPIO_FUNC_SDA] && egpio_altf0_active[GPIO_FUNC_SCL];
 wire alt_uart_tx    = egpio_altf0_active[GPIO_FUNC_UART_TX];
@@ -790,8 +814,11 @@ wire [RFFE_BUS_COUNT-1:0] rffe_sdata_drive = rffe_mode_active ? rffe_sdata_out_e
 // the master sees both lines high and GPIO0 is released
 wire alt_i2c_off    = alt_i2c_pins && rffe_mode_active;
 
+// The same for I2C on GPLED0 / GPLED1 while TX PA FE control owns GPLED1
+wire alt_i2c_led_off = !alt_i2c_pins && txpafe_ovr;
 
-wire [1:0] agpio_led_oe        = alt_i2c_pins ? 2'b11 : { alt_i2c_scl_out_oe, alt_i2c_sda_out_oe };
+wire [1:0] agpio_led_oe        = alt_i2c_pins    ? 2'b11 :
+                                 alt_i2c_led_off ? 2'b00 : { alt_i2c_scl_out_oe, alt_i2c_sda_out_oe };
 wire [1:0] agpio_led_out       = alt_i2c_pins ? { ~txd_enable, ~rxd_enable } : 2'b00;
 
 wire [1:0] agpio_i2c_oe        = alt_i2c_pins ? { alt_i2c_scl_out_oe, alt_i2c_sda_out_oe } : egpio_data_oe[1:0];
@@ -802,15 +829,21 @@ wire [1:0] agpio_lo_oe         = { rffe_mode_active ? rffe_sdata_drive[1] : agpi
 wire [1:0] agpio_lo_out        = { rffe_mode_active ? rffe_sdata_out[1]   : agpio_i2c_out[1],
                                    agpio_i2c_out[0] };
 
-assign user_gpio_oe            = { agpio_led_oe,  1'b0, egpio_data_oe[14:2],  agpio_lo_oe  };
-assign user_gpio_out           = { agpio_led_out, 1'b0, egpio_data_out[14:2], agpio_lo_out };
+wire [17:0] agpio_oe           = { agpio_led_oe,  1'b0, egpio_data_oe[14:2],  agpio_lo_oe  };
+wire [17:0] agpio_out          = { agpio_led_out, 1'b0, egpio_data_out[14:2], agpio_lo_out };
+
+assign user_gpio_oe            = agpio_oe | txpafe_mask;
+assign user_gpio_out           = (agpio_out & ~txpafe_mask) | (txpafe_out & txpafe_mask);
 assign egpio_data_in           = user_gpio_in[14:0];
 
-assign alt_i2c_sda_in          = alt_i2c_off ? 1'b1 : alt_i2c_pins ? egpio_alt0_in[GPIO_FUNC_SDA] : user_gpio_in[16];
-assign alt_i2c_scl_in          = alt_i2c_off ? 1'b1 : alt_i2c_pins ? egpio_alt0_in[GPIO_FUNC_SCL] : user_gpio_in[17];
+wire   alt_i2c_nobus           = alt_i2c_off || alt_i2c_led_off;
+assign alt_i2c_sda_in          = alt_i2c_nobus ? 1'b1 : alt_i2c_pins ? egpio_alt0_in[GPIO_FUNC_SDA] : user_gpio_in[16];
+assign alt_i2c_scl_in          = alt_i2c_nobus ? 1'b1 : alt_i2c_pins ? egpio_alt0_in[GPIO_FUNC_SCL] : user_gpio_in[17];
 
 assign pps_on_in               = egpio_alt0_in[GPIO_FUNC_PPS];
-assign sel_uart_rxd            = alt_uart_rx ? egpio_alt0_in[GPIO_FUNC_UART_RX] : uart_rxd;
+// UART_RX shares GPIO4 with TX_BAND_SWITCH: the line idles while the pin is taken
+assign sel_uart_rxd            = !alt_uart_rx ? uart_rxd :
+                                 txpafe_ovr   ? 1'b1     : egpio_alt0_in[GPIO_FUNC_UART_RX];
 
 // A bus reads 0 (no slave) while its pin is not in RFFE mode
 assign rffe_sdata_in           = !rffe_mode_active ? {RFFE_BUS_COUNT{1'b0}} :
