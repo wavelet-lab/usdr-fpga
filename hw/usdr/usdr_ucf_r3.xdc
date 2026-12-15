@@ -147,6 +147,8 @@ set_property PACKAGE_PIN P1             [get_ports gpled[1]]
 set_property PULLDOWN      true         [get_ports {gpio[1]}]
 set_property PULLDOWN      true         [get_ports {gpio[12]}]
 set_property PULLDOWN      true         [get_ports {gpio[10]}]
+# RFFE_SCLK pin: it is SDATA of bus 2 while IGPO_RFFE_CTRL[0] swaps the two
+set_property PULLDOWN      true         [get_ports {gpio[11]}]
 
 # fake port for TOP module
 set_property PULLUP      true           [get_ports {board_rev[0]}]

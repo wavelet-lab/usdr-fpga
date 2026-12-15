@@ -163,6 +163,7 @@ localparam IGPO_DCCORR          = 9;
 localparam IGPO_DSP_RX_CTRL     = 10;
 localparam IGPO_ATTN_CTRL       = 11; // [7] override enable, [1] txsw, [0] rxsw
 localparam IGPO_TXPAFE_CTRL     = 12; // [7] override enable, [2] gpled[1], [1] gpio[4], [0] gpio[13]
+localparam IGPO_RFFE_CTRL       = 13; // [0] swap the RFFE_SCLK and RFFE_SDATA2 pins
 
 localparam IGPO_CLKMEAS         = 16;
 localparam IGPO_ENABLE_OSC      = 17;
@@ -810,6 +811,20 @@ assign rffe_mode_active        = RFFE_PRESENT &&
 
 wire [RFFE_BUS_COUNT-1:0] rffe_sdata_drive = rffe_mode_active ? rffe_sdata_out_eo : {RFFE_BUS_COUNT{1'b0}};
 
+// IGPO_RFFE_CTRL[0] set swaps the pins of RFFE_SCLK and RFFE_SDATA2: SCLK
+// goes out on GPIO10 and SDATA of bus 2 is on GPIO11, for a slave that has
+// the two lines crossed on the board. The slaves of the other three buses
+// get no clock then (their SCLK line carries SDATA of bus 2), so they do
+// not answer and their buses read as empty.
+wire rffe_swap_sdata2  = intgpo[IGPO_RFFE_CTRL * 8 + 0];
+
+wire rffe_pin11_out    = rffe_swap_sdata2 ? rffe_sdata_out[2]   : rffe_sclk;
+wire rffe_pin11_out_oe = rffe_swap_sdata2 ? rffe_sdata_drive[2] : rffe_mode_active;
+wire rffe_pin10_out    = rffe_swap_sdata2 ? rffe_sclk           : rffe_sdata_out[2];
+wire rffe_pin10_out_oe = rffe_swap_sdata2 ? rffe_mode_active    : rffe_sdata_drive[2];
+wire rffe_sdata2_pin   = rffe_swap_sdata2 ? egpio_alt0_in[GPIO_FUNC_RFFE_SCLK] :
+                                            egpio_alt0_in[GPIO_FUNC_RFFE_SDATA2];
+
 // I2C on GPIO0 / GPIO1 has no SCL pin in RFFE mode: the bus goes nowhere,
 // the master sees both lines high and GPIO0 is released
 wire alt_i2c_off    = alt_i2c_pins && rffe_mode_active;
@@ -848,7 +863,7 @@ assign sel_uart_rxd            = !alt_uart_rx ? uart_rxd :
 // A bus reads 0 (no slave) while its pin is not in RFFE mode
 assign rffe_sdata_in           = !rffe_mode_active ? {RFFE_BUS_COUNT{1'b0}} :
                                  { rffe_sdata3_in,
-                                   egpio_alt0_in[GPIO_FUNC_RFFE_SDATA2],
+                                   rffe_sdata2_pin,
                                    user_gpio_in[GPIO_RFFE_SDATA1],
                                    egpio_alt0_in[GPIO_FUNC_RFFE_SDATA0] };
 
@@ -858,9 +873,10 @@ assign rffe_sdata3_out_eo      = rffe_sdata_drive[3];
 assign egpio_alt0_out[7:0]     = { sysref_gen, 3'b000, sel_uart_txd, 3'b000 };
 assign egpio_alt0_out_oe[7:0]  = { alt_sysref_gen, 3'b000,  alt_uart_tx, 1'b0, alt_i2c_scl_out_oe, alt_i2c_sda_out_oe };
 
-//                                 14:13  RFFE_SDATA0          RFFE_SCLK         RFFE_SDATA2          9:8
-assign egpio_alt0_out[14:8]    = { 2'b00, rffe_sdata_out[0],   rffe_sclk,        rffe_sdata_out[2],   2'b00 };
-assign egpio_alt0_out_oe[14:8] = { 2'b00, rffe_sdata_drive[0], rffe_mode_active, rffe_sdata_drive[2], 2'b00 };
+//                                 14:13  RFFE_SDATA0          RFFE_SCLK          RFFE_SDATA2        9:8
+//                                                             (IGPO_RFFE_CTRL[0]: the two swapped)
+assign egpio_alt0_out[14:8]    = { 2'b00, rffe_sdata_out[0],   rffe_pin11_out,    rffe_pin10_out,    2'b00 };
+assign egpio_alt0_out_oe[14:8] = { 2'b00, rffe_sdata_drive[0], rffe_pin11_out_oe, rffe_pin10_out_oe, 2'b00 };
 
 
 wire [1:0] clk_tr_sel = intgpo[8 * IGPO_CLKMEAS + 1 : 8 * IGPO_CLKMEAS + 0];
