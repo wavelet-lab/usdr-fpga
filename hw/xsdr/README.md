@@ -162,7 +162,7 @@ from `src/lib/device/m2_lm7_1/xsdr_ctrl.h` in usdr-lib.
 
 A board script can set these variables before it sources `xsdr_common.tcl`:
 
-- `xsdr_defines`: Verilog defines for the project. `xsdr_r3.tcl` sets
+- `xsdr_defines`: Verilog defines for the project. Every board script sets
   `FE_TX_IPCORE=fe_ext_tx2 DEBUG_PCIE=1`.
 - `impl_strategy`: implementation strategy for `impl_1`.
 
