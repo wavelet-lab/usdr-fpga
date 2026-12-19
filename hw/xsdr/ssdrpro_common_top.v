@@ -125,7 +125,7 @@ module ssdrpro_common_top #(
   output wire         lms8_sen,
   output wire         lms8_reset_n,
   
-  input wire          board_rev
+  input  wire  [2:0]  board_rev
 );
 
 localparam USE64P_GENABIQ = 1;
@@ -1627,7 +1627,7 @@ app_xsdr #(
     .pcie7s_tx_buf_av(tx_buf_av),
 
     // streaming
-    .hwcfg_port({ 1'b1, cfg_startup_mode_usb, board_rev, 5'h0, hwcfg_devid, hwcfg_revid, PHY_CONFIG_ID }),
+    .hwcfg_port({ 1'b1, cfg_startup_mode_usb, board_rev[0], board_rev[1], board_rev[2], 3'h0,  hwcfg_devid, hwcfg_revid, PHY_CONFIG_ID }),
     .rxclk_f_clk(rxd_demux_clk),
     .rxd_rst_gclk(rxd_rst_gclk),
     .rxd_demux_data(rxd_demux_data),

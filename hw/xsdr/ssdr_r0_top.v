@@ -77,13 +77,15 @@ module ssdr_r0_top #(
   output        ldoen,
 
   // LMS8001 control
-  input  [2:0]  lms8_gpio,
+  inout  [2:0]  lms8_gpio,
   output        lms8_sen,
   output        lms8_reset_n,
 
   // External sync clock
   input         fpga_ref_p,
-  input         fpga_ref_n
+  input         fpga_ref_n,
+
+  input [1:0]   board_id
 );
 
 localparam [7:0] DEVICE_REVISION = SSDR_R1 ? 8'h00 : 8'hff;
@@ -106,6 +108,10 @@ OBUF gpledint_obuf(    .O(gpledint),     .I(~led_internal)); // LED is inverted
 
 OBUF txsw_obuf(        .O(txsw),         .I(igpo_txsw));
 OBUF rxsw_obuf(        .O(rxsw),         .I(igpo_rxsw[0]));
+
+wire ssdr_rev14 = (board_id == 2'b00);
+
+OBUFT rxsw_rev14(      .O(lms8_gpio[0]), .T(~ssdr_rev14), .I(igpo_rxsw[1]));
 
 wire [1:0] gpled_gpio_out;
 wire [1:0] gpled_gpio_oe;
@@ -223,7 +229,9 @@ ssdrpro_common_top #(
 
     .excfg_clk(),
     .excfg_rst(),
-    .excfg_done(1'b1)
+    .excfg_done(1'b1),
+
+    .board_rev({1'b1, board_id})
 );
 
 endmodule

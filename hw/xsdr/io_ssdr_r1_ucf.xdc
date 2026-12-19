@@ -204,6 +204,16 @@ set_property PACKAGE_PIN P1 [get_ports fpga_ref_n]
 # [get_ports txsw]
 
 
+############################################################
+# Sensing bank 34
+############################################################
+
+set_property PULLDOWN    true     [get_ports {board_id[*]}]
+set_property IOSTANDARD  LVCMOS12 [get_ports {board_id[*]}]
+set_property PACKAGE_PIN U1       [get_ports board_id[0]]
+set_property PACKAGE_PIN V2       [get_ports board_id[1]]
+
+
 #########################################################################################
 # implementation
 
