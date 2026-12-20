@@ -8,8 +8,11 @@ set_property BITSTREAM.GENERAL.COMPRESS        TRUE      [current_design]
 set_property BITSTREAM.CONFIG.SPI_FALL_EDGE    YES       [current_design]
 # set_property BITSTREAM.CONFIG.SPI_BUSWIDTH     1         [current_design]
 # set_property BITSTREAM.config.SPI_opcode       0x0B      [current_design]
-set_property BITSTREAM.CONFIG.SPI_BUSWIDTH     2         [current_design]
-set_property BITSTREAM.config.SPI_opcode       0x3B      [current_design]
+# set_property BITSTREAM.CONFIG.SPI_BUSWIDTH     2         [current_design]
+# set_property BITSTREAM.config.SPI_opcode       0x3B      [current_design]
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH     4         [current_design]
+set_property BITSTREAM.config.SPI_opcode       0x6B      [current_design]
+
 set_property BITSTREAM.CONFIG.USR_ACCESS       timestamp [current_design]
 
 set_property CFGBVS           GND [current_design]
