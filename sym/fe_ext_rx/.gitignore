@@ -1,0 +1,5 @@
+build/
+*.vcd
+formal/fe_ext_rx_*/
+formal/fe_ext_rx/
+formal/*.log

@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module axis_opt_cc_fifo #(
   parameter CLK_CC = 1,
   parameter NO_DATA = 0,
@@ -15,22 +16,24 @@ module axis_opt_cc_fifo #(
   parameter ULTRA_SCALE = 0,
   parameter CC_DATA_PIPELINED = 1,
   parameter DIRECT_DATA_PIPELINED = 0,
-  parameter CC_RX_VALID_PIPELINE_S = 1'b0
+  parameter DIRECT_PIPE_PASSTHROUGH = 0,
+  parameter CC_RX_VALID_PIPELINE_S = 1'b0,
+  parameter KEEP_FIFO = 0
 ) (
-  input                            rx_clk,
-  input                            rx_rst,
+  input wire                       rx_clk,
+  input wire                       rx_rst,
 
-  input [WIDTH-1:0]                s_rx_tdata,
-  input                            s_rx_tvalid,
-  output                           s_rx_tready,
+  input wire [WIDTH-1:0]           s_rx_tdata,
+  input wire                       s_rx_tvalid,
+  output wire                      s_rx_tready,
 
 
-  input                            tx_clk,
-  input                            tx_rst,
+  input wire                       tx_clk,
+  input wire                       tx_rst,
 
-  output [WIDTH-1:0]               m_tx_tdata,
-  output                           m_tx_tvalid,
-  input                            m_tx_tready
+  output wire [WIDTH-1:0]          m_tx_tdata,
+  output wire                      m_tx_tvalid,
+  input wire                       m_tx_tready
 );
 
 wire [WIDTH-1:0] tx_tdata;
@@ -111,6 +114,19 @@ end else if (CLK_CC) begin
         assign tx_tdata = inlatch;
     end
 
+end else if (KEEP_FIFO) begin
+    axis_fifo #(.WIDTH(WIDTH), .DEEP(DEEP)) sync_fifo (
+      .clk(tx_clk),
+      .rst(tx_rst),
+
+      .s_rx_tvalid(s_rx_tvalid),
+      .s_rx_tready(s_rx_tready),
+      .s_rx_tdata(s_rx_tdata),
+
+      .m_tx_tdata(tx_tdata),
+      .m_tx_tvalid(tx_tvalid),
+      .m_tx_tready(tx_tready)
+    );
 end else begin
     if (!NO_DATA) begin
         assign tx_tdata    = s_rx_tdata;
@@ -121,7 +137,7 @@ end
 endgenerate
 
 localparam DATA_PIPELINE = CLK_CC && CC_DATA_PIPELINED || CLK_CC && (DEEP == 0) || !CLK_CC && DIRECT_DATA_PIPELINED;
-axis_opt_pipeline #(.WIDTH(WIDTH), .PIPELINE(DATA_PIPELINE), .REG_READY(1'b0)) out (
+axis_opt_pipeline #(.WIDTH(WIDTH), .PIPELINE(DATA_PIPELINE), .REG_READY(1'b0), .PIPE_PASSTHROUGH(DIRECT_PIPE_PASSTHROUGH)) out (
     .clk(tx_clk),
     .rst(tx_rst),
 
@@ -137,3 +153,4 @@ axis_opt_pipeline #(.WIDTH(WIDTH), .PIPELINE(DATA_PIPELINE), .REG_READY(1'b0)) o
 
 endmodule
 
+`default_nettype wire

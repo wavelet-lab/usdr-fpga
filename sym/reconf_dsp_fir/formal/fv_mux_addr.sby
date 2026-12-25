@@ -1,0 +1,43 @@
+# SymbiYosys flow for fv_mux_addr (reconf_dsp_elem delay-line addressing, MULTIPLEX_BITS > 0)
+#   sby -f fv_mux_addr.sby prove_m2_a5
+#
+# Task naming: <kind>_m<MB>_a<AB>: 2^MB channels, 2^AB-deep line per channel
+#   (a5 = PA/PD lines, a4 = PC line).
+[tasks]
+bmc_m1_a4   bmc   m1 a4
+bmc_m2_a4   bmc   m2 a4
+bmc_m1_a5   bmc   m1 a5
+bmc_m2_a5   bmc   m2 a5
+prove_m1_a4 prove m1 a4
+prove_m2_a4 prove m2 a4
+prove_m1_a5 prove m1 a5
+prove_m2_a5 prove m2 a5
+mut_m1_a4   bmc   m1 a4 mut
+mutp_m2_a5  prove m2 a5 mut
+
+[options]
+bmc:   mode bmc
+bmc:   depth 40
+prove: mode prove
+
+[engines]
+bmc:   smtbmc bitwuzla
+prove: aiger rIC3
+
+[script]
+read_verilog -formal srl_ra.v SRL16E.v SRLC32E.v
+read_verilog -formal -sv fv_mux_addr.sv
+m1: chparam -set MB 1 fv_mux_addr
+m2: chparam -set MB 2 fv_mux_addr
+a4: chparam -set AB 4 fv_mux_addr
+a5: chparam -set AB 5 fv_mux_addr
+mut: chparam -set MUT 1 fv_mux_addr
+prep -top fv_mux_addr
+techmap -map +/techmap.v t:$shiftx
+setundef -anyseq
+
+[files]
+../../../lib/mem/srl_ra.v
+../../xilinx/SRL16E.v
+../../xilinx/SRLC32E.v
+fv_mux_addr.sv

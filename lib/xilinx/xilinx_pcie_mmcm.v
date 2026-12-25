@@ -7,6 +7,7 @@
 //
 `ifndef SYM
 
+`default_nettype none
 module xilinx_pci_mmcm #(
     parameter PCIE_LANE          = 2,                       // PCIe number of lanes
     parameter PCIE_LINK_SPEED    = 2,                       // PCIe link speed
@@ -15,20 +16,21 @@ module xilinx_pci_mmcm #(
     parameter PCIE_ALT_CLOCK     = 0,
     parameter CLK_333_DIV        = 3
 )(
-    input                       rst_n_i,
-    input [PCIE_ALT_CLOCK:0]    refclk_i,
-    input                       refclk_sel_i,
-    input [PCIE_LANE-1:0]       pclk_sel_i,
-    input                       pipeclk_en_i,
+    input wire                  rst_n_i,
+    input wire [PCIE_ALT_CLOCK:0] refclk_i,
+    input wire                  refclk_sel_i,
+    input wire [PCIE_LANE-1:0]  pclk_sel_i,
+    input wire                  pipeclk_en_i,
 
-    output                      pclk_o,
-    output                      dclk_o,
-    output                      userclk_o,
-    output                      mmcm_lock_o,
+    output wire                 pclk_o,
+    output wire                 dclk_o,
+    output wire                 userclk_o,
+    output wire                 mmcm_lock_o,
+    output wire                 mmcm_clk_instopped_o,
 
-    output                      clk_50mhz_o,
-    output                      clk_200mhz_o,
-    output                      clk_333mhz_o
+    output wire                 clk_50mhz_o,
+    output wire                 clk_200mhz_o,
+    output wire                 clk_333mhz_o
 );
 
 localparam          DIVCLK_DIVIDE    = 1;
@@ -170,7 +172,7 @@ MMCME2_ADV #(
     .PSDONE                     (),
 
     //---------- Status ------------------------------------
-    .CLKINSTOPPED               (),
+    .CLKINSTOPPED               (mmcm_clk_instopped_o),
     .CLKFBSTOPPED               ()
 );
 
@@ -239,3 +241,5 @@ assign mmcm_lock_o = mmcm_lock;
 endmodule
 
 `endif
+
+`default_nettype wire

@@ -1,17 +1,18 @@
+`default_nettype none
 module nco_mixer #(
     parameter IQCHANS   = 1,
     parameter ADC_WIDTH = 12
 )(
-    input                            adc_clk,
-    input                            adc_rst,
+    input wire                       adc_clk,
+    input wire                       adc_rst,
 
-    input [2*ADC_WIDTH - 1:0]        adc_data,
-    input                            adc_valid,
+    input wire [2*ADC_WIDTH - 1:0]   adc_data,
+    input wire                       adc_valid,
 
-    input [32*1-1:0]                 cfg_dsp_cordic_phase,
+    input wire [32*1-1:0]            cfg_dsp_cordic_phase,
 
-    output [IQCHANS*32-1:0]          nco_data,
-    output [IQCHANS-1:0]             nco_valid
+    output wire [IQCHANS*32-1:0]     nco_data,
+    output wire [IQCHANS-1:0]        nco_valid
 );
 
 genvar i;
@@ -59,3 +60,5 @@ endgenerate
 
 
 endmodule
+
+`default_nettype wire

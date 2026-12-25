@@ -5,27 +5,28 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module pci_msi_intrrupt #(
     parameter COUNT = 16,
     parameter COUNT_BITS = 4
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // Xilinx PCI-e interface
-    input            interrupt_msi_enabled,
-    input            interrupt_rdy,
+    input wire       interrupt_msi_enabled,
+    input wire       interrupt_rdy,
 
     output reg       interrupt,
     output reg [7:0] interrupt_num,
-    input      [2:0] interrupt_mmenable,
+    input wire [2:0] interrupt_mmenable,
 
-    output     [4:0] cap_interrupt_msgnum,
+    output wire [4:0] cap_interrupt_msgnum,
    
     // User Interrupr interfcae
-    input [COUNT_BITS - 1:0] s_int_data,
-    input                    s_int_valid,
-    output                   s_int_ready
+    input wire [COUNT_BITS - 1:0] s_int_data,
+    input wire               s_int_valid,
+    output wire              s_int_ready
 );
 assign cap_interrupt_msgnum =
   (interrupt_mmenable == 3'b000 && (COUNT > 1))  ? { 5'b00001 } :
@@ -89,3 +90,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

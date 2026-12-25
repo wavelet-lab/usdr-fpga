@@ -3,6 +3,7 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 
+`default_nettype none
 module axis_tag_spi #(
     parameter DATA_WIDTH = 32,
     parameter DATA_WBITS = $clog2(DATA_WIDTH),
@@ -14,24 +15,24 @@ module axis_tag_spi #(
     parameter [0:0] MOSI_RESET_HIGH = 1'b1,
     parameter [0:0] NO_TRANSACT     = 0
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // configuration values latches
-    input [DATA_WBITS-1:0]      cfg_transfer_zsz, // 0 means 1 cycle
-    input [DIV_WIDTH-1:0]       cfg_div,
-    input [1:0]                 cfg_spi_mode,
-    input [BUS_WIDTH-1:0]       cfg_bus,
-    input                       cfg_wo,
+    input wire [DATA_WBITS-1:0] cfg_transfer_zsz, // 0 means 1 cycle
+    input wire [DIV_WIDTH-1:0]  cfg_div,
+    input wire [1:0]            cfg_spi_mode,
+    input wire [BUS_WIDTH-1:0]  cfg_bus,
+    input wire                  cfg_wo,
 
-    input                       axis_tx_valid,
-    output                      axis_tx_ready,
-    input [DATA_WIDTH-1:0]      axis_tx_data,
-    input [TAG_WIDTH-1:0]       axis_tx_id,
-    input                       axis_tx_last, //last in burst
+    input wire                  axis_tx_valid,
+    output wire                 axis_tx_ready,
+    input wire [DATA_WIDTH-1:0] axis_tx_data,
+    input wire [TAG_WIDTH-1:0]  axis_tx_id,
+    input wire                  axis_tx_last, //last in burst
 
     output reg                  axis_rx_valid,
-    input                       axis_rx_ready, // set to 1 to disable readback backpressure
+    input wire                  axis_rx_ready, // set to 1 to disable readback backpressure
     output reg [DATA_WIDTH-1:0] axis_rx_data,
     output reg [TAG_WIDTH-1:0]  axis_rx_id,
     output reg                  axis_rx_last,
@@ -39,7 +40,7 @@ module axis_tag_spi #(
     output reg                  spi_sclk,
     output reg [BUS_COUNT-1:0]  spi_csn,
     output reg                  spi_mosi,
-    input                       spi_miso
+    input wire                  spi_miso
 );
 
 
@@ -105,7 +106,7 @@ reg [DATA_WBITS:0]   reg_transfer_sz;
 
 reg                  nxt_read_valid;
 
-assign recharge_strobe = spi_out_ready && (reg_transfer_sz == 0);
+wire   recharge_strobe = spi_out_ready && (reg_transfer_sz == 0);
 assign axis_tx_ready   = spi_ready || !NO_TRANSACT && reg_transaction && recharge_strobe;
 
 always @(posedge clk) begin
@@ -201,3 +202,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

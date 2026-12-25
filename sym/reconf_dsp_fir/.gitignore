@@ -1,0 +1,3 @@
+build/
+*.vcd
+formal/fv_mux_*/

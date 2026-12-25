@@ -1,0 +1,75 @@
+# SymbiYosys flow for al_ram_to_pcie_memwr
+#   sby -f al_ram_to_pcie_memwr.sby                    # all tasks
+#   sby -f al_ram_to_pcie_memwr.sby bmc_s7_32_e0
+#
+# Task naming: <kind>_<mode>_e<EARLY_CNF>
+#   kind  bmc   bounded check, smtbmc (fast counterexamples)
+#         prove unbounded proof, rIC3 (or abc pdr)
+#         cover reachability
+#   mode  s7_32   7-Series 64-bit AXI-S, 3DW MemWr (EN64BIT=0)
+#         s7_64   7-Series 64-bit AXI-S, 3DW/4DW MemWr (EN64BIT=1)
+#         usp_128 UltraScale+ RQ 128-bit, address-aligned
+#         usp_256 UltraScale+ RQ 256-bit, address-aligned
+#
+# Status of lib/pci/al_ram_to_pcie_memwr.v as of 2026-11-24 (see
+# fv_al_ram_to_pcie_memwr.sv for the properties): all 24 tasks pass.
+# prove takes 2.5 .. 27 min per task with rIC3 (prove_s7_32_e0 was run with
+# abc pdr). Before 9263a10 / 1da5fa6 the s7_64_* tasks failed (4DW MemWr sent
+# RAM data instead of the 64-bit address) and the *_e1 tasks failed
+# (EARLY_CNF on the second-to-last read, none for length 0, and before
+# s_tcq acceptance with the previous ctag).
+
+[tasks]
+bmc_s7_32_e0     bmc   s7_32   e0
+bmc_s7_32_e1     bmc   s7_32   e1
+bmc_s7_64_e0     bmc   s7_64   e0
+bmc_s7_64_e1     bmc   s7_64   e1
+bmc_usp_128_e0   bmc   usp_128 e0
+bmc_usp_128_e1   bmc   usp_128 e1
+bmc_usp_256_e0   bmc   usp_256 e0
+bmc_usp_256_e1   bmc   usp_256 e1
+prove_s7_32_e0   prove s7_32   e0
+prove_s7_32_e1   prove s7_32   e1
+prove_s7_64_e0   prove s7_64   e0
+prove_s7_64_e1   prove s7_64   e1
+prove_usp_128_e0 prove usp_128 e0
+prove_usp_128_e1 prove usp_128 e1
+prove_usp_256_e0 prove usp_256 e0
+prove_usp_256_e1 prove usp_256 e1
+cover_s7_32_e0   cover s7_32   e0
+cover_s7_32_e1   cover s7_32   e1
+cover_s7_64_e0   cover s7_64   e0
+cover_s7_64_e1   cover s7_64   e1
+cover_usp_128_e0 cover usp_128 e0
+cover_usp_128_e1 cover usp_128 e1
+cover_usp_256_e0 cover usp_256 e0
+cover_usp_256_e1 cover usp_256 e1
+
+[options]
+bmc:   mode bmc
+bmc:   depth 20
+prove: mode prove
+cover: mode cover
+cover: depth 40
+
+[engines]
+bmc:   smtbmc bitwuzla
+# rIC3 (portfolio, ~17 processes per task) is 5-10x faster than abc pdr here;
+# 'prove: abc pdr' also works (single process, US+ 256 takes ~1.5 h)
+prove: aiger rIC3
+cover: smtbmc bitwuzla
+
+[script]
+read_verilog -formal al_ram_to_pcie_memwr.v
+read_verilog -formal -sv fv_al_ram_to_pcie_memwr.sv
+s7_32:   chparam -set ULTRA_SCALE 0 -set DATA_BITS 3 -set EN64BIT 0 -set REMOTE_ADDR_WIDTH 32 fv_al_ram_to_pcie_memwr
+s7_64:   chparam -set ULTRA_SCALE 0 -set DATA_BITS 3 -set EN64BIT 1 -set REMOTE_ADDR_WIDTH 64 fv_al_ram_to_pcie_memwr
+usp_128: chparam -set ULTRA_SCALE 1 -set DATA_BITS 4 -set REMOTE_ADDR_WIDTH 64 fv_al_ram_to_pcie_memwr
+usp_256: chparam -set ULTRA_SCALE 1 -set DATA_BITS 5 -set REMOTE_ADDR_WIDTH 64 fv_al_ram_to_pcie_memwr
+e0: chparam -set EARLY_CNF 0 fv_al_ram_to_pcie_memwr
+e1: chparam -set EARLY_CNF 1 fv_al_ram_to_pcie_memwr
+prep -top fv_al_ram_to_pcie_memwr
+
+[files]
+../../../lib/pci/al_ram_to_pcie_memwr.v
+fv_al_ram_to_pcie_memwr.sv

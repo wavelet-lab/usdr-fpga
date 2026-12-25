@@ -1,0 +1,41 @@
+# SymbiYosys flow for data_packer
+#   sby -f data_packer.sby                # all tasks
+#   sby -f data_packer.sby prove_ch4
+#
+# Task names: chN = CH_COUNT, nbp = NO_BACKPRESSURE=1, c3 = COMPACT_3X16=1.
+# All packing modes (16 / 12 / 3x16) are checked inside each task.
+# prove_ch4_c3 is the fe_ext_rx configuration (RAW_CHANS = 4, COMPACT_3X16 = 1).
+
+[tasks]
+prove_ch2       prove
+prove_ch4_c3    prove
+prove_ch4_c3_nbp prove
+prove_ch8_c3    prove
+prove_ch8_c3_nbp prove
+cover_ch2       cover
+cover_ch8_c3    cover
+
+[options]
+prove: mode prove
+cover: mode cover
+cover: depth 20
+
+[engines]
+prove: abc pdr
+cover: smtbmc bitwuzla
+
+[script]
+read_verilog -formal data_packer.v
+read_verilog -formal -sv fv_data_packer.sv
+prove_ch2:        chparam -set CH_COUNT 2 -set TAG_WIDTH 2 -set NO_BACKPRESSURE 0 -set COMPACT_3X16 0 fv_data_packer
+cover_ch2:        chparam -set CH_COUNT 2 -set TAG_WIDTH 2 -set NO_BACKPRESSURE 0 -set COMPACT_3X16 0 fv_data_packer
+prove_ch4_c3:     chparam -set CH_COUNT 4 -set TAG_WIDTH 1 -set NO_BACKPRESSURE 0 -set COMPACT_3X16 1 fv_data_packer
+prove_ch4_c3_nbp: chparam -set CH_COUNT 4 -set TAG_WIDTH 1 -set NO_BACKPRESSURE 1 -set COMPACT_3X16 1 fv_data_packer
+prove_ch8_c3:     chparam -set CH_COUNT 8 -set TAG_WIDTH 2 -set NO_BACKPRESSURE 0 -set COMPACT_3X16 1 fv_data_packer
+prove_ch8_c3_nbp: chparam -set CH_COUNT 8 -set TAG_WIDTH 2 -set NO_BACKPRESSURE 1 -set COMPACT_3X16 1 fv_data_packer
+cover_ch8_c3:     chparam -set CH_COUNT 8 -set TAG_WIDTH 2 -set NO_BACKPRESSURE 0 -set COMPACT_3X16 1 fv_data_packer
+prep -top fv_data_packer
+
+[files]
+../../../lib/fe/data_packer.v
+fv_data_packer.sv

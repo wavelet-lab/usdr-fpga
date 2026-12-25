@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: CERN-OHL-P
+#
+# Copyright 2026 Wavelet Lab
+#
+# USDR PROJECT
+#
+# DUT internals -> harness probes (connected after flatten); used only by
+# the helper invariants
+connect -nounset -set pr_state    dut.state
+connect -nounset -set pr_bit_cnt  dut.bit_cnt
+connect -nounset -set pr_wr_left  dut.wr_left
+connect -nounset -set pr_rd_left  dut.rd_left
+connect -nounset -set pr_div      dut.div
+connect -nounset -set pr_phase    dut.phase
+connect -nounset -set pr_bus_sel  dut.bus_sel
+connect -nounset -set pr_tx_sr    dut.tx_sr
+connect -nounset -set pr_tx_par   dut.tx_par
+connect -nounset -set pr_rx_par   dut.rx_par
+connect -nounset -set pr_rx_err   dut.rx_err
+connect -nounset -set pr_rx_d_stb dut.rx_d_stb
+connect -nounset -set pr_rx_p_stb dut.rx_p_stb
+connect -nounset -set pr_sdata_s  dut.sdata_s
+connect -nounset -set pr_notify   dut.notify

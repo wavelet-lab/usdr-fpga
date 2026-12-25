@@ -5,33 +5,35 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module rx_dsp_chain #(
-    parameter ADC_WIDTH      = 14,
-    parameter DSP_WIDTH      = 16,
-    parameter CFG_WIDTH      = 32,
-    parameter DSPPHASE_WIDTH = 32,
-    parameter CORDIC         = 0,
-    parameter DC_CORR        = 0,
-    parameter STAGES         = 8
+    parameter       ADC_WIDTH      = 14,
+    parameter       DSP_WIDTH      = 16,
+    parameter       CFG_WIDTH      = 32,
+    parameter       DSPPHASE_WIDTH = 32,
+    parameter       CORDIC         = 0,
+    parameter       DC_CORR        = 0,
+    parameter       STAGES         = 8,
+    parameter [0:0] FIR_ADC_CLOCK  = 0
 )(
-    input                        adc_clk,
-    input                        adc_rst,
-    input [ADC_WIDTH * 2 - 1:0]  adc_data,
-    input                        adc_valid,
-    input [DSPPHASE_WIDTH-1:0]   adc_dsp_cordic_phase,
+    input wire                   adc_clk,
+    input wire                   adc_rst,
+    input wire [ADC_WIDTH * 2 - 1:0] adc_data,
+    input wire                   adc_valid,
+    input wire [DSPPHASE_WIDTH-1:0] adc_dsp_cordic_phase,
 
-    input                        adc_dc_corr_en,
-    output [DSP_WIDTH * 2 - 1:0] adc_dc_corr_vals,
+    input wire                   adc_dc_corr_en,
+    output wire [DSP_WIDTH * 2 - 1:0] adc_dc_corr_vals,
 
 
-    input                        dsp_clk,
-    input                        dsp_rst,
-    output [DSP_WIDTH * 2 - 1:0] dsp_data,
-    output                       dsp_valid,
-    input                        dsp_ready,
+    input wire                   dsp_clk,
+    input wire                   dsp_rst,
+    output wire [DSP_WIDTH * 2 - 1:0] dsp_data,
+    output wire                  dsp_valid,
+    input wire                   dsp_ready,
     // input                        dsp_cfg_rst,
-    input                        dsp_cfg_valid,
-    input [CFG_WIDTH-1:0]        dsp_cfg_data
+    input wire                   dsp_cfg_valid,
+    input wire [CFG_WIDTH-1:0]   dsp_cfg_data
 );
 
 // Order of DSP chain
@@ -134,9 +136,10 @@ wire [2 * DSP_WIDTH - 1:0] ncoo_dspclk_data;
 wire                       ncoo_dspclk_valid;
 wire                       ncoo_dspclk_ready;
 
-axis_cc_fifo #(
+axis_opt_cc_fifo #(
     .WIDTH(DSP_WIDTH * 2),
-    .DEEP_BITS(5)
+    .DEEP(16),
+    .CLK_CC(!FIR_ADC_CLOCK)
 ) adc_fifo_i (
     .rx_clk(adc_clk),
     .rx_rst(adc_rst),
@@ -178,3 +181,5 @@ reconf_dsp_fir #(
 
 
 endmodule
+
+`default_nettype wire

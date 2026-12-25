@@ -1,20 +1,21 @@
+`default_nettype none
 module fft_log_power_calc #(
   parameter IN_WIDTH = 22,
   parameter IN_USER_WIDTH = 1
 )(
-  input clk,
-  input rst,
+  input wire clk,
+  input wire rst,
 
-  input [IN_WIDTH-1:0]       i_re,
-  input [IN_WIDTH-1:0]       i_im,
-  input                      i_valid,
-  input                      i_last,
-  input [IN_USER_WIDTH-1:0]  i_user,
+  input wire [IN_WIDTH-1:0]  i_re,
+  input wire [IN_WIDTH-1:0]  i_im,
+  input wire                 i_valid,
+  input wire                 i_last,
+  input wire [IN_USER_WIDTH-1:0] i_user,
 
-  output [15:0]              o_power,
-  output                     o_valid,
-  output                     o_last,
-  output [IN_USER_WIDTH-1:0] o_user
+  output wire [15:0]         o_power,
+  output wire                o_valid,
+  output wire                o_last,
+  output wire [IN_USER_WIDTH-1:0] o_user
 );
 
 localparam A_WIDTH = (IN_WIDTH > 18) ? 18 : IN_WIDTH;
@@ -160,3 +161,5 @@ always @(posedge clk) begin
 end
 
 endmodule
+
+`default_nettype wire

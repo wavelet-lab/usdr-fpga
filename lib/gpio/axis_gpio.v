@@ -6,6 +6,7 @@
 // USDR PROJECT
 // CLEAN MODULE
 //
+`default_nettype none
 module axis_gpio #(
     parameter WIDTH           = 15,
     parameter _INT_WIDTH      = (WIDTH > 15) ? 15 : WIDTH,
@@ -14,34 +15,34 @@ module axis_gpio #(
     parameter ALT_CFG0_OE     = 15'h0,
     parameter ALT_MODE1       = 1'b0
 )(
-    input                     clk,
-    input                     rst,
+    input wire                clk,
+    input wire                rst,
 
     // UL Write channel
-    input [31:0]              axis_wdata,
-    input                     axis_wvalid,
-    output                    axis_wready,
+    input wire [31:0]         axis_wdata,
+    input wire                axis_wvalid,
+    output wire               axis_wready,
 
     // Output data readback stream
-    output [31:0]             axis_rdata,
-    output                    axis_rvalid,
-    input                     axis_rready,
+    output wire [31:0]        axis_rdata,
+    output wire               axis_rvalid,
+    input wire                axis_rready,
 
-    input  [_INT_WIDTH-1:0]   gpi_data,
-    output [_INT_WIDTH-1:0]   gpo_data,
-    output [_INT_WIDTH-1:0]   gpo_data_oe,
-    output [_INT_WIDTH-1:0]   gpio_altf0_valid,
-    output [_INT_WIDTH-1:0]   gpio_altf1_valid,
+    input wire [_INT_WIDTH-1:0]   gpi_data,
+    output wire [_INT_WIDTH-1:0] gpo_data,
+    output wire [_INT_WIDTH-1:0] gpo_data_oe,
+    output wire [_INT_WIDTH-1:0] gpio_altf0_valid,
+    output wire [_INT_WIDTH-1:0] gpio_altf1_valid,
     
     // Alternative functions 0
-    output  [_INT_WIDTH-1:0]  alt0_in,
-    input   [_INT_WIDTH-1:0]  alt0_out,
-    input   [_INT_WIDTH-1:0]  alt0_out_oe,
+    output wire [_INT_WIDTH-1:0]  alt0_in,
+    input wire [_INT_WIDTH-1:0]  alt0_out,
+    input wire [_INT_WIDTH-1:0]  alt0_out_oe,
     
     // Alternative functions 1
-    output  [_INT_WIDTH-1:0]  alt1_in,
-    input   [_INT_WIDTH-1:0]  alt1_out,
-    input   [_INT_WIDTH-1:0]  alt1_out_oe
+    output wire [_INT_WIDTH-1:0]  alt1_in,
+    input wire [_INT_WIDTH-1:0]  alt1_out,
+    input wire [_INT_WIDTH-1:0]  alt1_out_oe
 );
 
 reg [2 * _INT_WIDTH - 1:0]    cfg_gpioconf;
@@ -118,3 +119,5 @@ assign alt1_in     = gpi_data;
 assign axis_wready = 1'b1;
 
 endmodule
+
+`default_nettype wire

@@ -1,0 +1,48 @@
+# SymbiYosys flow for ctz_clz
+#   sby -f ctz_clz.sby                  # all tasks
+#   sby -f ctz_clz.sby prove_w17_24
+#
+# ctz_clz is combinational: a depth-1 proof over a free input is exhaustive.
+# Each task checks every width in its range, each in all four modes
+# (CLZ = 0/1, ZERO_IF_NONE = 0/1). Together the prove_* tasks cover 1..32 bits.
+#
+# prove_*  : full functional specification (see fv_ctz_clz.sv)
+# cover_*  : every output index and the empty input are reachable
+# bad_order: priority direction inverted in the spec -> must FAIL
+
+[tasks]
+prove_w1_8    prove plain
+prove_w9_16   prove plain
+prove_w17_24  prove plain
+prove_w25_32  prove plain
+cover_w1_16   cover cov
+bad_order     bmc bad
+
+[options]
+prove: mode prove
+prove: depth 1
+bmc: mode bmc
+bmc: depth 1
+bmc: expect fail
+cover: mode cover
+cover: depth 1
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+read_verilog -formal ctz_clz.v
+plain: read_verilog -formal -sv fv_ctz_clz.sv
+cov:   read_verilog -DFV_COVER -formal -sv fv_ctz_clz.sv
+bad:   read_verilog -DFV_BAD -formal -sv fv_ctz_clz.sv
+prove_w1_8:   chparam -set BITS_MIN 1  -set BITS_MAX 8  fv_ctz_clz
+prove_w9_16:  chparam -set BITS_MIN 9  -set BITS_MAX 16 fv_ctz_clz
+prove_w17_24: chparam -set BITS_MIN 17 -set BITS_MAX 24 fv_ctz_clz
+prove_w25_32: chparam -set BITS_MIN 25 -set BITS_MAX 32 fv_ctz_clz
+cover_w1_16:  chparam -set BITS_MIN 1  -set BITS_MAX 16 fv_ctz_clz
+bad_order:    chparam -set BITS_MIN 2  -set BITS_MAX 8  fv_ctz_clz
+prep -top fv_ctz_clz
+
+[files]
+../../../lib/misc/ctz_clz.v
+fv_ctz_clz.sv

@@ -1,0 +1,34 @@
+# Generated files of the simulation and formal flows under sym/.
+# Patterns containing a '/' are relative to this directory.
+
+# ---- simulation (iverilog / xsim / verilator): build trees and waveforms
+build/
+*.vcd
+*.fst
+*.fsdb
+*.ghw
+*.lxt
+*.lxt2
+*.wdb
+xsim.dir/
+.Xil/
+*.jou
+*.pb
+webtalk*
+
+# ---- logs (run_formal.sh writes run_formal.log and run_formal.XXXXXX.log)
+*.log
+
+# ---- formal (SymbiYosys): every directory inside <module>/formal/ is sby
+# output - one per task (<name>_<task>/) plus the <name>/ status database
+# directory - or a scratch build directory. Harness sources live directly
+# in formal/. To keep a real subdirectory, re-include it with '!'.
+*/formal/*/
+
+# ---- per-harness generated inputs
+# usb2_ulpi_usbeps: initial state from the usb2_core testbench (gen_init.sh)
+usb2_ulpi_usbeps/formal/dut_init.il
+
+# ---- python
+__pycache__/
+*.pyc

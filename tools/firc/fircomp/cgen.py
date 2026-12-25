@@ -1,0 +1,161 @@
+"""C library generator: every configuration of the selected grades as one .h / .c pair.
+
+The pair holds a table of decimators and a table of interpolators, sorted by ratio with one
+entry per ratio, and the configuration stream of each entry RLE-compressed
+(Backend.config_stream). It is data only: the entry type, the grade enum, the table search and
+the RLE decoder are the hand-written firc_generic.h / firc_generic.c next to firc.py, shared by
+every generated pair. All of it is meant to be compiled into other programs.
+"""
+import os
+import re
+
+from .backend import Backend
+from .compiler import compile_chain
+from .filters import GRADES
+from .target import FirError
+
+# static pair the generated files rely on, kept next to firc.py
+GENERIC = "firc_generic"
+GRADE_ENUM = {"std": "STD", "rej": "REJ", "flat": "FLAT"}
+
+
+def parse_grades(text):
+    """'std,flat' -> ['std', 'flat'], in order of preference."""
+    grades = [g.strip().lower() for g in text.split(",") if g.strip()]
+    if not grades:
+        raise FirError("--grade: give at least one of %s" % ", ".join(GRADES))
+    for g in grades:
+        if g not in GRADES:
+            raise FirError("--grade: unknown grade '%s' (expected %s)" % (g, ", ".join(GRADES)))
+    if len(set(grades)) != len(grades):
+        raise FirError("--grade: a grade is listed twice")
+    return grades
+
+
+def select(lib, grades):
+    """Pick the configurations: one per rate change, the grade listed first wins, inside a
+    grade the configuration that comes first in the data file.
+
+    Returns (bypass, decimators, interpolators, skipped); the two lists are sorted by ratio,
+    skipped is [(config, reason)].
+    """
+    rank = {g: i for i, g in enumerate(grades)}
+    bypass = None
+    best = {}
+    skipped = []
+    for cfg in lib.configs.values():
+        d, i = cfg.decim, cfg.interp
+        if d == 1 and i == 1:
+            if bypass is None:
+                bypass = cfg
+            continue
+        if cfg.grade is None:
+            skipped.append((cfg, "no grade"))
+            continue
+        if cfg.grade not in rank:
+            continue
+        if d > 1 and i > 1:
+            skipped.append((cfg, "changes the rate both ways"))
+            continue
+        key = ("dec", d) if d > 1 else ("int", i)
+        cur = best.get(key)
+        if cur is None:
+            best[key] = cfg
+        elif rank[cfg.grade] < rank[cur.grade]:
+            skipped.append((cur, "%s is %s" % (cfg.name, cfg.grade)))
+            best[key] = cfg
+        else:
+            skipped.append((cfg, "%s has the same ratio" % cur.name))
+    dec = [best[k] for k in sorted(k for k in best if k[0] == "dec")]
+    itp = [best[k] for k in sorted(k for k in best if k[0] == "int")]
+    return bypass, dec, itp, skipped
+
+
+def _array(name, data):
+    lines = ["static const uint8_t %s[%d] = {" % (name, len(data))]
+    for i in range(0, len(data), 16):
+        lines.append("    " + " ".join("0x%02x," % v for v in data[i:i + 16]))
+    lines.append("};")
+    return "\n".join(lines)
+
+
+def generate(lib, target, grades, base, prefix="firc", fdsp=1000e6, pad_idle=False):
+    """Compile the selected configurations and return (header text, source text, entries, skipped).
+
+    base    file name of the pair without extension (used for the include and the guard)
+    prefix  C symbol prefix
+    entries [(config, used tiles, stream bytes)] in table order, bypass first if there is one
+    """
+    if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", prefix):
+        raise FirError("--name: '%s' is not a C identifier" % prefix)
+    for cfg in lib.configs.values():
+        if cfg.ratio != int(cfg.ratio) or not 1 <= cfg.ratio <= 0xffff:
+            raise FirError("configuration %s: clock ratio %g does not fit the table" % (cfg.name, cfg.ratio))
+    bypass, dec, itp, skipped = select(lib, grades)
+    be = Backend(target)
+    P, U = prefix, prefix.upper()
+
+    def build(cfg):
+        try:
+            prog = compile_chain(cfg.chain, target, fdsp, fdsp / cfg.ratio, pad_idle=pad_idle)
+            stream = be.config_stream(prog, True)
+        except FirError as e:
+            raise FirError("configuration %s: %s" % (cfg.name, e)) from None
+        if len(stream) > 0xffff:
+            raise FirError("configuration %s: stream of %d bytes does not fit the table" % (cfg.name, len(stream)))
+        return cfg, prog.used_tiles, stream
+
+    built = {c.name: build(c) for c in ([bypass] if bypass else []) + dec + itp}
+    raw_size = target.instr_width * target.cmd_depth * be.load_word_bytes
+    sym = lambda cfg: "%s_data_%s" % (P, re.sub(r"[^A-Za-z0-9_]", "_", cfg.name))
+
+    def entry(cfg):
+        c, tiles, stream = built[cfg.name]
+        ratio = max(c.decim, c.interp)
+        return '    { %5d, %5d, FIRC_GRADE_%s, %d, %4d, %s, "%s" },' % (
+            ratio, int(c.ratio), GRADE_ENUM.get(c.grade, "STD"), tiles, len(stream), sym(c), c.name)
+
+    banner = ("/* Generated by firc.py from %s: do not edit.\n"
+              " * Target: %s.\n"
+              " * Grades: %s (first has priority where a ratio exists in several).\n"
+              " * Data only: the types and firc_find(), firc_decode() are in %s.h / .c.\n"
+              " */\n" % (os.path.basename(lib.path), target.describe(), ", ".join(grades), GENERIC))
+    guard = "%s_H" % re.sub(r"[^A-Za-z0-9]", "_", os.path.basename(base)).upper()
+
+    h = [banner, "#ifndef %s" % guard, "#define %s" % guard, "",
+         '#include "%s.h"' % GENERIC, "",
+         "#ifdef __cplusplus", 'extern "C" {', "#endif", "",
+         "/* RTL build the programs are compiled for */",
+         "#define %s_STAGES       %d" % (U, target.stages),
+         "#define %s_CMD_DEPTH    %d" % (U, target.cmd_depth),
+         "#define %s_INSTR_WIDTH  %d" % (U, target.instr_width),
+         "#define %s_ULTRASCALE   %d" % (U, 1 if target.ultrascale else 0),
+         "#define %s_ROUNDING     %d" % (U, 1 if target.rounding else 0),
+         "/* size of a decoded configuration stream, bytes: what firc_decode() returns */",
+         "#define %s_STREAM_SIZE  %d" % (U, raw_size), "",
+         "#define %s_DECIMATOR_COUNT     %d" % (U, len(dec)),
+         "#define %s_INTERPOLATOR_COUNT  %d" % (U, len(itp)), "",
+         "/* Sorted by ratio, one entry per ratio; the *_COUNT macros give the number of entries:",
+         " *     firc_find(%s_decimators, %s_DECIMATOR_COUNT, ratio) */" % (P, U),
+         "extern const struct firc_filter %s_decimators[%d];" % (P, max(1, len(dec))),
+         "extern const struct firc_filter %s_interpolators[%d];" % (P, max(1, len(itp)))]
+    if bypass:
+        h += ["/* All tiles forward the input. */", "extern const struct firc_filter %s_bypass;" % P]
+    h += ["", "#ifdef __cplusplus", "}", "#endif", "", "#endif"]
+
+    c = [banner, '#include "%s.h"' % os.path.basename(base), ""]
+    for cfg in ([bypass] if bypass else []) + dec + itp:
+        _, tiles, stream = built[cfg.name]
+        c += ["/* %s: %s, %s */" % (cfg.name, cfg.rate_change(), " -> ".join(s.name for s in cfg.chain) or "bypass"),
+              _array(sym(cfg), stream), ""]
+    c += ["/* ratio, clk_ratio, grade, tiles, size, data, name */"]
+    if bypass:
+        c += ["const struct firc_filter %s_bypass =" % P, entry(bypass).rstrip(",") + ";", ""]
+    for table, cfgs in (("decimators", dec), ("interpolators", itp)):
+        c += ["const struct firc_filter %s_%s[%d] = {" % (P, table, max(1, len(cfgs)))]
+        c += [entry(cfg) for cfg in cfgs] or ["    { 0, 0, 0, 0, 0, NULL, NULL },"]
+        c += ["};", ""]
+    c.pop()
+
+    entries = [built[cfg.name] for cfg in ([bypass] if bypass else []) + dec + itp]
+    return "\n".join(h) + "\n", "\n".join(c) + "\n", entries, skipped

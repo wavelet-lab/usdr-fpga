@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module fe_simple_rx #(
    parameter BUFFER_SIZE_ADDR  = 16,
    parameter DATA_WIDTH        = 12,
@@ -15,49 +16,50 @@ module fe_simple_rx #(
    parameter NO_KEEP           = 0   // Not used, for compatibility
 )(
   // High speed interface
-  input                                rst,
-  input                                clk,
+  input wire                           rst,
+  input wire                           clk,
 
-  input [RAW_CHANS * DATA_WIDTH - 1:0] s_in_data,
-  input                                s_in_valid,
-  output                               s_in_ready,
+  input wire [RAW_CHANS * DATA_WIDTH - 1:0] s_in_data,
+  input wire                           s_in_valid,
+  output wire                          s_in_ready,
 
-  output                               o_enable,     // phy enable signal, e.g. for calibartion
-  output                               o_tstp,       // phy test pattern gen, e.g. for calibration
-  output                               o_running,    // Timer is active
-  output [3:0]                         o_ch_enabled, // raw chans enabled flags
+  output wire                          o_enable,     // phy enable signal, e.g. for calibartion
+  output wire                          o_tstp,       // phy test pattern gen, e.g. for calibration
+  output wire                          o_running,    // Timer is active
+  output wire [3:0]                    o_ch_enabled, // raw chans enabled flags
 
   // RAM FIFO Interface
-  output                               m_rxfe_tvalid,
-  output [BUFFER_SIZE_ADDR-1:3]        m_rxfe_taddr,
-  output [63:0]                        m_rxfe_tdata,
-  output [7:0]                         m_rxfe_tkeep,
-  output                               m_rxfe_tlast,
+  output wire                          m_rxfe_tvalid,
+  output wire [BUFFER_SIZE_ADDR-1:3]   m_rxfe_taddr,
+  output wire [63:0]                   m_rxfe_tdata,
+  output wire [7:0]                    m_rxfe_tkeep,
+  output wire                          m_rxfe_tlast,
 
   // Notification of partial block readiness
   // 0 -  128b
   // 1 -  256b
   // 2 -  512b
   // 3 - 1024b
-  input [1:0]                          cfg_mlowmrk,
+  input wire [1:0]                     cfg_mlowmrk,
 
   // FIFO control for DMA
-  input                            fifo_burst_clk,
-  input                            fifo_burst_rst,
+  input wire                       fifo_burst_clk,
+  input wire                       fifo_burst_rst,
+  output wire                      fifo_burst_rst_ack,  // burst logic is in reset, fifo_burst_clk domain
 
-  input [31:0]                     s_fifo_burst_cmd_data,
-  input                            s_fifo_burst_cmd_valid,
-  output                           s_fifo_burst_cmd_ready,
+  input wire [31:0]                s_fifo_burst_cmd_data,
+  input wire                       s_fifo_burst_cmd_valid,
+  output wire                      s_fifo_burst_cmd_ready,
 
-  input                            fifo_burst_timer_rst,
+  input wire                       fifo_burst_timer_rst,
 
-  output  [BUFFER_SIZE_ADDR - 6:0] fifo_burst_avail_z,
-  input                            fifo_burst_release,
+  output wire [BUFFER_SIZE_ADDR - 6:0] fifo_burst_avail_z,
+  input wire                       fifo_burst_release,
 
-  output                           fifo_burst_skip,
-  output                           fifo_burst_fill,
+  output wire                      fifo_burst_skip,
+  output wire                      fifo_burst_fill,
 
-  output                           fifo_burst_mlowmrk
+  output wire                      fifo_burst_mlowmrk
 );
 
 ////////////////////////////////////////////////////////////////////////
@@ -404,8 +406,15 @@ axis_opt_cc_fifo #(.CLK_CC(ASYNC_BURST_CLOCK), .WIDTH(32)) cmd_queue (
 );
 
 
+// Registered with the burst logic: high once the burst logic is reset by
+// clk_burst_rst. The DMA releases fifo_burst_rst only after seeing this.
+reg burst_rst_q = 1'b1;
+always @(posedge clk)
+  burst_rst_q <= clk_burst_rst;
+
 generate
 if (ASYNC_BURST_CLOCK == 0) begin
+    assign fifo_burst_rst_ack    = burst_rst_q;
     reg [BUFFER_SIZE_ADDR - 6:0] rptr;
     reg [BUFFER_SIZE_ADDR - 6:0] wptr;
     assign rxclk_rptr          = rptr;
@@ -432,10 +441,26 @@ if (ASYNC_BURST_CLOCK == 0) begin
     assign clk_burst_rst         = fifo_burst_rst;
 end else begin
 
+    synchronizer #(.INIT(1'b1)) burst_rst_ack_sync (
+        .clk(fifo_burst_clk),
+        .rst(1'b0),
+        .a_in(burst_rst_q),
+        .s_out(fifo_burst_rst_ack)
+    );
+
+    // The burst pointers cross with PTR_GRAY_BITS LSBs in Gray code; the
+    // receiving side counts the upper bits again. It follows the pointer while
+    // the pointer advances by at most 2^(PTR_GRAY_BITS - 1) inside one period
+    // of the receiving clock. The DMA can release one burst per fifo_burst_clk
+    // cycle, several in a row when a burst is shorter than a transfer request,
+    // and clk can be much slower than fifo_burst_clk: 6 bits allow 32.
+    // cc_counter limits the Gray part to the pointer width.
+    localparam PTR_GRAY_BITS = 6;
+
     // RPT
     cc_counter #(
        .WIDTH(BUFFER_SIZE_ADDR - 6 + 1),
-       .GRAY_BITS(2)
+       .GRAY_BITS(PTR_GRAY_BITS)
     ) ul_to_rx_addr (
        .in_clk(fifo_burst_clk),
        .in_rst(fifo_burst_rst),
@@ -450,7 +475,7 @@ end else begin
     // WPTR
     cc_counter #(
        .WIDTH(BUFFER_SIZE_ADDR - 6 + 1),
-       .GRAY_BITS(2)
+       .GRAY_BITS(PTR_GRAY_BITS)
     ) rx_to_ul_addr (
        .in_clk(clk),
        .in_rst(clk_burst_rst),
@@ -525,6 +550,14 @@ reg  [BUFFER_SIZE_ADDR-1:7] buffer_acc;
 reg  [1:0]                  firecnt;
 reg                         dsp_mlowmrk;
 
+// A burst is skipped as a whole when the FIFO is full at its first word.
+// brst_skip is 0 there, so the live full flag decides; it is latched for the
+// rest of the burst, because a release can clear full in the middle of it
+// (full cannot rise there: wptr moves on a last word only). brst_skip is
+// cleared on the last word, so a release between two bursts is seen by the
+// next one.
+wire brst_skip_cur = brst_skip || rxclk_fifo_burst_full;
+
 always @(posedge clk) begin
   if (clk_burst_rst) begin
     ram_baddr      <= 0;
@@ -550,7 +583,7 @@ always @(posedge clk) begin
 
     // TODO proper assignment
     if (cfg_in_fmt == FMT_DSP && rxdsp_fft_valid && fft_idx_prev != fft_idx) begin
-        if (!rxdsp_fft_last && ~brst_skip) begin
+        if (!rxdsp_fft_last && ~brst_skip_cur) begin
             buffer_acc   <= buffer_acc + 8;
         end
         fft_idx_prev <= fft_idx;
@@ -577,12 +610,12 @@ always @(posedge clk) begin
 
       if (cfg_in_fmt == FMT_DSP ? rxdsp_fft_last : iq_bword_last) begin
         transmit_state<= 0;
-        brst_skip     <= rxclk_fifo_burst_full;
-        sig_brst_skip <= sig_brst_skip ^ (brst_skip);
+        brst_skip     <= 1'b0;
+        sig_brst_skip <= sig_brst_skip ^ (brst_skip_cur);
 
         brst_cur_wcnt <= 0;
         wmrk_prev     <= s_mlowmrk;
-        if (~brst_skip) begin
+        if (~brst_skip_cur) begin
           ram_baddr <= ram_baddr + cfg_brst_words_z + 1'b1;
         end
       end
@@ -593,10 +626,10 @@ end
 ////////////////////////////////////////////////////////////////////////
 // Stream packer
 
-wire symbol_valid = ~(brst_skip) && (iq_bword_valid);
+wire symbol_valid = ~(brst_skip_cur) && (iq_bword_valid);
 wire symbol_last  = iq_bword_last;
 
-assign rxclk_wrbuffer_done =  (cfg_in_fmt == FMT_DSP) ? ~(brst_skip) && rxdsp_fft_valid && rxdsp_fft_last : symbol_valid && symbol_last;
+assign rxclk_wrbuffer_done =  (cfg_in_fmt == FMT_DSP) ? ~(brst_skip_cur) && rxdsp_fft_valid && rxdsp_fft_last : symbol_valid && symbol_last;
 
 reg [BUFFER_SIZE_ADDR-1:3] axis_tx_taddr;
 reg [63:0]                 axis_tx_tdata;
@@ -675,10 +708,10 @@ always @(posedge clk) begin
         axis_tx_tkeep        <= rxdsp_fft_keep;
         axis_tx_tdata        <= rxdsp_fft_data;
 
-        axis_tx_tvalid       <= ~rxclk_fifo_burst_full && rxdsp_fft_valid && (~(brst_skip));
+        axis_tx_tvalid       <= ~rxclk_fifo_burst_full && rxdsp_fft_valid && (~(brst_skip_cur));
         axis_tx_tlast        <= rxdsp_fft_last;
 
-        if (~(brst_skip) && rxdsp_fft_valid) begin
+        if (~(brst_skip_cur) && rxdsp_fft_valid) begin
             axis_tx_taddr    <= ram_baddr + rxdsp_fft_laddr;
         end
       end
@@ -695,3 +728,4 @@ assign m_rxfe_tlast  = axis_tx_tlast;
 
 endmodule
 
+`default_nettype wire

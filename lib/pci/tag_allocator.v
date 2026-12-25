@@ -3,23 +3,24 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module tag_allocator #(
     parameter PCIE_TAG_BITS = 5  //32 TAGs in total by default
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    output core_ready,
-    output notags,
-    output [PCIE_TAG_BITS:0]   tag_fifo_used,
+    output wire core_ready,
+    output wire notags,
+    output wire [PCIE_TAG_BITS:0] tag_fifo_used,
 
-    output [PCIE_TAG_BITS-1:0] m_tag_alloc_data,
-    input                      m_tag_alloc_ready,
-    output                     m_tag_alloc_valid,
+    output wire [PCIE_TAG_BITS-1:0] m_tag_alloc_data,
+    input wire                 m_tag_alloc_ready,
+    output wire                m_tag_alloc_valid,
 
-    input [PCIE_TAG_BITS-1:0]  s_tag_free_data,
-    input                      s_tag_free_valid,
-    output                     s_tag_free_ready
+    input wire [PCIE_TAG_BITS-1:0] s_tag_free_data,
+    input wire                 s_tag_free_valid,
+    output wire                s_tag_free_ready
 );
 
 reg [PCIE_TAG_BITS:0] reset_idx;
@@ -53,3 +54,5 @@ axis_fifo #(.DEEP(1<<PCIE_TAG_BITS), .WIDTH(PCIE_TAG_BITS), .EXTRA_REG(1'b1)) ta
 );
 
 endmodule
+
+`default_nettype wire

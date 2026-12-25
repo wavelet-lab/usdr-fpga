@@ -7,7 +7,8 @@ module usdr_top_all #(
     parameter [7:0] DEVICE_ID = 8'h2f,
     parameter [7:0] DEVICE_REVISION = 4,
     parameter       USB2_PRESENT = 1'b1,
-    parameter       PCIE_INIT_ONLY = 1'b0
+    parameter       PCIE_INIT_ONLY = 1'b0,
+    parameter       RFFE_PRESENT = 1'b1
 )(
   output  [1:0] pci_exp_txp,
   output  [1:0] pci_exp_txn,
@@ -62,13 +63,45 @@ module usdr_top_all #(
   input         usb_dir,
   input         usb_nxt,
 
-  input [1:0]   board_rev
+  // board_rev[1] is the revision strap and, with RFFE_PRESENT in RFFE mode,
+  // RFFE_SDATA3
+  inout [1:0]   board_rev
 );
+
+localparam USE_EXT_RXFE = 1'b1;
+localparam USE_EXT_TXFE = 1'b1;
 
 wire [1:0] board_rev_b;
 
-IBUF board_rev_0_ibuf( .O(board_rev_b[1]),     .I(board_rev[1]));
+wire       user_clk_pcie;
+wire       rffe_mode_active;
+wire       rffe_sdata3_in;
+wire       rffe_sdata3_out;
+wire       rffe_sdata3_out_eo;
+
 IBUF board_rev_1_ibuf( .O(board_rev_b[0]),     .I(board_rev[0]));
+
+generate
+if (RFFE_PRESENT) begin: gen_rffe_sdata3
+    // The pin of board_rev[1] carries RFFE_SDATA3 while the application is
+    // in RFFE mode; the strap value read before that is kept for the revision
+    reg board_rev1_strap;
+
+    IOBUF board_rev_0_iobuf( .IO(board_rev[1]), .I(rffe_sdata3_out), .T(~rffe_sdata3_out_eo), .O(rffe_sdata3_in));
+
+    always @(posedge user_clk_pcie) begin
+        if (!rffe_mode_active) begin
+            board_rev1_strap <= rffe_sdata3_in;
+        end
+    end
+
+    assign board_rev_b[1] = board_rev1_strap;
+end else begin: gen_no_rffe_sdata3
+    IBUF board_rev_0_ibuf( .O(board_rev_b[1]),     .I(board_rev[1]));
+
+    assign rffe_sdata3_in = 1'b0;
+end
+endgenerate
 
 // This is universal top file for uSDR rev 1,2,3,4`
 // XDC constains are different for revision 1 / 2 and 3 / 4
@@ -82,7 +115,7 @@ IBUF board_rev_1_ibuf( .O(board_rev_b[0]),     .I(board_rev[0]));
 
 generate
 if (DEVICE_ID == 0) begin
-    $error("Set DEVICE_ID to non-zero");
+    initial $fatal(1, "Set DEVICE_ID to non-zero");
     assign pci_exp_rxp = 0;
 end
 endgenerate
@@ -108,7 +141,6 @@ localparam PCIE_BITS        = 2;
 localparam I2C_SPEED        = 100_000;
 localparam MASTER_BUS_SPEED = 125_000_000;
 
-wire      user_clk_pcie;
 wire      sys_rst_n_c = 1'b1;
 wire      sys_clk;
 
@@ -178,9 +210,9 @@ OBUF flash_buf_cs ( .O(flash_fcs_b), .I(flash_ncs) );
 wire [11:0] lms_rxd;
 wire        lms_rxiqsel;
 
-(* IOB = "true" *) reg [11:0] lms_txd;
-(* IOB = "true" *) reg        lms_txiqsel;
-wire                          lms_txclk;
+wire [11:0] lms_txd;
+wire        lms_txiqsel;
+wire        lms_txclk;
 
 OBUF txiqsel_obuf(  .O(txiqsel),      .I(lms_txiqsel));
 IBUF rxiqsel_ibuf(  .O(lms_rxiqsel),  .I(rxiqsel));
@@ -193,34 +225,64 @@ for (i = 0; i < 12; i = i + 1) begin: lms_hs
 end
 endgenerate
 
-wire rxclk_f_clk;
-wire rxclk_f_clk_iob;
+wire        rxclk_f_clk_iob;
+wire [11:0] rxd_iob_data;
+wire        rxd_iob_iqsel;
 
-BUFG rxclk_buf(.I(rxclk_f), .O(rxclk_f_clk));
-assign rxclk_f_clk_iob = rxclk_f_clk;
+generate
+if (USE_EXT_RXFE) begin
+    assign rxd_iob_data = lms_rxd;
+    assign rxd_iob_iqsel = lms_rxiqsel;
+    assign rxclk_f_clk_iob = rxclk_f;
+end else begin
+    wire        rxclk_f_clk;
+    BUFG rxclk_buf(.I(rxclk_f), .O(rxclk_f_clk));
+    assign rxclk_f_clk_iob = rxclk_f_clk;
 
-
-(* IOB = "true" *) reg [11:0] rxd_iob_data;
-(* IOB = "true" *) reg        rxd_iob_iqsel;
-always @(posedge rxclk_f_clk_iob) begin
-    rxd_iob_data  <= lms_rxd;
-    rxd_iob_iqsel <= lms_rxiqsel;
+    (* IOB = "true" *) reg [11:0] rxd_iob_data_r;
+    (* IOB = "true" *) reg        rxd_iob_iqsel_r;
+    always @(posedge rxclk_f_clk_iob) begin
+        rxd_iob_data_r  <= lms_rxd;
+        rxd_iob_iqsel_r <= lms_rxiqsel;
+    end
+    assign rxd_iob_data = rxd_iob_data_r;
+    assign rxd_iob_iqsel = rxd_iob_iqsel_r;
 end
+endgenerate
 
-wire txclk_m_clk;
-wire txclk_m_clk_iob;
 
-BUFG txclk_buf(.I(txclk_ref), .O(txclk_m_clk));
-assign txclk_m_clk_iob = txclk_m_clk;
-
+wire        txclk_m_clk_iob;
+wire        txd_clk_fwd;
 wire [11:0] txd_iob_data;
 wire        txd_iob_iqsel;
-always @(posedge txclk_m_clk_iob) begin
-    lms_txd     <= txd_iob_data;
-    lms_txiqsel <= txd_iob_iqsel;
-end
 
-ODDR txclk_f_oddr( .Q(lms_txclk), .D1(1'b0), .D2(1'b1), .CE(1'b1), .C(txclk_m_clk_iob), .R(1'b0)  );
+generate
+if (USE_EXT_TXFE) begin
+    assign txclk_m_clk_iob = txclk_ref;
+    assign lms_txclk       = txd_clk_fwd;
+    assign lms_txd         = txd_iob_data;
+    assign lms_txiqsel     = txd_iob_iqsel;
+end else begin
+    wire txclk_m_clk;
+
+    (* IOB = "true" *) reg [11:0] lms_txd_r;
+    (* IOB = "true" *) reg        lms_txiqsel_r;
+
+    BUFG txclk_buf(.I(txclk_ref), .O(txclk_m_clk));
+    assign txclk_m_clk_iob = txclk_m_clk;
+
+    always @(posedge txclk_m_clk_iob) begin
+        lms_txd_r     <= txd_iob_data;
+        lms_txiqsel_r <= txd_iob_iqsel;
+    end
+
+    assign lms_txd     = lms_txd_r;
+    assign lms_txiqsel = lms_txiqsel_r;
+    ODDR txclk_f_oddr( .Q(lms_txclk), .D1(1'b0), .D2(1'b1), .CE(1'b1), .C(txclk_m_clk_iob), .R(1'b0)  );
+end
+endgenerate
+
+
 
 ////////////////////////////////////////////////////////////////////////////////
 // USB2 PHY ULPI
@@ -697,11 +759,21 @@ wire legacy_interrupt_disabled = 1'b0;
 wire [1:0] s_axis_tx_tkeep_32;
 assign s_axis_tx_tkeep = {{4{s_axis_tx_tkeep_32[1]}}, {4{s_axis_tx_tkeep_32[0]}}};
 
+`ifndef FE_TX_IPCORE
+localparam FE_TX_IPCORE_EXT = 1'b0;
+`else
+localparam FE_TX_IPCORE_EXT = 1'b1;
+`endif
 
+wire [5:0] dcp_cfg_id = { 3'h0, FE_TX_IPCORE_EXT, USE_EXT_RXFE, USE_EXT_TXFE };
 app_usdr_pcie #(
     .MASTER_BUS_SPEED(MASTER_BUS_SPEED),
     .I2C_SPEED(I2C_SPEED),
-    .USB2_PRESENT(USB2_PRESENT)
+    .USB2_PRESENT(USB2_PRESENT),
+    .USE_EXT_RXFE(USE_EXT_RXFE),
+    .USE_EXT_TXFE(USE_EXT_TXFE),
+    .TX_EX_CORE(FE_TX_IPCORE_EXT),
+    .RFFE_PRESENT(RFFE_PRESENT)
 ) app (
     .gclk_dsp(dsp_clk),
     .gclk_master(user_clk_pcie),
@@ -737,7 +809,7 @@ app_usdr_pcie #(
     .cfg_interrupt_stat(cfg_interrupt_stat),
 
     // streaming
-    .hwcfg_port({ 1'b1, cfg_startup_mode_usb, 6'h0, hwcfg_devid, hwcfg_revid, 8'h00 }),
+    .hwcfg_port({ 1'b1, cfg_startup_mode_usb, dcp_cfg_id, hwcfg_devid, hwcfg_revid, 8'h00 }),
 
     .rxclk_f_clk(rxclk_f_clk_iob),
     .rxd_iob_data(rxd_iob_data),
@@ -747,6 +819,7 @@ app_usdr_pcie #(
     .txclk_m_clk(txclk_m_clk_iob),
     .txd_iob_data(txd_iob_data),
     .txd_iob_iqsel(txd_iob_iqsel),
+    .txd_clk_fwd(txd_clk_fwd),
 
     // per
     .sda_in(sda_in),
@@ -794,6 +867,11 @@ app_usdr_pcie #(
     .user_gpio_oe(user_gpio_oe),
     .user_gpio_out(user_gpio_out),
     .user_gpio_in(user_gpio_in),
+
+    .rffe_mode_active(rffe_mode_active),
+    .rffe_sdata3_in(rffe_sdata3_in),
+    .rffe_sdata3_out(rffe_sdata3_out),
+    .rffe_sdata3_out_eo(rffe_sdata3_out_eo),
 
     .enable_osc(osc_buf_en_p)
 );

@@ -5,37 +5,45 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module dsp48e1_pipeline #(
 	parameter TAG_WIDTH = 1'b1,
 	parameter RESET_DSP48 = 1'b0,
 	parameter [7:0] ID = 0,
 	parameter NO_STALL = 1'b1,
-	parameter ID_V_B = 0
+	parameter ID_V_B = 0,
+	parameter FB_DEPTH = 1,      // >1: time-multiplexed channels; ops flagged s_adb_fb take the
+	                             // previous P of their own channel (FB_DEPTH ops back) through CREG
+	parameter FB_WIDTH = 48      // P bits kept in the feedback path (sign-extended into C). Adds
+	                             // only carry upward, so P[FB_WIDTH-1:0] stays exact for any width;
+	                             // >= OWIDTH + 17 keeps the tile output exact
 )(
-	input                  clk,
-	input                  rst,
+	input wire             clk,
+	input wire             rst,
 
-	input                  s_stall_n,
+	input wire             s_stall_n,
 
-	input [30+25+18-1:0]   s_adb_data,
-	input                  s_adb_valid,
-	input [14:0]           s_adb_cmd,
-	input [TAG_WIDTH-1:0]  s_adb_tag,
+	input wire [30+25+18-1:0] s_adb_data,
+	input wire             s_adb_valid,
+	input wire [14:0]      s_adb_cmd,
+	input wire [TAG_WIDTH-1:0] s_adb_tag,
+	input wire             s_adb_fb,    // op accumulates on its channel's previous P via C (FB_DEPTH > 1)
 
 	// Async C update
-	input [47:0]           s_c_data,
-	input                  s_c_valid,
+	input wire [47:0]      s_c_data,
+	input wire             s_c_valid,
 
-	output [47:0]          m_p_data,
-	output                 m_p_valid,
-	output [TAG_WIDTH-1:0] m_p_tag,
+	output wire [47:0]     m_p_data,
+	output wire            m_p_valid,
+	output wire [TAG_WIDTH-1:0] m_p_tag,
 	output reg             m_p_tv,
+	input wire             m_p_tready,  // result taken by consumer; m_p_tv is held while stalled until taken
 
-	output [3:0]           m_p_svalid,
+	output wire [3:0]      m_p_svalid,
 
 	// Cascase
-	output [47:0]          dspcasc_p_o,
-	input  [47:0]          dspcasc_p_i
+	output wire [47:0]     dspcasc_p_o,
+	input wire  [47:0]     dspcasc_p_i
 );
 //    0010010_0000_001    P = P + PCIN      0901
 //    0100101_0000_010    P = P + (D+A)*B   1282
@@ -95,6 +103,8 @@ reg [10:0] OPMODE_ALUMODE_e0;
 reg [10:0] OPMODE_ALUMODE_e1;
 reg        ROUND_MUL_e0;
 reg        ROUND_MUL_e1;
+reg        FB_e0;
+reg        FB_e1;
 
 reg [TAG_WIDTH-1:0] TAG_e0;
 reg [TAG_WIDTH-1:0] TAG_e1;
@@ -120,6 +130,7 @@ always @(posedge clk) begin
 			//INMODE_e0         <= s_adb_cmd[2:0];
 			OPMODE_ALUMODE_e0 <= s_adb_cmd[13:3];
 			ROUND_MUL_e0      <= s_adb_cmd[14];
+			FB_e0             <= s_adb_fb;
 			TAG_e0            <= s_adb_tag;
 			//$display("%g: DSP48.%0d.0 IN=%b OP=%b  A=%x D=%x B=%x", $time, ID, s_adb_cmd[2:0], s_adb_cmd[13:3], s_adb_data[29+25+18:25+18], s_adb_data[24+18:18], s_adb_data[17:0]);
 		end
@@ -127,6 +138,7 @@ always @(posedge clk) begin
 		if (stage_valid[1]) begin
 			OPMODE_ALUMODE_e1 <= OPMODE_ALUMODE_e0;
 			ROUND_MUL_e1      <= ROUND_MUL_e0;
+			FB_e1             <= FB_e0;
 			TAG_e1            <= TAG_e0;
 		end
 
@@ -137,10 +149,46 @@ always @(posedge clk) begin
 		if (stage_valid[3]) begin
 			TAG_e3            <= TAG_e2;
 		end
+	end else begin
+		m_p_tv        <= m_p_tv && !m_p_tready;
 	end
 end
 
 
+
+// Time-multiplexed channels (FB_DEPTH = number of channels): consecutive ops belong to
+// consecutive channels, so the P an accumulating op needs is FB_DEPTH ops back, not the
+// P register. fb_r keeps the last FB_DEPTH-1 captured P values (shifted on every P
+// capture); CREG loads the right one when the op enters stage e2. Two cases at that edge:
+// the previous op is capturing P on the same edge (no bubble) -> need taps[FB_DEPTH-2];
+// it has already been captured (bubble) -> taps[FB_DEPTH-1]. taps[0] is P itself.
+// Only the low FB_WIDTH bits are kept and sign-extended into C.
+wire [47:0] c_in;
+wire        c_ce;
+generate
+if (FB_DEPTH > 1) begin : g_fb
+	localparam FW = FB_WIDTH;
+	reg  [FW * (FB_DEPTH - 1) - 1:0] fb_r;
+	wire [FW * FB_DEPTH - 1:0]       taps = { fb_r, m_p_data[FW-1:0] };
+	always @(posedge clk) begin
+		if (glob_stall_n && stage_valid[3])
+			fb_r <= taps[FW * (FB_DEPTH - 1) - 1:0];
+	end
+	wire          fb_ld = stage_valid[2] && FB_e1;
+	wire [FW-1:0] fb_tap = stage_valid[3] ? taps[FW * (FB_DEPTH - 2) +: FW] : taps[FW * (FB_DEPTH - 1) +: FW];
+	wire [47:0]   fb_c;
+	if (FW < 48) begin : g_fb_sx
+		assign fb_c = { {(48 - FW){fb_tap[FW-1]}}, fb_tap };
+	end else begin : g_fb_full
+		assign fb_c = fb_tap;
+	end
+	assign c_in = fb_ld ? fb_c : s_c_data;
+	assign c_ce = s_c_valid || fb_ld;
+end else begin
+	assign c_in = s_c_data;
+	assign c_ce = s_c_valid;
+end
+endgenerate
 
 DSP48E1 #(
 	.A_INPUT("DIRECT"),               // Selects A input source, "DIRECT" (A port) or "CASCADE" (ACIN port)
@@ -190,15 +238,15 @@ DSP48E1 #(
 	.PCIN(dspcasc_p_i),               // 48-bit input: P cascade input
 
 	.ALUMODE(OPMODE_ALUMODE_e1[3:0]), // 4-bit input: ALU control input
-	.CARRYINSEL(ROUND_MUL_e1 ? 3'b110 : 3'b000),              // 3-bit input: Carry select input
+	.CARRYINSEL(3'b000),             // 3-bit input: Carry select input (CARRYIN)
 	.CLK(clk),                        // 1-bit input: Clock input
 	.INMODE({1'b0, s_adb_cmd[2:0], 1'b0}), // 5-bit input: INMODE control input
 	.OPMODE(OPMODE_ALUMODE_e1[10:4]), // 7-bit input: Operation mode input
 
 	.A(s_adb_data[29+25+18:25+18]),   // 30-bit input: A data input
 	.B(s_adb_data[17:0]),             // 18-bit input: B data input
-	.C(s_c_data),                     // 48-bit input: C data input
-	.CARRYIN(1'b0),                   // 1-bit input: Carry input signal
+	.C(c_in),                     // 48-bit input: C data input
+	.CARRYIN(ROUND_MUL_e1),          // 1-bit input: Carry input signal (round: C[15:0]=FFFF + 1 = 2^16)
 	.D(s_adb_data[24+18:18]),         // 25-bit input: D data input
 
 	.CEA1(dspr_stall_n && 1'b0),                      // 1-bit input: Clock enable input for 1st stage AREG
@@ -207,7 +255,7 @@ DSP48E1 #(
 	.CEALUMODE(dspr_stall_n && stage_valid[2]),       // 1-bit input: Clock enable input for ALUMODE
 	.CEB1(dspr_stall_n && stage_valid[0]),            // 1-bit input: Clock enable input for 1st stage BREG
 	.CEB2(dspr_stall_n && stage_valid[1]),            // 1-bit input: Clock enable input for 2nd stage BREG
-	.CEC(dspr_stall_n && s_c_valid),                  // 1-bit input: Clock enable input for CREG
+	.CEC(dspr_stall_n && c_ce),                  // 1-bit input: Clock enable input for CREG
 	.CECARRYIN(dspr_stall_n && stage_valid[2]),       // 1-bit input: Clock enable input for CARRYINREG
 	.CECTRL(dspr_stall_n && stage_valid[2]),          // 1-bit input: Clock enable input for OPMODEREG and CARRYINSELREG
 	.CED(dspr_stall_n && stage_valid[0]),             // 1-bit input: Clock enable input for DREG
@@ -230,3 +278,4 @@ DSP48E1 #(
 
 endmodule
 
+`default_nettype wire

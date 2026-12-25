@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module alrd_mux #(
     parameter DATA_BITS   = 2,
     parameter DATA_WIDTH  = 8 << DATA_BITS,
@@ -15,28 +16,28 @@ module alrd_mux #(
     parameter SLAVE_LATCH_PIPELINED = 0
 )(
     // AL clocks
-    input                                 clk,
-    input                                 rst,
+    input wire                            clk,
+    input wire                            rst,
 
     // AL Read channels
-    input  [SLAVE_COUNT*(ADDR_WIDTH - DATA_BITS) - 1:0] sn_al_araddr,
-    input  [SLAVE_COUNT-1:0]                            sn_al_arvalid,
-    output [SLAVE_COUNT-1:0]                            sn_al_arready,
+    input wire [SLAVE_COUNT*(ADDR_WIDTH - DATA_BITS) - 1:0] sn_al_araddr,
+    input wire  [SLAVE_COUNT-1:0]                       sn_al_arvalid,
+    output wire [SLAVE_COUNT-1:0]                       sn_al_arready,
 
-    output [SLAVE_COUNT*DATA_WIDTH - 1:0]               sn_al_rdata,
-    output [SLAVE_COUNT-1:0]                            sn_al_rvalid,
-    input  [SLAVE_COUNT-1:0]                            sn_al_rready,
+    output wire [SLAVE_COUNT*DATA_WIDTH - 1:0]          sn_al_rdata,
+    output wire [SLAVE_COUNT-1:0]                       sn_al_rvalid,
+    input wire  [SLAVE_COUNT-1:0]                       sn_al_rready,
 
     // Muxed channel
-    output  [ADDR_WIDTH - 1:DATA_BITS]                  m_al_araddr,
-    output                                              m_al_arvalid,
-    output  [SLAVE_COUNT_BITS_FIX-1:0]                  m_al_arid,
-    input                                               m_al_arready,
+    output wire  [ADDR_WIDTH - 1:DATA_BITS]             m_al_araddr,
+    output wire                                         m_al_arvalid,
+    output wire  [SLAVE_COUNT_BITS_FIX-1:0]             m_al_arid,
+    input wire                                          m_al_arready,
 
-    input [DATA_WIDTH - 1:0]                            m_al_rdata,
-    input                                               m_al_rvalid,
-    input [SLAVE_COUNT_BITS_FIX-1:0]                    m_al_rid,
-    output                                              m_al_rready
+    input wire [DATA_WIDTH - 1:0]                       m_al_rdata,
+    input wire                                          m_al_rvalid,
+    input wire [SLAVE_COUNT_BITS_FIX-1:0]               m_al_rid,
+    output wire                                         m_al_rready
 );
 
 generate
@@ -65,3 +66,5 @@ generate
 endgenerate
 
 endmodule
+
+`default_nettype wire

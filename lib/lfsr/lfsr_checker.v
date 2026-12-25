@@ -1,3 +1,4 @@
+`default_nettype none
 module lfsr_checker #(
     parameter [4:0] MAX_ERROR = 16, // Max error until full resync
 	parameter       DATA_WIDTH = 14,
@@ -6,12 +7,12 @@ module lfsr_checker #(
 	parameter       STAT_WIDTH = 32,
 	parameter [0:0] XOR_CONST = 1'b0
 )(
-	input clk,
-	input rst,
+	input wire clk,
+	input wire rst,
 
-	input en,
+	input wire en,
 
-	input [DATA_WIDTH - 1: 0] data_i,
+	input wire [DATA_WIDTH - 1: 0] data_i,
 
 	output reg                    alarm_o,
     output reg [STAT_WIDTH - 1:0] sync_error,
@@ -109,3 +110,4 @@ end
 
 endmodule
 
+`default_nettype wire

@@ -4,22 +4,23 @@
 // Latency:    3 cycles
 // Throughput: 1 cycle
 
+`default_nettype none
 module calc_pwr #(
     parameter WIDTH      = 16,
     parameter PWR_WIDTH  = 2 * WIDTH,
     parameter USER_WIDTH = 1
 )(
-  input clk,
-  input rst,
+  input wire clk,
+  input wire rst,
 
-  input [WIDTH-1:0]       i_re,
-  input [WIDTH-1:0]       i_im,
-  input                   i_valid,
-  input [USER_WIDTH-1:0]  i_user,
+  input wire [WIDTH-1:0]  i_re,
+  input wire [WIDTH-1:0]  i_im,
+  input wire              i_valid,
+  input wire [USER_WIDTH-1:0] i_user,
 
-  output [PWR_WIDTH-1:0]  o_power,
-  output                  o_valid,
-  output [USER_WIDTH-1:0] o_user
+  output wire [PWR_WIDTH-1:0] o_power,
+  output wire             o_valid,
+  output wire [USER_WIDTH-1:0] o_user
 );
 
 localparam A_WIDTH   = (WIDTH > 18) ? 18 : WIDTH;
@@ -86,3 +87,5 @@ assign o_power  = (PWR_WIDTH > PMUL_WIDTH) ? { {(PWR_WIDTH - PMUL_WIDTH){s3_sum_
 
 
 endmodule
+
+`default_nettype wire

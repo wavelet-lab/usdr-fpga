@@ -4,15 +4,16 @@
 //
 // USDR PROJECT
 //
+`default_nettype none
 module fe_simple_tx #(
     parameter TIMESTAMP_BITS = 48,
     parameter RAM_ADDR_WIDTH = 18,
-    parameter DESCR_DATA_BITS = 3,
+    parameter DESCR_DATA_BITS = 3,         // Bits in descriptor
     parameter DATA_BITS = 3,
-    parameter DATA_WIDTH = 8 << DATA_BITS,
+    parameter DATA_WIDTH = 8 << DATA_BITS, // Bits on FE side of FIFO
     parameter FE_IDX_BITS = 5,
     parameter SAMPLES_WIDTH = RAM_ADDR_WIDTH - 1,
-    parameter FE_DESCR_WIDTH = TIMESTAMP_BITS + SAMPLES_WIDTH + (RAM_ADDR_WIDTH - DATA_BITS),
+    parameter FE_DESCR_WIDTH = TIMESTAMP_BITS + SAMPLES_WIDTH + (RAM_ADDR_WIDTH - DESCR_DATA_BITS),
     parameter FRAME_LENGTH = 32, //Extra samples to flush beforehand to compensate distribution delay through extra pipeline stages
     parameter RAM_CHECK_BIT = 8,
     parameter SAMPLES_CHECK_BITS = (DATA_BITS - 1),
@@ -26,57 +27,58 @@ module fe_simple_tx #(
     parameter TX_OLD_FLAGS     = 1'b1,
     parameter ULTRA_SCALE      = 1'b0,
     parameter RAW_CHANS        = 4,
-    parameter DAC_CMD_WIDTH    = 1
+    parameter DAC_CMD_WIDTH    = 1,
+    parameter [0:0] DEBUG         = 1'b0
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input rst_fe, // Not used
+    input wire rst_fe, // Not used
 
     // Burst processed and is ready to be reused (clocked @m_fedma_clk)
-    output                                  m_proc_idx_valid,
-    input                                   m_proc_idx_ready,
+    output wire                             m_proc_idx_valid,
+    input wire                              m_proc_idx_ready,
 
-    output                                  s_descr_ready,
-    input                                   s_descr_valid,
-    input  [FE_DESCR_WIDTH-1:0]             s_descr_data,
+    output wire                             s_descr_ready,
+    input wire                              s_descr_valid,
+    input wire  [FE_DESCR_WIDTH-1:0]        s_descr_data,
 
     // CC-stat
-    input                                   m_fedma_clk,
-    input                                   m_fedma_rst,
-    output [TIMESTAMP_BITS - 1:0]           m_fedma_ts,         //Current TS to discard old buffer requests
-    output [RAM_ADDR_WIDTH:RAM_CHECK_BIT]   m_fedma_ram_addr,   //Determines availability of RAM
+    input wire                              m_fedma_clk,
+    input wire                              m_fedma_rst,
+    output wire [TIMESTAMP_BITS - 1:0]      m_fedma_ts,         //Current TS to discard old buffer requests
+    output wire [RAM_ADDR_WIDTH:RAM_CHECK_BIT] m_fedma_ram_addr,   //Determines availability of RAM
 
 
     // Configurations
-    input [1:0]                             cfg_mute,
-    input                                   cfg_swap,
-    input [1:0]                             cfg_format,
+    input wire [1:0]                        cfg_mute,
+    input wire                              cfg_swap,
+    input wire [1:0]                        cfg_format,
 
-    output                                  sig_underrun,
+    output wire                             sig_underrun,
 
     // FIFO RB interface
-    output     [RAM_ADDR_WIDTH-1:DATA_BITS] m_fifo_araddr,
+    output wire [RAM_ADDR_WIDTH-1:DATA_BITS] m_fifo_araddr,
     output reg                              m_fifo_arvalid,
-    input                                   m_fifo_arready,
+    input wire                              m_fifo_arready,
     output reg  [ID_WIDTH-1:0]              m_fifo_arid,
 
-    input [DATA_WIDTH-1:0]                  m_fifo_rdata,
-    input                                   m_fifo_rvalid,
-    input       [ID_WIDTH-1:0]              m_fifo_rid,
-    output                                  m_fifo_rready,
+    input wire [DATA_WIDTH-1:0]             m_fifo_rdata,
+    input wire                              m_fifo_rvalid,
+    input wire  [ID_WIDTH-1:0]              m_fifo_rid,
+    output wire                             m_fifo_rready,
 
     // Clocked at m_fedma_clk
-    input [31:0] s_fe_cmd_data,
-    input        s_fe_cmd_valid,
-    output       s_fe_cmd_ready,
+    input wire [31:0] s_fe_cmd_data,
+    input wire   s_fe_cmd_valid,
+    output wire  s_fe_cmd_ready,
 
     // DATA to DACs
     output reg [DATA_WIDTH-1:0]       dac_data,
     output reg                        dac_valid,
-    input                             dac_ready,
-    output                            dac_frame,  // LFMC clock
-    input                             dac_sync    // crossing from 0->1 resets TX timer
+    input wire                        dac_ready,
+    output wire                       dac_frame,  // LFMC clock
+    input wire                        dac_sync    // crossing from 0->1 resets TX timer
 );
 
 assign s_fe_cmd_ready = 1'b1;
@@ -192,14 +194,19 @@ end
 
 ////////////////////////////////////////////////////////////////////////////////
 localparam FE_BYTES_OFF   = 0;
-localparam FE_SAMPLES_OFF = FE_BYTES_OFF    + (RAM_ADDR_WIDTH - DATA_BITS);
+localparam FE_SAMPLES_OFF = FE_BYTES_OFF    + (RAM_ADDR_WIDTH - DESCR_DATA_BITS);
 localparam FE_TS_OFF      = FE_SAMPLES_OFF  + SAMPLES_WIDTH;
 
 
-wire [TIMESTAMP_BITS-1:0]         descriptor_data_ts      = s_descr_data[FE_DESCR_WIDTH - 1:FE_TS_OFF];
-wire [SAMPLES_WIDTH-1:0]          descriptor_data_samples = s_descr_data[FE_TS_OFF - 1     :FE_SAMPLES_OFF];
-wire [RAM_ADDR_WIDTH-1:DATA_BITS] descriptor_data_bytes   = s_descr_data[FE_SAMPLES_OFF - 1:FE_BYTES_OFF];
+wire [TIMESTAMP_BITS-1:0]               descriptor_data_ts         = s_descr_data[FE_DESCR_WIDTH - 1:FE_TS_OFF];
+wire [SAMPLES_WIDTH-1:0]                descriptor_data_samples    = s_descr_data[FE_TS_OFF - 1     :FE_SAMPLES_OFF];
+wire [RAM_ADDR_WIDTH-1:0]               descriptor_data_bytes_raw;
+assign descriptor_data_bytes_raw[RAM_ADDR_WIDTH-1:DESCR_DATA_BITS] = s_descr_data[FE_SAMPLES_OFF - 1:FE_BYTES_OFF];
+assign descriptor_data_bytes_raw[DESCR_DATA_BITS-1:0]              = {DESCR_DATA_BITS{1'b1}};
 
+wire [RAM_ADDR_WIDTH-1:DATA_BITS]       descriptor_data_bytes      = descriptor_data_bytes_raw[RAM_ADDR_WIDTH-1:DATA_BITS];
+
+ 
 reg                               descriptor_data_ts_reg_v;
 wire                              descriptor_valid        = descriptor_data_ts_reg_v; //s_descr_valid;
 
@@ -414,4 +421,51 @@ assign m_fifo_araddr = m_fifo_araddr_e;
 assign data_format   = cfg_format;
 assign sig_underrun  = underrung_sig;
 
+generate
+if (DEBUG) begin
+ila_10 ila_10(
+    .clk(clk),
+    .probe0(ram_addr_rst),
+    .probe1(underrung_sig),
+    .probe2(descriptor_valid),
+    .probe3(descriptor_ready),
+    .probe4(m_fifo_arvalid),
+    .probe5(m_fifo_arready),
+    .probe6(m_fifo_rvalid),
+    .probe7(m_fifo_rready),
+    .probe8(m_fifo_rid),
+    .probe9(time_check_valid),
+    .probe10(m_proc_idx_valid_clk),
+    .probe11(s_descr_valid),
+    .probe12(time_check),
+    .probe13(fifo_ar_sop),
+    .probe14(time_check_trigger),
+    .probe15(time_check_late)
+);
+    
+
+vio_10 vio_10(
+    .clk(clk),
+    .probe_in0(ram_addr_rst),
+    .probe_in1(state),
+    .probe_in2(data_format), //2
+    .probe_in3(data_state),  //2
+    .probe_in4(dac_ready),
+    .probe_in5(dac_sync),
+    .probe_in6(descriptor_ready),
+    .probe_in7(descriptor_valid),
+    .probe_in8(m_fifo_addr_changed_rdy),
+    .probe_in9(dac_valid),
+    .probe_in10(tx_timer),
+    .probe_in11(underruns),
+    .probe_in12(timestamp_diff),
+    .probe_in13(m_fifo_arbytes_rem),
+    .probe_in14(m_proc_idx_ready_clk),
+    .probe_in15(m_fifo_araddr_e)
+);
+end
+endgenerate
+
 endmodule
+
+`default_nettype wire

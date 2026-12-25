@@ -1,0 +1,57 @@
+# SymbiYosys flow for axis_cc_fifo
+#
+#   sby -f axis_cc_fifo.sby                 # all tasks
+#   sby -f axis_cc_fifo.sby bmc_default     # single task
+#
+# Small WIDTH / DEEP keep the state space tractable; the design is fully
+# parametric so the properties carry over structurally to larger instances.
+
+[tasks]
+bmc_default      bmc   default
+bmc_deep8        bmc   deep8
+bmc_no_rdy_pipe  bmc   no_rdy_pipe
+bmc_no_data_pipe bmc   no_data_pipe
+bmc_no_pipes     bmc   no_pipes
+bmc_valid_pipe   bmc   valid_pipe
+cover_default    cover default
+cover_valid_pipe cover valid_pipe
+
+[options]
+multiclock on
+bmc:   mode bmc
+bmc:   depth 70
+deep8: depth 80
+cover: mode cover
+cover: depth 90
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+read_verilog -DSYM -formal axis_cc_fifo.v cc_counter.v synchronizer.v axis_opt_pipeline.v ram_sxp.v ram_sxp_sym.v
+read_verilog -DSYM -formal -sv fv_axis_cc_fifo.sv
+--pycode-begin--
+# WIDTH DEEP DATA_PIPELINE RX_READY_PIPELINE RX_VALID_PIPELINE_S
+cfg = {
+    "default":      (4, 4, 1, 1, 0),
+    "deep8":        (3, 8, 1, 1, 0),
+    "no_rdy_pipe":  (4, 4, 1, 0, 0),
+    "no_data_pipe": (4, 4, 0, 1, 0),
+    "no_pipes":     (4, 4, 0, 0, 0),
+    "valid_pipe":   (4, 4, 1, 1, 1),
+}
+for name, (w, d, dp, rp, vp) in cfg.items():
+    if name in tags:
+        output(f"chparam -set WIDTH {w} -set DEEP {d} -set DATA_PIPELINE {dp} "
+               f"-set RX_READY_PIPELINE {rp} -set RX_VALID_PIPELINE_S {vp} fv_axis_cc_fifo")
+--pycode-end--
+prep -top fv_axis_cc_fifo
+
+[files]
+../../../lib/cc/axis_cc_fifo.v
+../../../lib/cc/cc_counter.v
+../../../lib/cc/synchronizer.v
+../../../lib/bus/axis_opt_pipeline.v
+../../../lib/mem/ram_sxp.v
+../../../sym/lib/ram_sxp_sym.v
+fv_axis_cc_fifo.sv

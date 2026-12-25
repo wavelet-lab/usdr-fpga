@@ -1,62 +1,73 @@
+`default_nettype none
 module usb2_ulpi_usbeps #(
     parameter AUX_BUS_RX = 1,
     parameter AUX_BUS_TX = 1,
     parameter USDR_PID = 0,
-    parameter ULTRA_SCALE = 0
+    parameter ULTRA_SCALE = 0,
+    parameter DEBUG = 0,
+    parameter RX_HOLD_LAST = 1  // usb2_phy_chirp: token / handshake checked to the end of the packet
 ) (
     //ULPI ports
-    input            phy_rst,
-    input            phy_clk,
+    input wire       phy_rst,
+    input wire       phy_clk,
 
-    output     [7:0] phy_do,
-    input      [7:0] phy_di,
-    output           phy_doe,
+    output wire [7:0] phy_do,
+    input wire [7:0] phy_di,
+    output wire      phy_doe,
 
-    input            phy_dir,
-    input            phy_nxt,
-    output           phy_stp,
+    input wire       phy_dir,
+    input wire       phy_nxt,
+    output wire      phy_stp,
 
     // Control
-    input            cfg_usb2_en,
+    input wire       cfg_usb2_en,
 
     // RB
     // Streaming [tag] OUT
     // Streaming [tag] IN
-    output [31:0]    usb2_stat,
-    output [31:0]    usb2_stat2,
-    output           usb_bus_reset,
+    output wire [31:0] usb2_stat,
+    output wire [31:0] usb2_stat2,
+    output wire      usb_bus_reset,
 
     //Data fifo IF
-    input            clk,
-    input            rst,
+    input wire       clk,
+    input wire       rst,
 
 
     // AXIS_M
-    input  [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_valid,
-    output [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_ready,
-    input  [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_last,
-    input  [AUX_BUS_RX * 32-1:0]              sn_axis_endpoint_rx_data,
-    input  [AUX_BUS_RX * 4-1:0]               sn_axis_endpoint_rx_keep,
-    input  [AUX_BUS_RX-1:0]                   sn_axis_endpoint_rx_stall,
+    input wire  [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_valid,
+    output wire [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_ready,
+    input wire  [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_last,
+    input wire  [AUX_BUS_RX * 32-1:0]         sn_axis_endpoint_rx_data,
+    input wire  [AUX_BUS_RX * 4-1:0]          sn_axis_endpoint_rx_keep,
+    input wire  [AUX_BUS_RX-1:0]              sn_axis_endpoint_rx_stall,
 
     // AXIS_M
-    input  [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_busy, //(busy flag -- do not try to push data)
-    output [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_valid,
-    input  [AUX_BUS_TX-1:0]                   mn_axis_endpoint_tx_ready,
-    output                                    m_axis_endpoint_tx_last,
-    output [32-1:0]                           m_axis_endpoint_tx_data,
-    output [4-1:0]                            m_axis_endpoint_tx_keep
+    input wire  [AUX_BUS_TX-1:0]              mn_axis_endpoint_tx_busy, //(busy flag -- do not try to push data)
+    output wire [AUX_BUS_TX-1:0]              mn_axis_endpoint_tx_valid,
+    input wire  [AUX_BUS_TX-1:0]              mn_axis_endpoint_tx_ready,
+    output wire                               m_axis_endpoint_tx_last,
+    output wire [32-1:0]                      m_axis_endpoint_tx_data,
+    output wire [4-1:0]                       m_axis_endpoint_tx_keep
 );
 
 // Output 32 bit streams are in little-endian format (both TX & RX)
 //
-wire usb_phy_reset;
+wire usb_phy_reset_p;
 wire async_reset;
-synchronizer  #(.INIT(1), .ASYNC_RESET(1))  reset_phy_to_sys(.clk(clk), .rst(phy_rst), .a_in(usb_phy_reset /*1'b0*/), .s_out(async_reset));
+
+reg usb_phy_reset;
+always @(posedge phy_clk) begin
+    usb_phy_reset <= usb_phy_reset_p | phy_rst;
+end
+
+//synchronizer  #(.INIT(1), .ASYNC_RESET(0))  reset_phy_to_sys(.clk(clk), .rst(phy_rst), .a_in(usb_phy_reset /*1'b0*/), .s_out(async_reset));
+synchronizer  #(.INIT(1), .ASYNC_RESET(0))  reset_phy_to_sys(.clk(clk), .rst(1'b0), .a_in(usb_phy_reset), .s_out(async_reset));
 
 wire usb_phy_ready;
 wire async_usb_reset;
-synchronizer  #(.INIT(1), .ASYNC_RESET(1))  resetusb_phy_to_sys(.clk(clk), .rst(usb_phy_ready), .a_in(1'b0), .s_out(async_usb_reset));
+synchronizer  #(.INIT(1), .ASYNC_RESET(0))  resetusb_phy_to_sys(.clk(clk), .rst(usb_phy_ready), .a_in(1'b0), .s_out(async_usb_reset));
+
 
 
 localparam EP_WIDTH = 5;
@@ -84,7 +95,7 @@ wire [9:0] usb2_phy_chirp_debug;
 wire            host_disconnected;
 wire            cfg_usb_highspeed;
 
-usb2_phy_chirp #(.NO_ADDR_CHECK(0)) usb2_phy_chirp(
+usb2_phy_chirp #(.NO_ADDR_CHECK(0), .RX_HOLD_LAST(RX_HOLD_LAST)) usb2_phy_chirp(
     // PHY
     .phy_clk(phy_clk),
 
@@ -119,7 +130,7 @@ usb2_phy_chirp #(.NO_ADDR_CHECK(0)) usb2_phy_chirp(
     // Status
     .stat_usb_hs(cfg_usb_highspeed),        // Entered HS mode succesfully
     .stat_phy_ready(usb_phy_ready),      // All initializations are done, phy is ready
-    .stat_usb_reset(usb_phy_reset),
+    .stat_usb_reset(usb_phy_reset_p),
 
     .host_disconnected(host_disconnected),
 
@@ -486,4 +497,42 @@ assign usb2_stat[19:0]  = usb2_tran_if_debug;
 assign usb2_stat[31:20] = { host_disconnected, 1'b0, usb2_phy_chirp_debug};
 
 
+wire [9:0]  usb2_stat2_setup_cnt = usb2_stat2[9:0];
+wire [9:0]  usb2_stat2_data_cnt  = usb2_stat2[19:10];
+wire [9:0]  usb2_stat2_in_cnt    = usb2_stat2[29:20];
+wire [2:0] usb2_tran_if_ctrlstat   = usb2_tran_if_debug[2:0];
+wire [3:0] usb2_tran_if_act_state  = usb2_tran_if_debug[6:3];
+wire [1:0] usb2_tran_if_tran_state = usb2_tran_if_debug[8:7];
+wire [10:0]usb2_tran_if_seen_reg   = usb2_tran_if_debug[19:9];
+
+//                                 11,     2,   4,         3,
+//assign debug_state = { seen_reg[10:0], tran_state, act_state, ctrlstat };
+generate
+if (DEBUG) begin
+vio_1 vio_1(
+    .clk(phy_clk),
+    .probe_in0(usb2_phy_chirp_debug), // 10
+    .probe_in1(usb_phy_ready),
+    .probe_in2(cfg_usb_highspeed),
+    .probe_in3(usb_phy_reset_p),
+    .probe_in4(usb_phy_reset),    
+    .probe_in5(host_disconnected),
+    .probe_in6(self_usb_addr),          // 7
+    .probe_in7(usb2_stat2_setup_cnt),   // 10
+    
+    .probe_in8(usb2_stat2_data_cnt),       // 10
+    .probe_in9(usb2_stat2_in_cnt),         // 10
+    .probe_in10(usb2_tran_if_ctrlstat),    // 3
+    .probe_in11(usb2_tran_if_act_state),   // 4
+    .probe_in12(usb2_tran_if_tran_state),  // 2    
+    .probe_in13(usb2_tran_if_seen_reg),     // 11
+    .probe_in14(phy_rst),
+    .probe_in15(async_reset)
+);
+end
+endgenerate
+
+
 endmodule
+
+`default_nettype wire

@@ -1,0 +1,5 @@
+build/
+*.vcd
+formal/data_expander_*/
+formal/data_expander/
+formal/run_formal*.log

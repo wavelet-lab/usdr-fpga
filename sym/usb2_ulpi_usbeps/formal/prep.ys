@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: CERN-OHL-P
+#
+# Copyright 2026 Wavelet Lab
+#
+# USDR PROJECT
+#
+# Common front end of usb2_ulpi_usbeps.sby (after read + chparam).
+prep -top fv_usb2_ulpi_usbeps
+flatten
+script probes.ys
+# usb2_ulpi_usbeps assigns only the configured entries of fifo_ep_cfg_rom;
+# the others are undriven (Vivado: 0)
+setundef -undriven -zero w:dut.fifo_ep_cfg_rom*
+# RAMs with a write port, except the BRAM array, become flip-flops, so that
+# formalff -declockgate turns their domain clock into a clock enable (the
+# BRAM model and the descriptor ROM stay arrays)
+memory_map t:$mem_v2 n:dut.blk_mem_gen_usb.mem n:*usb_rom_descriptors* %u %d
+opt_clean
+# FFs on gclk & phy_en / gclk & sys_en -> FFs on gclk with a clock enable
+formalff -declockgate
+check -assert

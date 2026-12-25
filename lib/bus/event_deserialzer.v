@@ -5,21 +5,22 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module event_deserialzer #(
     parameter COUNT = 16,
     parameter COUNT_BITS = 4
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // Event source
     output reg [COUNT - 1:0]   mn_event_valid,
-    input [COUNT - 1:0]        mn_event_ready,
+    input wire [COUNT - 1:0]   mn_event_ready,
 
     // Serialized event number    
-    input [COUNT_BITS - 1:0]   s_evno_data,
-    input                      s_evno_valid,
-    output                     s_evno_ready
+    input wire [COUNT_BITS - 1:0] s_evno_data,
+    input wire                 s_evno_valid,
+    output wire                s_evno_ready
 );
 
 assign s_evno_ready = mn_event_ready[s_evno_data] || ~mn_event_valid[s_evno_data];
@@ -46,3 +47,4 @@ endgenerate
 
 endmodule
 
+`default_nettype wire

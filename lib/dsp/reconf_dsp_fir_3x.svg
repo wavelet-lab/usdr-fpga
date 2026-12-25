@@ -1,0 +1,488 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1520 768" width="1520" height="768" role="img" aria-label="reconf_dsp_fir: ÷3 decimation clock by clock">
+<title>reconf_dsp_fir: ÷3 decimation, the 3 clocks of the steady state</title>
+<desc>3 rows, one per clock of the steady-state period of the 3x program. Each row shows the instruction, delay-line addresses and coefficient every one of the eight tiles issues in that clock, which tiles consume, load, forward or produce, which links carry a valid sample and where PCIN is used.</desc>
+<style>
+text { font-family: Montserrat, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial, sans-serif; fill: #16222e; }
+.mn, .rw, .ln, .lnb, .tk, .nt, .wlp { font-family: 'DejaVu Sans Mono', Consolas, Menlo, monospace; }
+.h   { font-size: 22px; font-weight: 700; }
+.hs  { font-size: 14px; fill: #4a5a68; }
+.st  { font-size: 12.5px; font-weight: 700; fill: #1c2f5e; }
+.sd  { font-size: 11.5px; font-weight: 500; fill: #4a5a68; }
+.ph  { font-size: 14px; font-weight: 700; fill: #1c2f5e; }
+.mn  { font-size: 12px; font-weight: 700; fill: #fff; }
+.rw  { font-size: 9.5px; fill: #fff; opacity: .85; }
+.ln  { font-size: 10.5px; fill: #16222e; }
+.lnb { font-size: 10.5px; font-weight: 700; fill: #16222e; }
+.lnd { font-size: 10.5px; fill: #7b8894; }
+.tk  { font-size: 10.5px; font-weight: 700; fill: #fff; }
+.pl  { font-size: 9.5px; font-weight: 700; fill: #fff; }
+.nt  { font-size: 10px; fill: #4a5a68; }
+.wlp { font-size: 9px; fill: #9a6410; font-weight: 700; }
+.pt  { font-size: 14.5px; font-weight: 700; fill: #16222e; }
+.tx  { font-size: 11.5px; fill: #16222e; }
+.nb  { font-size: 11.5px; font-weight: 700; fill: #1c2f5e; }
+.lg  { font-size: 11.5px; fill: #4a5a68; }
+.w   { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.d   { stroke: #1f3b57; stroke-width: 2.2; }
+.di  { stroke: #c9d2da; stroke-width: 1.5; stroke-dasharray: 3 4; }
+.p   { stroke: #c47f17; stroke-width: 2.2; }
+.cell { fill: #fff; stroke: #c3ccd5; stroke-width: 1.2; }
+.idle { fill: #f4f7fa; stroke: #c9d2da; stroke-width: 1.2; stroke-dasharray: 5 4; }
+.card { fill: #fff; stroke: #d3dbe3; stroke-width: 1.2; }
+.brk  { fill: none; stroke: #9aa7b4; stroke-width: 1.4; }
+</style>
+<defs>
+<marker id="m-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#1f3b57"/></marker>
+<marker id="m-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#c47f17"/></marker>
+</defs>
+<rect width="1520" height="768" fill="#ffffff"/>
+<text x="24" y="40" class="h">reconf_dsp_fir · ÷3 decimation<tspan class="hs" dx="12">the three clocks of the steady state · program 3x (dec3_48, 48 taps), same microcode on both families, f_dsp = f_in, in_valid = 1, out_ready = 1</tspan></text>
+<rect x="24" y="51" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="49.0" y="62.5" class="pl" text-anchor="middle">consume</text>
+<rect x="80" y="51" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="107.0" y="62.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="140" y="51" width="44" height="16" rx="8" fill="#0a6378"/>
+<text x="162.0" y="62.5" class="pl" text-anchor="middle">load C</text>
+<rect x="190" y="51" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="212.0" y="62.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="240" y="51" width="50" height="16" rx="8" fill="#1c2f5e"/>
+<text x="265.0" y="62.5" class="pl" text-anchor="middle">produce</text>
+<rect x="304" y="49" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="321" y="62.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">0</tspan></text>
+<text x="344" y="64" class="lg">valid sample on the link: x input, y output</text>
+<path d="M614,60 h26" class="w p" marker-end="url(#m-p)"/>
+<text x="648" y="64" class="lg">instruction adds PCIN</text>
+<rect x="784" y="51" width="18" height="16" rx="4" fill="#1c2f5e"/>
+<text x="793" y="62.5" class="pl" text-anchor="middle">0</text>
+<rect x="804" y="51" width="18" height="16" rx="4" fill="#1b7fb3"/>
+<text x="813" y="62.5" class="pl" text-anchor="middle">1</text>
+<rect x="824" y="51" width="18" height="16" rx="4" fill="#37848f"/>
+<text x="833" y="62.5" class="pl" text-anchor="middle">2</text>
+<text x="850" y="64" class="lg">program row of the instruction</text>
+<path d="M140,112 v-6 H1460 v6" class="brk"/>
+<text x="800.0" y="98" class="st" text-anchor="middle">one stage<tspan class="sd" dx="8">dec3_48 · ÷3 · STEP, 8 columns × 3 rows</tspan></text>
+<text x="205.0" y="132" class="st" text-anchor="middle">tile 0</text>
+<text x="375.0" y="132" class="st" text-anchor="middle">tile 1</text>
+<text x="545.0" y="132" class="st" text-anchor="middle">tile 2</text>
+<text x="715.0" y="132" class="st" text-anchor="middle">tile 3</text>
+<text x="885.0" y="132" class="st" text-anchor="middle">tile 4</text>
+<text x="1055.0" y="132" class="st" text-anchor="middle">tile 5</text>
+<text x="1225.0" y="132" class="st" text-anchor="middle">tile 6</text>
+<text x="1395.0" y="132" class="st" text-anchor="middle">tile 7</text>
+<text x="120.0" y="132" class="sd" text-anchor="middle">in</text>
+<text x="1480.0" y="132" class="sd" text-anchor="middle">out</text>
+<rect x="24" y="142" width="1472" height="144" rx="8" fill="#f4f7fa"/>
+<text x="30" y="198" class="ph">phase 0</text>
+<text x="30" y="215" class="nt">clock 3k</text>
+<path d="M101,202 H139" class="w d"/>
+<rect x="103.0" y="192" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="120.0" y="205.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">0</tspan></text>
+<path d="M271,202 H309" class="w d"/>
+<rect x="273.0" y="192" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="290.0" y="205.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−1</tspan></text>
+<path d="M272,250 H306.5" class="w p" marker-end="url(#m-p)"/>
+<text x="289.0" y="244" class="wlp" text-anchor="middle">PCIN</text>
+<path d="M441,202 H479" class="w d"/>
+<rect x="443.0" y="192" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="460.0" y="205.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−2</tspan></text>
+<path d="M442,250 H476.5" class="w p" marker-end="url(#m-p)"/>
+<text x="459.0" y="244" class="wlp" text-anchor="middle">PCIN</text>
+<path d="M611,202 H649" class="w d"/>
+<rect x="613.0" y="192" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="630.0" y="205.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−3</tspan></text>
+<path d="M612,250 H646.5" class="w p" marker-end="url(#m-p)"/>
+<text x="629.0" y="244" class="wlp" text-anchor="middle">PCIN</text>
+<path d="M781,202 H819" class="w d"/>
+<rect x="783.0" y="192" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="800.0" y="205.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−4</tspan></text>
+<path d="M782,250 H816.5" class="w p" marker-end="url(#m-p)"/>
+<text x="799.0" y="244" class="wlp" text-anchor="middle">PCIN</text>
+<path d="M951,202 H989" class="w d"/>
+<rect x="953.0" y="192" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="970.0" y="205.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−5</tspan></text>
+<path d="M952,250 H986.5" class="w p" marker-end="url(#m-p)"/>
+<text x="969.0" y="244" class="wlp" text-anchor="middle">PCIN</text>
+<path d="M1121,202 H1159" class="w d"/>
+<rect x="1123.0" y="192" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="1140.0" y="205.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−6</tspan></text>
+<path d="M1122,250 H1156.5" class="w p" marker-end="url(#m-p)"/>
+<text x="1139.0" y="244" class="wlp" text-anchor="middle">PCIN</text>
+<path d="M1291,202 H1329" class="w d"/>
+<rect x="1293.0" y="192" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="1310.0" y="205.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−7</tspan></text>
+<path d="M1292,250 H1326.5" class="w p" marker-end="url(#m-p)"/>
+<text x="1309.0" y="244" class="wlp" text-anchor="middle">PCIN</text>
+<path d="M1461,202 H1499" class="w di"/>
+<rect x="140" y="152" width="130" height="124" rx="8" class="cell"/>
+<path d="M140,176 V160 Q140,152 148,152 H262 Q270,152 270,160 V176 Z" fill="#1c2f5e"/>
+<text x="149" y="168.5" class="mn">RADpBx</text>
+<text x="262" y="168" class="rw" text-anchor="end">row 0</text>
+<text x="149" y="194" class="ln">A[0] + D[5]</text>
+<text x="149" y="209" class="ln">× B = <tspan class="lnb">3777</tspan></text>
+<text x="149" y="224" class="ln">new sum + round</text>
+<rect x="148" y="234" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="173.0" y="245.5" class="pl" text-anchor="middle">consume</text>
+<rect x="148" y="254" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="170.0" y="265.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="310" y="152" width="130" height="124" rx="8" class="cell"/>
+<path d="M310,176 V160 Q310,152 318,152 H432 Q440,152 440,160 V176 Z" fill="#37848f"/>
+<text x="319" y="168.5" class="mn">IADpBxp</text>
+<text x="432" y="168" class="rw" text-anchor="end">row 2</text>
+<text x="319" y="194" class="ln">A[6] + D[7]</text>
+<text x="319" y="209" class="ln">× B = <tspan class="lnb">38611</tspan></text>
+<text x="319" y="224" class="ln">+ PCIN</text>
+<rect x="318" y="234" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="343.0" y="245.5" class="pl" text-anchor="middle">consume</text>
+<rect x="318" y="254" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="345.0" y="265.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="376" y="254" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="398.0" y="265.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="480" y="152" width="130" height="124" rx="8" class="cell"/>
+<path d="M480,176 V160 Q480,152 488,152 H602 Q610,152 610,160 V176 Z" fill="#1b7fb3"/>
+<text x="489" y="168.5" class="mn">IADpBxp</text>
+<text x="602" y="168" class="rw" text-anchor="end">row 1</text>
+<text x="489" y="194" class="ln">A[5] + D[12]</text>
+<text x="489" y="209" class="ln">× B = <tspan class="lnb">−5710</tspan></text>
+<text x="489" y="224" class="ln">+ PCIN</text>
+<rect x="488" y="234" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="513.0" y="245.5" class="pl" text-anchor="middle">consume</text>
+<rect x="488" y="254" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="510.0" y="265.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="650" y="152" width="130" height="124" rx="8" class="cell"/>
+<path d="M650,176 V160 Q650,152 658,152 H772 Q780,152 780,160 V176 Z" fill="#1c2f5e"/>
+<text x="659" y="168.5" class="mn">IADpBxp</text>
+<text x="772" y="168" class="rw" text-anchor="end">row 0</text>
+<text x="659" y="194" class="ln">A[3] + D[16]</text>
+<text x="659" y="209" class="ln">× B = <tspan class="lnb">1269</tspan></text>
+<text x="659" y="224" class="ln">+ PCIN</text>
+<rect x="658" y="234" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="683.0" y="245.5" class="pl" text-anchor="middle">consume</text>
+<rect x="658" y="254" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="685.0" y="265.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="716" y="254" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="738.0" y="265.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="820" y="152" width="130" height="124" rx="8" class="cell"/>
+<path d="M820,176 V160 Q820,152 828,152 H942 Q950,152 950,160 V176 Z" fill="#37848f"/>
+<text x="829" y="168.5" class="mn">IADpBxp</text>
+<text x="942" y="168" class="rw" text-anchor="end">row 2</text>
+<text x="829" y="194" class="ln">A[2] + D[31]</text>
+<text x="829" y="209" class="ln">× B = <tspan class="lnb">1606</tspan></text>
+<text x="829" y="224" class="ln">+ PCIN</text>
+<rect x="828" y="234" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="853.0" y="245.5" class="pl" text-anchor="middle">consume</text>
+<rect x="828" y="254" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="855.0" y="265.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="886" y="254" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="908.0" y="265.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="990" y="152" width="130" height="124" rx="8" class="cell"/>
+<path d="M990,176 V160 Q990,152 998,152 H1112 Q1120,152 1120,160 V176 Z" fill="#1b7fb3"/>
+<text x="999" y="168.5" class="mn">IADpBxp</text>
+<text x="1112" y="168" class="rw" text-anchor="end">row 1</text>
+<text x="999" y="194" class="ln">A[2] + D[23]</text>
+<text x="999" y="209" class="ln">× B = <tspan class="lnb">1314</tspan></text>
+<text x="999" y="224" class="ln">+ PCIN</text>
+<rect x="998" y="234" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="1023.0" y="245.5" class="pl" text-anchor="middle">consume</text>
+<rect x="998" y="254" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="1020.0" y="265.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="1160" y="152" width="130" height="124" rx="8" class="cell"/>
+<path d="M1160,176 V160 Q1160,152 1168,152 H1282 Q1290,152 1290,160 V176 Z" fill="#1c2f5e"/>
+<text x="1169" y="168.5" class="mn">IADpBxp</text>
+<text x="1282" y="168" class="rw" text-anchor="end">row 0</text>
+<text x="1169" y="194" class="ln">A[1] + D[12]</text>
+<text x="1169" y="209" class="ln">× B = <tspan class="lnb">274</tspan></text>
+<text x="1169" y="224" class="ln">+ PCIN</text>
+<rect x="1168" y="234" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="1193.0" y="245.5" class="pl" text-anchor="middle">consume</text>
+<rect x="1168" y="254" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="1190.0" y="265.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="1330" y="152" width="130" height="124" rx="8" class="cell"/>
+<path d="M1330,176 V160 Q1330,152 1338,152 H1452 Q1460,152 1460,160 V176 Z" fill="#37848f"/>
+<text x="1339" y="168.5" class="mn">IADpBxp</text>
+<text x="1452" y="168" class="rw" text-anchor="end">row 2</text>
+<text x="1339" y="194" class="ln">A[1] + D[28]</text>
+<text x="1339" y="209" class="ln">× B = <tspan class="lnb">−588</tspan></text>
+<text x="1339" y="224" class="ln">+ PCIN</text>
+<rect x="1338" y="234" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="1363.0" y="245.5" class="pl" text-anchor="middle">consume</text>
+<rect x="1338" y="254" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="1365.0" y="265.5" class="pl" text-anchor="middle">load A·D</text>
+<text x="30" y="342" class="ph">phase 1</text>
+<text x="30" y="359" class="nt">clock 3k+1</text>
+<path d="M101,346 H139" class="w d"/>
+<rect x="103.0" y="336" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="120.0" y="349.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">1</tspan></text>
+<path d="M271,346 H309" class="w d"/>
+<rect x="273.0" y="336" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="290.0" y="349.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">0</tspan></text>
+<path d="M441,346 H479" class="w d"/>
+<rect x="443.0" y="336" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="460.0" y="349.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−1</tspan></text>
+<path d="M611,346 H649" class="w d"/>
+<rect x="613.0" y="336" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="630.0" y="349.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−2</tspan></text>
+<path d="M781,346 H819" class="w d"/>
+<rect x="783.0" y="336" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="800.0" y="349.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−3</tspan></text>
+<path d="M951,346 H989" class="w d"/>
+<rect x="953.0" y="336" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="970.0" y="349.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−4</tspan></text>
+<path d="M1121,346 H1159" class="w d"/>
+<rect x="1123.0" y="336" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="1140.0" y="349.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−5</tspan></text>
+<path d="M1291,346 H1329" class="w d"/>
+<rect x="1293.0" y="336" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="1310.0" y="349.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−6</tspan></text>
+<path d="M1461,346 H1499" class="w di"/>
+<rect x="140" y="296" width="130" height="124" rx="8" class="cell"/>
+<path d="M140,320 V304 Q140,296 148,296 H262 Q270,296 270,304 V320 Z" fill="#1b7fb3"/>
+<text x="149" y="312.5" class="mn">PADpBxp</text>
+<text x="262" y="312" class="rw" text-anchor="end">row 1</text>
+<text x="149" y="338" class="ln">A[2] + D[3]</text>
+<text x="149" y="353" class="ln">× B = <tspan class="lnb">27501</tspan></text>
+<text x="149" y="368" class="ln">+ P</text>
+<rect x="148" y="378" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="173.0" y="389.5" class="pl" text-anchor="middle">consume</text>
+<rect x="148" y="398" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="175.0" y="409.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="206" y="398" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="228.0" y="409.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="310" y="296" width="130" height="124" rx="8" class="cell"/>
+<path d="M310,320 V304 Q310,296 318,296 H432 Q440,296 440,304 V320 Z" fill="#1c2f5e"/>
+<text x="319" y="312.5" class="mn">PADpBxp</text>
+<text x="432" y="312" class="rw" text-anchor="end">row 0</text>
+<text x="319" y="338" class="ln">A[6] + D[9]</text>
+<text x="319" y="353" class="ln">× B = <tspan class="lnb">11193</tspan></text>
+<text x="319" y="368" class="ln">+ P</text>
+<rect x="318" y="378" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="343.0" y="389.5" class="pl" text-anchor="middle">consume</text>
+<rect x="318" y="398" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="345.0" y="409.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="376" y="398" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="398.0" y="409.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="480" y="296" width="130" height="124" rx="8" class="cell"/>
+<path d="M480,320 V304 Q480,296 488,296 H602 Q610,296 610,304 V320 Z" fill="#37848f"/>
+<text x="489" y="312.5" class="mn">PADpBxp</text>
+<text x="602" y="312" class="rw" text-anchor="end">row 2</text>
+<text x="489" y="338" class="ln">A[4] + D[13]</text>
+<text x="489" y="353" class="ln">× B = <tspan class="lnb">−182</tspan></text>
+<text x="489" y="368" class="ln">+ P</text>
+<rect x="488" y="378" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="513.0" y="389.5" class="pl" text-anchor="middle">consume</text>
+<rect x="488" y="398" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="515.0" y="409.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="546" y="398" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="568.0" y="409.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="650" y="296" width="130" height="124" rx="8" class="cell"/>
+<path d="M650,320 V304 Q650,296 658,296 H772 Q780,296 780,304 V320 Z" fill="#1b7fb3"/>
+<text x="659" y="312.5" class="mn">PADpBxp</text>
+<text x="772" y="312" class="rw" text-anchor="end">row 1</text>
+<text x="659" y="338" class="ln">A[3] + D[18]</text>
+<text x="659" y="353" class="ln">× B = <tspan class="lnb">−2239</tspan></text>
+<text x="659" y="368" class="ln">+ P</text>
+<rect x="658" y="378" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="683.0" y="389.5" class="pl" text-anchor="middle">consume</text>
+<rect x="658" y="398" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="680.0" y="409.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="820" y="296" width="130" height="124" rx="8" class="cell"/>
+<path d="M820,320 V304 Q820,296 828,296 H942 Q950,296 950,304 V320 Z" fill="#1c2f5e"/>
+<text x="829" y="312.5" class="mn">PADpBxp</text>
+<text x="942" y="312" class="rw" text-anchor="end">row 0</text>
+<text x="829" y="338" class="ln">A[4] + D[31]</text>
+<text x="829" y="353" class="ln">× B = <tspan class="lnb">649</tspan></text>
+<text x="829" y="368" class="ln">+ P</text>
+<rect x="828" y="378" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="853.0" y="389.5" class="pl" text-anchor="middle">consume</text>
+<rect x="828" y="398" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="855.0" y="409.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="886" y="398" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="908.0" y="409.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="990" y="296" width="130" height="124" rx="8" class="cell"/>
+<path d="M990,320 V304 Q990,296 998,296 H1112 Q1120,296 1120,304 V320 Z" fill="#37848f"/>
+<text x="999" y="312.5" class="mn">PADpBxp</text>
+<text x="1112" y="312" class="rw" text-anchor="end">row 2</text>
+<text x="999" y="338" class="ln">A[1] + D[24]</text>
+<text x="999" y="353" class="ln">× B = <tspan class="lnb">−699</tspan></text>
+<text x="999" y="368" class="ln">+ P</text>
+<rect x="998" y="378" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="1023.0" y="389.5" class="pl" text-anchor="middle">consume</text>
+<rect x="998" y="398" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="1025.0" y="409.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="1056" y="398" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="1078.0" y="409.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="1160" y="296" width="130" height="124" rx="8" class="cell"/>
+<path d="M1160,320 V304 Q1160,296 1168,296 H1282 Q1290,296 1290,304 V320 Z" fill="#1b7fb3"/>
+<text x="1169" y="312.5" class="mn">PADpBxp</text>
+<text x="1282" y="312" class="rw" text-anchor="end">row 1</text>
+<text x="1169" y="338" class="ln">A[0] + D[13]</text>
+<text x="1169" y="353" class="ln">× B = <tspan class="lnb">−969</tspan></text>
+<text x="1169" y="368" class="ln">+ P</text>
+<rect x="1168" y="378" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="1193.0" y="389.5" class="pl" text-anchor="middle">consume</text>
+<rect x="1168" y="398" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="1195.0" y="409.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="1226" y="398" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="1248.0" y="409.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="1330" y="296" width="130" height="124" rx="8" class="cell"/>
+<path d="M1330,320 V304 Q1330,296 1338,296 H1452 Q1460,296 1460,304 V320 Z" fill="#1c2f5e"/>
+<text x="1339" y="312.5" class="mn">PADpBxp</text>
+<text x="1452" y="312" class="rw" text-anchor="end">row 0</text>
+<text x="1339" y="338" class="ln">A[0] + D[31]</text>
+<text x="1339" y="353" class="ln">× B = <tspan class="lnb">−7</tspan></text>
+<text x="1339" y="368" class="ln">+ P</text>
+<rect x="1338" y="378" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="1363.0" y="389.5" class="pl" text-anchor="middle">consume</text>
+<rect x="1338" y="398" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="1365.0" y="409.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="24" y="430" width="1472" height="144" rx="8" fill="#f4f7fa"/>
+<text x="30" y="486" class="ph">phase 2</text>
+<text x="30" y="503" class="nt">clock 3k+2</text>
+<path d="M101,490 H139" class="w d"/>
+<rect x="103.0" y="480" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="120.0" y="493.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">2</tspan></text>
+<path d="M271,490 H309" class="w d"/>
+<rect x="273.0" y="480" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="290.0" y="493.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">1</tspan></text>
+<path d="M441,490 H479" class="w d"/>
+<rect x="443.0" y="480" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="460.0" y="493.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">0</tspan></text>
+<path d="M611,490 H649" class="w d"/>
+<rect x="613.0" y="480" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="630.0" y="493.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−1</tspan></text>
+<path d="M781,490 H819" class="w d"/>
+<rect x="783.0" y="480" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="800.0" y="493.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−2</tspan></text>
+<path d="M951,490 H989" class="w d"/>
+<rect x="953.0" y="480" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="970.0" y="493.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−3</tspan></text>
+<path d="M1121,490 H1159" class="w d"/>
+<rect x="1123.0" y="480" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="1140.0" y="493.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−4</tspan></text>
+<path d="M1291,490 H1329" class="w d"/>
+<rect x="1293.0" y="480" width="34" height="20" rx="6" fill="#1b7fb3"/>
+<text x="1310.0" y="493.5" class="tk" text-anchor="middle">x<tspan dy="3" font-size="8.5">−5</tspan></text>
+<path d="M1461,490 H1499" class="w d"/>
+<rect x="1463.0" y="480" width="34" height="20" rx="6" fill="#0a6378"/>
+<text x="1480.0" y="493.5" class="tk" text-anchor="middle">y<tspan dy="3" font-size="8.5">0</tspan></text>
+<rect x="140" y="440" width="130" height="124" rx="8" class="cell"/>
+<path d="M140,464 V448 Q140,440 148,440 H262 Q270,440 270,448 V464 Z" fill="#37848f"/>
+<text x="149" y="456.5" class="mn">PADpBxp</text>
+<text x="262" y="456" class="rw" text-anchor="end">row 2</text>
+<text x="149" y="482" class="ln">A[0] + D[7]</text>
+<text x="149" y="497" class="ln">× B = <tspan class="lnb">−1432</tspan></text>
+<text x="149" y="512" class="ln">+ P</text>
+<rect x="148" y="522" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="173.0" y="533.5" class="pl" text-anchor="middle">consume</text>
+<rect x="148" y="542" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="170.0" y="553.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="310" y="440" width="130" height="124" rx="8" class="cell"/>
+<path d="M310,464 V448 Q310,440 318,440 H432 Q440,440 440,448 V464 Z" fill="#1b7fb3"/>
+<text x="319" y="456.5" class="mn">PADpBxp</text>
+<text x="432" y="456" class="rw" text-anchor="end">row 1</text>
+<text x="319" y="482" class="ln">A[6] + D[11]</text>
+<text x="319" y="497" class="ln">× B = <tspan class="lnb">−2325</tspan></text>
+<text x="319" y="512" class="ln">+ P</text>
+<rect x="318" y="522" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="343.0" y="533.5" class="pl" text-anchor="middle">consume</text>
+<rect x="318" y="542" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="340.0" y="553.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="480" y="440" width="130" height="124" rx="8" class="cell"/>
+<path d="M480,464 V448 Q480,440 488,440 H602 Q610,440 610,448 V464 Z" fill="#1c2f5e"/>
+<text x="489" y="456.5" class="mn">PADpBxp</text>
+<text x="602" y="456" class="rw" text-anchor="end">row 0</text>
+<text x="489" y="482" class="ln">A[4] + D[15]</text>
+<text x="489" y="497" class="ln">× B = <tspan class="lnb">3903</tspan></text>
+<text x="489" y="512" class="ln">+ P</text>
+<rect x="488" y="522" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="513.0" y="533.5" class="pl" text-anchor="middle">consume</text>
+<rect x="488" y="542" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="515.0" y="553.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="546" y="542" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="568.0" y="553.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="650" y="440" width="130" height="124" rx="8" class="cell"/>
+<path d="M650,464 V448 Q650,440 658,440 H772 Q780,440 780,448 V464 Z" fill="#37848f"/>
+<text x="659" y="456.5" class="mn">PADpBxp</text>
+<text x="772" y="456" class="rw" text-anchor="end">row 2</text>
+<text x="659" y="482" class="ln">A[2] + D[19]</text>
+<text x="659" y="497" class="ln">× B = <tspan class="lnb">−1097</tspan></text>
+<text x="659" y="512" class="ln">+ P</text>
+<rect x="658" y="522" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="683.0" y="533.5" class="pl" text-anchor="middle">consume</text>
+<rect x="658" y="542" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="685.0" y="553.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="716" y="542" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="738.0" y="553.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="820" y="440" width="130" height="124" rx="8" class="cell"/>
+<path d="M820,464 V448 Q820,440 828,440 H942 Q950,440 950,448 V464 Z" fill="#1b7fb3"/>
+<text x="829" y="456.5" class="mn">PADpBxp</text>
+<text x="942" y="456" class="rw" text-anchor="end">row 1</text>
+<text x="829" y="482" class="ln">A[14] + D[23]</text>
+<text x="829" y="497" class="ln">× B = <tspan class="lnb">−7886</tspan></text>
+<text x="829" y="512" class="ln">+ P</text>
+<rect x="828" y="522" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="853.0" y="533.5" class="pl" text-anchor="middle">consume</text>
+<rect x="828" y="542" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="855.0" y="553.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="886" y="542" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="908.0" y="553.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="990" y="440" width="130" height="124" rx="8" class="cell"/>
+<path d="M990,464 V448 Q990,440 998,440 H1112 Q1120,440 1120,448 V464 Z" fill="#1c2f5e"/>
+<text x="999" y="456.5" class="mn">PADpBxp</text>
+<text x="1112" y="456" class="rw" text-anchor="end">row 0</text>
+<text x="999" y="482" class="ln">A[1] + D[26]</text>
+<text x="999" y="497" class="ln">× B = <tspan class="lnb">−1108</tspan></text>
+<text x="999" y="512" class="ln">+ P</text>
+<rect x="998" y="522" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="1023.0" y="533.5" class="pl" text-anchor="middle">consume</text>
+<rect x="998" y="542" width="54" height="16" rx="8" fill="#0a6378"/>
+<text x="1025.0" y="553.5" class="pl" text-anchor="middle">load A·D</text>
+<rect x="1056" y="542" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="1078.0" y="553.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="1160" y="440" width="130" height="124" rx="8" class="cell"/>
+<path d="M1160,464 V448 Q1160,440 1168,440 H1282 Q1290,440 1290,448 V464 Z" fill="#37848f"/>
+<text x="1169" y="456.5" class="mn">PADpBxp</text>
+<text x="1282" y="456" class="rw" text-anchor="end">row 2</text>
+<text x="1169" y="482" class="ln">A[0] + D[15]</text>
+<text x="1169" y="497" class="ln">× B = <tspan class="lnb">−68</tspan></text>
+<text x="1169" y="512" class="ln">+ P</text>
+<rect x="1168" y="522" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="1193.0" y="533.5" class="pl" text-anchor="middle">consume</text>
+<rect x="1168" y="542" width="44" height="16" rx="8" fill="#7b4bc9"/>
+<text x="1190.0" y="553.5" class="pl" text-anchor="middle">bypass</text>
+<rect x="1330" y="440" width="130" height="124" rx="8" class="cell"/>
+<path d="M1330,464 V448 Q1330,440 1338,440 H1452 Q1460,440 1460,448 V464 Z" fill="#1b7fb3"/>
+<text x="1339" y="456.5" class="mn">PADpBxp</text>
+<text x="1452" y="456" class="rw" text-anchor="end">row 1</text>
+<text x="1339" y="482" class="ln">A[2] + D[31]</text>
+<text x="1339" y="497" class="ln">× B = <tspan class="lnb">−251</tspan></text>
+<text x="1339" y="512" class="ln">+ P</text>
+<rect x="1338" y="522" width="50" height="16" rx="8" fill="#1b7fb3"/>
+<text x="1363.0" y="533.5" class="pl" text-anchor="middle">consume</text>
+<rect x="1392" y="522" width="50" height="16" rx="8" fill="#1c2f5e"/>
+<text x="1417.0" y="533.5" class="pl" text-anchor="middle">produce</text>
+<rect x="24" y="578" width="1472" height="170" rx="10" class="card"/>
+<text x="42" y="606" class="pt">How to read it<tspan class="sd" dx="10">every cell is the instruction the tile issues in that clock, taken from an RTL simulation; the pattern repeats every three clocks</tspan></text>
+<text x="42" y="632" class="nb">One stage</text>
+<text x="134" y="632" class="tx">All eight tiles are columns of one 48-tap filter: 24 products in</text>
+<text x="134" y="648" class="tx">8 × 3 cells. Every tile consumes in every clock and tiles 0–6</text>
+<text x="134" y="664" class="tx">pass the sample on.</text>
+<text x="42" y="688" class="nb">Loads</text>
+<text x="134" y="688" class="tx">A tile loads only some of the three input phases (cells without</text>
+<text x="134" y="704" class="tx">load A·D skip one). Loading 2 of 3 samples makes the 32-deep</text>
+<text x="134" y="720" class="tx">lines reach 48 samples back, 1 of 3 reaches 96.</text>
+<text x="530" y="632" class="nb">Stepped sum</text>
+<text x="622" y="632" class="tx">One output is a single sum that walks through all columns.</text>
+<text x="622" y="648" class="tx">Tile 0 starts it with RADpBx; each next tile takes it from PCIN</text>
+<text x="622" y="664" class="tx">with IADpBxp and adds two more products with PADpBxp.</text>
+<text x="530" y="688" class="nb">Hand-over</text>
+<text x="622" y="688" class="tx">A tile works three clocks on an output, so all hand-overs fall</text>
+<text x="622" y="704" class="tx">into one phase (the row with the PCIN arrows) and eight outputs</text>
+<text x="622" y="720" class="tx">are in work at once, one per tile.</text>
+<text x="1010" y="632" class="nb">Produce</text>
+<text x="1102" y="632" class="tx">Row 1 of tile 7 adds the last product, 23 clocks after tile 0</text>
+<text x="1102" y="648" class="tx">started the sum. The result is valid at the output 6 clocks</text>
+<text x="1102" y="664" class="tx">later, which is the same phase two periods on.</text>
+<text x="1010" y="688" class="nb">Skew</text>
+<text x="1102" y="688" class="tx">A tile issues the row its left neighbour issued one clock</text>
+<text x="1102" y="704" class="tx">earlier: follow one colour down the diagonal.</text>
+</svg>

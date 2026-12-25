@@ -1,22 +1,24 @@
+`default_nettype none
 module axis_shrink #(
     parameter WIDTH = 8,
     parameter SHRINK = 2
 )(
-  input                            clk,
-  input                            rst,
+  input wire                       clk,
+  input wire                       rst,
 
-  input [WIDTH-1:0]                s_rx_tdata,
-  input                            s_rx_tvalid,
-  output                           s_rx_tready,
+  input wire [WIDTH-1:0]           s_rx_tdata,
+  input wire                       s_rx_tvalid,
+  output wire                      s_rx_tready,
 
-  output [WIDTH / SHRINK-1:0]      m_tx_tdata,
-  output                           m_tx_tvalid,
-  input                            m_tx_tready
+  output wire [WIDTH / SHRINK-1:0] m_tx_tdata,
+  output wire                      m_tx_tvalid,
+  input wire                       m_tx_tready
 );
 
 assign m_tx_tvalid = s_rx_tvalid;
 localparam LOW_WIDTH     = WIDTH / SHRINK;
-localparam EXP_REG_WIDTH = $clog2(SHRINK);
+// at least one state bit: $clog2(1) = 0 would give a zero-width register
+localparam EXP_REG_WIDTH = (SHRINK > 1) ? $clog2(SHRINK) : 1;
 
 reg [EXP_REG_WIDTH - 1:0] state;
 
@@ -42,3 +44,5 @@ end
 endgenerate
 
 endmodule
+
+`default_nettype wire

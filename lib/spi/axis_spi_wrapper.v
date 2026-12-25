@@ -3,6 +3,7 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module axis_spi_wrapper #(
     parameter DATA_WIDTH = 32,
     parameter WR_ONLY = 0,
@@ -12,24 +13,24 @@ module axis_spi_wrapper #(
     parameter DATA_WIDTH_F = (DATA_WIDTH == 0) ? 32 : DATA_WIDTH,
     parameter INVALID_DATA = 32'hcccccccc
 )(
-    input                       clk,
-    input                       rst,
+    input wire                  clk,
+    input wire                  rst,
 
-    input [31:0]                axis_tx_data,
-    input                       axis_tx_valid,
-    output                      axis_tx_ready,
+    input wire [31:0]           axis_tx_data,
+    input wire                  axis_tx_valid,
+    output wire                 axis_tx_ready,
 
-    output [31:0]               axis_rx_data,
-    output                      axis_rx_valid,
-    input                       axis_rx_ready,
+    output wire [31:0]          axis_rx_data,
+    output wire                 axis_rx_valid,
+    input wire                  axis_rx_ready,
 
-    output                      spi_mosi,
-    input                       spi_miso,
-    output                      spi_sclk,
-    output                      spi_sen,
+    output wire                 spi_mosi,
+    input wire                  spi_miso,
+    output wire                 spi_sclk,
+    output wire                 spi_sen,
 
-    output                      spi_interrupt_valid,
-    input                       spi_interrupt_ready
+    output wire                 spi_interrupt_valid,
+    input wire                  spi_interrupt_ready
 );
 
 localparam DATA_BITS = $clog2(DATA_WIDTH);
@@ -126,3 +127,5 @@ end
 endgenerate
 
 endmodule
+
+`default_nettype wire

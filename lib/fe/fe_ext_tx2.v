@@ -4,6 +4,7 @@
 //
 // USDR PROJECT
 //
+`default_nettype none
 module fe_ext_tx2 #(
     parameter TIMESTAMP_BITS = 48,
     parameter RAM_ADDR_WIDTH = 18,
@@ -29,58 +30,59 @@ module fe_ext_tx2 #(
     parameter ID_WIDTH = DAC_CMD_WIDTH + DATA_BITS + 1,
     parameter BUFFER = 1'b1,
     parameter ULTRA_SCALE = 1'b0,
-    parameter EXTRA_DESC_BUFFER = 1'b1
+    parameter EXTRA_DESC_BUFFER = 1'b1,
+    parameter COMPLEX_MODE_ONLY = 1'b1
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input rst_fe,
+    input wire rst_fe,
 
     // Burst processed and is ready to be reused (clocked @m_fedma_clk)
-    output                                  m_proc_idx_valid,
-    input                                   m_proc_idx_ready,
+    output wire                             m_proc_idx_valid,
+    input wire                              m_proc_idx_ready,
 
-    output                                  s_descr_ready,
-    input                                   s_descr_valid,
-    input  [FE_DESCR_WIDTH-1:0]             s_descr_data,
+    output wire                             s_descr_ready,
+    input wire                              s_descr_valid,
+    input wire  [FE_DESCR_WIDTH-1:0]        s_descr_data,
 
     // CC-stat
-    input                                   m_fedma_clk,
-    input                                   m_fedma_rst,
-    output [TIMESTAMP_BITS - 1:0]           m_fedma_ts,         //Current TS to discard old buffer requests
-    output [RAM_ADDR_WIDTH:RAM_CHECK_BIT]   m_fedma_ram_addr,   //Determines availability of RAM
+    input wire                              m_fedma_clk,
+    input wire                              m_fedma_rst,
+    output wire [TIMESTAMP_BITS - 1:0]      m_fedma_ts,         //Current TS to discard old buffer requests
+    output wire [RAM_ADDR_WIDTH:RAM_CHECK_BIT] m_fedma_ram_addr,   //Determines availability of RAM
 
 
     // Configurations
-    input [1:0]                             cfg_mute,
-    input                                   cfg_swap,
-    input [1:0]                             cfg_format,
+    input wire [1:0]                        cfg_mute,
+    input wire                              cfg_swap,
+    input wire [1:0]                        cfg_format,
 
-    output                                  sig_underrun,
+    output wire                             sig_underrun,
 
     // FIFO RB interface
-    output     [RAM_ADDR_WIDTH-1:DATA_BITS] m_fifo_araddr,
-    output                                  m_fifo_arvalid,
-    input                                   m_fifo_arready,
-    output     [ID_WIDTH-1:0]               m_fifo_arid,
+    output wire [RAM_ADDR_WIDTH-1:DATA_BITS] m_fifo_araddr,
+    output wire                             m_fifo_arvalid,
+    input wire                              m_fifo_arready,
+    output wire     [ID_WIDTH-1:0]          m_fifo_arid,
 
-    input      [DATA_WIDTH-1:0]             m_fifo_rdata,
-    input                                   m_fifo_rvalid,
-    input      [ID_WIDTH-1:0]               m_fifo_rid,
-    output                                  m_fifo_rready,
+    input wire [DATA_WIDTH-1:0]             m_fifo_rdata,
+    input wire                              m_fifo_rvalid,
+    input wire [ID_WIDTH-1:0]               m_fifo_rid,
+    output wire                             m_fifo_rready,
 
     // Clocked at m_fedma_clk
-    input [31:0] s_fe_cmd_data,
-    input        s_fe_cmd_valid,
-    output       s_fe_cmd_ready,
+    input wire [31:0] s_fe_cmd_data,
+    input wire   s_fe_cmd_valid,
+    output wire  s_fe_cmd_ready,
 
     // DATA to DACs
-    output [TIMESTAMP_BITS - 1:0]  dac_time,
-    output [DATA_WIDTH-1:0]        dac_data,
-    output                         dac_valid,
-    output                         dac_frame,  // LFMC clock
-    input                          dac_ready,
-    input                          dac_sync    // crossing from 0->1 resets TX timer
+    output wire [TIMESTAMP_BITS - 1:0] dac_time,
+    output wire [DATA_WIDTH-1:0]   dac_data,
+    output wire                    dac_valid,
+    output wire                    dac_frame,  // LFMC clock
+    input wire                     dac_ready,
+    input wire                     dac_sync    // crossing from 0->1 resets TX timer
 );
 
 `include "axi_helpers.vh"
@@ -277,6 +279,7 @@ localparam CHAN_STAGES = $clog2(RAW_CHANS);
 reg [RAW_CHANS * CHAN_STAGES - 1:0]   cfg_shuffle;
 reg [RAW_CHANS - 1:0]                 cfg_emute;
 reg                                   cfg_fmt12;
+reg                                   cfg_fmt16x3;
 reg [CHAN_STAGES - 1:0]               cfg_expand;
 
 always @(posedge clk) begin
@@ -287,7 +290,8 @@ always @(posedge clk) begin
         end
 
         FE_CMD_FMT12: begin
-            cfg_fmt12 <= fe_cmd_route_data[0];
+            cfg_fmt12   <= fe_cmd_route_data[0];
+            cfg_fmt16x3 <= fe_cmd_route_data[1];
         end
 
         FE_CMD_MUTE: begin
@@ -353,12 +357,14 @@ axis_opt_pipeline #(
 data_unpacker2 #(
     .DATA_WIDTH(SAMP_WIDTH),
     .CH_COUNT(RAW_CHANS),
-    .TAG_WIDTH(DAC_CMD_WIDTH)
+    .TAG_WIDTH(DAC_CMD_WIDTH),
+    .COMPACT_3X16(1)
 ) data_unpacker2 (
   .rst(rst),
   .clk(clk),
 
   .cfg_mode_12(cfg_fmt12),
+  .cfg_mode_3x16(cfg_fmt16x3),
 
   `AXIS_RVDLT_PORT_CONN(s_in_, rbbuff_),
    .s_in_lbcnt(rbbuff_rlbcnt),
@@ -374,7 +380,8 @@ data_unpacker2 #(
 data_expander #(
     .DATA_WIDTH(SAMP_WIDTH),
     .CH_COUNT(RAW_CHANS),
-    .TAG_WIDTH(DAC_CMD_WIDTH)
+    .TAG_WIDTH(DAC_CMD_WIDTH),
+    .SKIP_LOW_BITS(COMPLEX_MODE_ONLY ? 1 : 0)
 ) data_expander (
   .rst(rst),
   .clk(clk),
@@ -392,7 +399,7 @@ data_expander #(
 );
 
 
-data_shuffle #(.DATA_WIDTH(SAMP_WIDTH), .CH_COUNT(RAW_CHANS), .STAGE_PIPELINE(8'b10101010), .TAG_WIDTH(DAC_CMD_WIDTH)) data_shuffle (
+data_shuffle2 #(.DATA_WIDTH(SAMP_WIDTH), .CH_COUNT(RAW_CHANS), .STAGE_PIPELINE(8'b10101010), .TAG_WIDTH(DAC_CMD_WIDTH)) data_shuffle2 (
   .rst(rst),
   .clk(clk),
 
@@ -466,3 +473,5 @@ data_txsync_out #(
 
 
 endmodule
+
+`default_nettype wire

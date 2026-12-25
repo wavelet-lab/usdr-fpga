@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module event_router #(
     parameter COUNT_BITS = 4,
     parameter OCOUNT_BITS = COUNT_BITS,
@@ -14,23 +15,23 @@ module event_router #(
     parameter PIPELINE = 1,
     parameter ULTRA_SCALE = 0
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
-    input [31:0]                          s_cer_data,
-    input                                 s_cer_valid,
-    output                                s_cer_ready,
+    input wire [31:0]                     s_cer_data,
+    input wire                            s_cer_valid,
+    output wire                           s_cer_ready,
 
     // Event source
-    input [COUNT_BITS - 1:0]              s_evno_data,
-    input                                 s_evno_valid,
-    output                                s_evno_ready,
+    input wire [COUNT_BITS - 1:0]         s_evno_data,
+    input wire                            s_evno_valid,
+    output wire                           s_evno_ready,
 
     // Disptch 
-    output [DISP_COUNT * COUNT_BITS - 1:0]                mn_evno_data,
-    output [DISP_COUNT * (OCOUNT_BITS + USER_BITS) - 1:0] mn_evno_user,
-    output [DISP_COUNT - 1:0]                             mn_evno_valid,
-    input [DISP_COUNT - 1:0]                              mn_evno_ready
+    output wire [DISP_COUNT * COUNT_BITS - 1:0]           mn_evno_data,
+    output wire [DISP_COUNT * (OCOUNT_BITS + USER_BITS) - 1:0] mn_evno_user,
+    output wire [DISP_COUNT - 1:0]                        mn_evno_valid,
+    input wire [DISP_COUNT - 1:0]                         mn_evno_ready
 );
 
 // event => user:{orig_event, user_data} data:{mmaped_event}
@@ -85,3 +86,4 @@ endgenerate
 
 endmodule
 
+`default_nettype wire

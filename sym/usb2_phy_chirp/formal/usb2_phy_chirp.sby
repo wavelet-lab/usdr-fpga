@@ -1,0 +1,118 @@
+# SymbiYosys flow for usb2_phy_chirp (ULPI link + USB 2.0 chirp FSM)
+#   ./run_formal.sh                       # default task set
+#   sby -f usb2_phy_chirp.sby prove_a     # one task
+#
+# Tasks (property groups: see fv_usb2_phy_chirp.sv):
+#   bmc       A B C D G, depth 20, timers cut (any timer value any cycle)
+#   prove_a   A  ULPI link protocol            (rIC3, timers cut)
+#   prove_b   B  register write integrity      (rIC3, timers cut)
+#   prove_c   C  TX packet integrity           (k-induction + helper invariants, timers cut)
+#   prove_d   D  RX stream vs. reference       (k-induction + helper invariants, timers cut)
+#   prove_g   G  PHY mode consistency          (rIC3, timers cut)
+#   prove_e   E  HS only after K-J-K-J-K-J     (k-induction + helpers, real timers)
+#   prove_f   F  reset / chirp / suspend timing (k-induction + helpers, real timers)
+#   bmc_old, prove_d_old   bmc / D with RX_HOLD_LAST = 0 (old RX: token /
+#             handshake beat at the last byte, no error)
+#   cover     reachability: FS rollback, TXCMD collision then a good DATA
+#             packet, register write abort + retry, TX abort + next packet,
+#             RX DATA ok / error, token, handshake, FS FFh abort (depth 40)
+#   cover_hs  HS idle, resume back to HS, HS underrun with inverted CRC.
+#             Needs > 40 cycles (init, reset, chirp, 3 K-J); not in the
+#             default run (slow), see run_formal.sh
+
+[tasks]
+bmc        bmc   cut
+prove_a    prove cut ck_a ic3
+prove_b    prove cut ck_b ic3
+prove_c    prove cut ck_c kind
+prove_d    prove cut ck_d kind
+prove_g    prove cut ck_g ic3
+prove_e    prove ck_e kind
+prove_f    prove ck_f kind
+bmc_old    bmc   cut old
+prove_d_old prove cut ck_d kind old
+cover      cover cut ck_cover c40
+cover_hs   cover cut ck_cover hs
+
+[options]
+bmc:   mode bmc
+bmc:   depth 20
+prove: mode prove
+kind:  depth 4
+cover: mode cover
+c40:   depth 40
+hs:    depth 70
+
+[engines]
+bmc:   smtbmc bitwuzla
+cover: smtbmc bitwuzla
+ic3:   aiger rIC3
+kind:  smtbmc bitwuzla
+
+[script]
+read_verilog -formal usb_crc16_8_invr.v usb_crc5_11_inv.v usb2_phy_chirp.v
+read_verilog -formal -sv fv_usb2_phy_chirp.sv
+bmc:      chparam -set CHECK 16'h004f fv_usb2_phy_chirp
+ck_a:     chparam -set CHECK 16'h0001 fv_usb2_phy_chirp
+ck_b:     chparam -set CHECK 16'h0002 fv_usb2_phy_chirp
+ck_c:     chparam -set CHECK 16'h0204 fv_usb2_phy_chirp
+ck_d:     chparam -set CHECK 16'h0108 fv_usb2_phy_chirp
+ck_g:     chparam -set CHECK 16'h0040 fv_usb2_phy_chirp
+ck_e:     chparam -set CHECK 16'h0410 fv_usb2_phy_chirp
+ck_f:     chparam -set CHECK 16'h0420 fv_usb2_phy_chirp
+ck_cover: chparam -set CHECK 16'h0080 fv_usb2_phy_chirp
+hs:       chparam -set COVER_HS 1 fv_usb2_phy_chirp
+old:      chparam -set HOLD_LAST 0 fv_usb2_phy_chirp
+prep -top fv_usb2_phy_chirp
+flatten
+connect -nounset -set p_state  dut.state
+connect -nounset -set p_fsm    dut.phyctrl_state
+connect -nounset -set p_cv     dut.phy_ctrl_valid
+connect -nounset -set p_cr     dut.phy_ctrl_ready
+connect -nounset -set p_ca     dut.phy_ctrl_reg_addr
+connect -nounset -set p_cd     dut.phy_ctrl_reg_data
+connect -nounset -set p_chirp  dut.usb_out_chirp_valid
+connect -nounset -set p_ls     dut.utmi_linestate
+connect -nounset -set p_rxact      dut.utmi_rxactive
+connect -nounset -set p_rxact_prev dut.utmi_rxactive_prev
+connect -nounset -set p_rxerr      dut.utmi_rxerror
+connect -nounset -set p_inv        dut.usb_in_valid_p
+connect -nounset -set p_ind        dut.usb_in_data_p
+connect -nounset -set p_vt         dut.valid_transaction
+connect -nounset -set p_errseen    dut.rx_err_seen
+connect -nounset -set p_nok        dut.crc16_nok
+connect -nounset -set p_d1         dut.usb_in_data_1
+connect -nounset -set p_d2         dut.usb_in_data_2
+connect -nounset -set p_d3         dut.usb_in_data_3
+connect -nounset -set p_ps         dut.rx_ps
+connect -nounset -set p_bpos       dut.bytepos
+connect -nounset -set p_crc16      dut.crc16_data
+connect -nounset -set p_hold       dut.rx_hold
+connect -nounset -set p_hlen       dut.rx_hold_len
+connect -nounset -set p_txreg      dut.tx_reg
+connect -nounset -set p_txacc      dut.tx_acc
+connect -nounset -set p_txerr      dut.phy_usb_out_txerror
+connect -nounset -set p_flush      dut.usb_out_flush_active
+connect -nounset -set p_ocrc       dut.out_crc16_data
+connect -nounset -set p_dt         dut.dt_state
+connect -nounset -set p_txhs       dut.tx_hs
+connect -nounset -set p_t0         dut.T0_value
+connect -nounset -set p_t0r        dut.T0_reset
+connect -nounset -set p_t0a        dut.T0_active
+connect -nounset -set p_t0s        dut.T0_state
+connect -nounset -set p_t1         dut.T1_value
+connect -nounset -set p_t1r        dut.T1_reset
+connect -nounset -set p_t1a        dut.T1_active
+connect -nounset -set p_kj         dut.chirp_kj_cnt
+# timers abstracted: T0 / T1 take any value in any cycle
+cut: cutpoint w:dut.T0_value w:dut.T1_value
+opt_clean
+prove: techmap -map +/techmap.v t:$shiftx
+prove: setundef -anyseq
+
+[files]
+../../../lib/usb/usb2_phy_chirp.v
+../../../lib/usb/usb_crc16_8_invr.v
+../../../lib/usb/usb_crc5_11_inv.v
+../../../lib/usb/usb_enums.vh
+fv_usb2_phy_chirp.sv

@@ -1,73 +1,166 @@
-// USB2 ULPI PHY with embedded Chirp & wakeup fsm
-// crc5 and crc16 is checked here
+// SPDX-License-Identifier: CERN-OHL-P
+//
+// Copyright 2022-2024 Wavelet Lab
+//
+// USDR PROJECT
+// CLEAN
+//
+// USB 2.0 device link layer for a ULPI PHY: ULPI link protocol, PHY
+// initialization, USB bus reset / high-speed detection handshake (chirp),
+// suspend / resume, and the packet layer (PID check, token CRC5 and address
+// filter, DATA CRC16 check and generation).
+//
+// Clock and reset: everything runs on phy_clk, the 60 MHz ULPI clock (all
+// USB timings below are counted in phy_clk cycles). reset is synchronous,
+// active high.
+//
+// ULPI (phy_*): 8-bit SDR interface, phy_doe = ~phy_dir drives the bus
+// buffer. Used commands: TXCMD Transmit { 01b, 00b, PID[3:0] }, NOPID
+// transmit 40h for the chirp, register write { 10b, addr }; register reads
+// are not used. Line state, RxActive / RxError and HostDisconnect come only
+// from RXCMDs. The link follows the ULPI 1.1 bus rules:
+//  - turnaround cycles (dir change) are ignored;
+//  - the PHY may take the bus (dir) before it accepts a TXCMD (nxt): the
+//    TXCMD stays on the bus and is retried once dir falls;
+//  - if the PHY takes the bus after it accepted a TXCMD, or an RX packet
+//    starts, the transfer is aborted. Register writes and the chirp are
+//    retried, an OUT packet is dropped (see usb_out_* below).
+//
+// PHY initialization (after reset), Function Control (04h) values:
+//   60h  Reset | SuspendM, wait until the PHY releases dir
+//   OTG Control (0Ah) = 00h
+//   45h  FS: XcvrSelect FS, TermSelect, OpMode normal  -> FS idle
+//
+// Bus reset and HS detection handshake, timers in phy_clk cycles:
+//   FS idle: SE0 for 4.3 us (256 cycles) is a bus reset (stat_usb_reset).
+//   cfg_usb2_en = 0: stay FS; when SE0 ends write 45h, back to FS idle.
+//   cfg_usb2_en = 1:
+//     54h  XcvrSelect HS, TermSelect, OpMode 10 (chirp); the device chirp K
+//          (NOPID transmit of 00h) lasts 1.09 ms (T_UCH >= 1 ms)
+//     wait for the host chirp K-J-K-J-K-J, each K / J at least 4.3 us
+//          (T_FILT), all within 1.09 ms after the device chirp (T_WTFS)
+//     40h  HS, OpMode normal, after the third J; HS idle when the PHY
+//          reports squelch (stat_usb_hs)
+//     no / bad host chirp: 45h, wait 4.3 us and for J, back to FS idle.
+//   HS idle: idle bus for 3.0 ms (T_WTREV): squelch and no RxActive (a ULPI
+//     PHY may report an HS packet only by RxActive, with squelch in every
+//     RXCMD) -> 45h, after 273 us (T_WTRSTHS)
+//     SE0 is a new bus reset (chirp again), J is suspend. Disabled when SYM
+//     is defined (simulation without an idle bus model).
+//   FS idle: J for 3.0 ms is suspend.
+//   Suspend: 55h (FS, OpMode 10). SuspendM stays 1, the PHY is not put in
+//     low power mode. SE0 for 4.3 us is a bus reset. K (resume) followed by
+//     SE0 (EOP) writes 40h / 45h and returns to HS / FS idle as before
+//     suspend. Remote wakeup is not supported.
+//
+// Configuration:
+//   cfg_usb2_en   allow high speed: sampled at each bus reset
+//   cfg_usb_addr  device address for the token filter (NO_ADDR_CHECK = 1:
+//                 tokens for any address are delivered)
+//
+// Status:
+//   stat_phy_ready     in HS or FS idle: packets can be sent
+//   stat_usb_hs        in HS idle
+//   stat_usb_reset     1 from reset until the end of the first bus reset,
+//                      then during every bus reset until the speed is settled
+//                      (the upper layer clears its address / configuration)
+//   host_disconnected  HostDisconnect from the last RXCMD (1 after reset)
+//   debug_state        { rx_ps[2:0], state[2:0] (link), phyctrl_state[3:0] }
+//
+// RX (axis_usb_rx_*): valid / last / error only, no ready: every beat must
+// be taken. Packets from the host:
+//   OUT, IN, SETUP, PING  one beat { ENDP[3:0], PID[3:0] }, only with a good
+//                         CRC5 and for cfg_usb_addr. Others are dropped and
+//                         also block the DATA / handshake that follows.
+//                         Error: RxError during the packet or bytes after the
+//                         token (the DATA / handshake that follows is blocked).
+//   DATA0/1/2, MDATA      { 4'h0, PID[3:0] }, then the payload bytes, without
+//                         the CRC16; error on the last beat: bad CRC16 or
+//                         RxError during the packet. Only after a token that
+//                         passed the filter. Zero-length: just the PID beat.
+//   ACK, NAK, STALL, NYET one beat { 4'h0, PID[3:0] }, after a token that
+//                         passed the filter. Error: RxError during the packet
+//                         or bytes after the PID.
+//   RX_HOLD_LAST = 1: every last beat comes at the end of the packet (RxActive
+//   low), so its error covers the whole packet, EOP included. Token / handshake
+//   beats are held from their last byte and given in the cycle the end of the
+//   packet is seen (no added latency, axis_usb_rx_valid / _error are
+//   combinational there). Upper layer: a beat with last and error is a packet
+//   to be ignored.
+//   RX_HOLD_LAST = 0 (old behaviour): token / handshake beats are given at
+//   their last byte, error always 0: RxError and extra bytes are not seen.
+//   SOF, PID check error, SPLIT / PRE / ERR: dropped
+//
+// TX (usb_out_*): AXI-Stream, one packet from the PID byte to usb_out_last.
+// Only PID[3:0] of the first byte is used, the PHY builds the PID byte. For
+// DATA PIDs send PID + payload only: the CRC16 is appended here. A packet
+// starts only when stat_phy_ready, no register write or chirp is pending.
+//   usb_out_txerror  (on the last byte) the packet ends with an error:
+//                    HS DATA: inverted CRC16; FS: FFh abort (stp + FFh,
+//                    bit stuffing error), no CRC. HS non-DATA packets cannot
+//                    signal an error, they end normally.
+//   underrun         usb_out_valid low while the PHY takes a byte: the packet
+//                    ends at once with an error as above, the rest is flushed
+//   PHY abort        dir after the TXCMD was accepted: the packet is dropped
+//                    and the rest is flushed
+// Flushing: usb_out_ready = 1 and the bytes are discarded up to usb_out_last.
+// The HS / FS error signalling follows the mode at the start of the packet.
+//
+// USB packets (bits):
+//   OUT, IN, SETUP, PING  PID 8, ADDR 7, ENDP 4, CRC5 5
+//   SOF                   PID 8, frame number 11, CRC5 5
+//   DATA                  PID 8, DATA 0-1024 bytes, CRC16 16
+//   ACK, NAK, STALL, NYET PID 8
+//
+// Verification: testbench and formal harness in sym/usb2_phy_chirp.
 
-
-// OUT, IN, SETUP, and PING token packets
-// PID 	ADDR 	ENDP 	CRC5
-//   8     7       4       5 	
-//
-// SOF
-// PID 	Frame number 	CRC5
-//   8            11       5
-//
-// DATA
-// PID 	DATA 	CRC16 
-//   8  0–8192     16
-//
-// ACK, NACK, STALL, NYET
-// PID  
-//   8
-
-//
-//
-//  first pcket
-//  [7:4]  active endpoint
-//  [3:0]  PID
-//
-// 
-
+`default_nettype none
 module usb2_phy_chirp #(
-  parameter NO_ADDR_CHECK = 1'b0
+  parameter NO_ADDR_CHECK = 1'b0,
+  // 1: token / handshake beat held to the end of the packet, error = RxError
+  //    during the packet or extra bytes; 0: old behaviour, given at the last
+  //    byte without error (see RX above)
+  parameter RX_HOLD_LAST  = 1'b1
 )(
     // PHY
-    input            phy_clk,
+    input wire       phy_clk,
 
     output reg [7:0] phy_do,
-    input      [7:0] phy_di,
-    output           phy_doe,
+    input wire [7:0] phy_di,
+    output wire      phy_doe,
 
-    input            phy_dir,
-    input            phy_nxt,
+    input wire       phy_dir,
+    input wire       phy_nxt,
     output reg       phy_stp,
 
     // Control iface
-    input            reset,
+    input wire       reset,
 
     // Streaming IN (AXI stream)
     output reg [7:0] axis_usb_rx_data,
-    output reg       axis_usb_rx_valid,
+    output wire      axis_usb_rx_valid,
     output reg       axis_usb_rx_last,
-    output reg       axis_usb_rx_error,
+    output wire      axis_usb_rx_error,
 
     // Streaming OUT (AXI stream)
-    input [7:0]      usb_out_data,
-    input            usb_out_valid,
-    input            usb_out_txerror, //TX error sampled on the LAST byte
-    input            usb_out_last,
-    output           usb_out_ready,
+    input wire [7:0] usb_out_data,
+    input wire       usb_out_valid,
+    input wire       usb_out_txerror, //TX error sampled on the LAST byte
+    input wire       usb_out_last,
+    output wire      usb_out_ready,
 
     // Configuration
-    input            cfg_usb2_en,
-    input [6:0]      cfg_usb_addr,
+    input wire       cfg_usb2_en,
+    input wire [6:0] cfg_usb_addr,
 
     // Status
-    output           stat_usb_hs,        // Entered HS mode succesfully
-    output           stat_phy_ready,     // All initializations are done, phy is ready
-    output           stat_usb_reset,
+    output wire      stat_usb_hs,        // Entered HS mode succesfully
+    output wire      stat_phy_ready,     // All initializations are done, phy is ready
+    output wire      stat_usb_reset,
 
-    output           host_disconnected,
+    output wire      host_disconnected,
 
-    output [9:0] debug_state
+    output wire [9:0] debug_state
 );
 
 // phy_dir: 1 - PHY sends data, 0 - PHY recives data
@@ -271,6 +364,8 @@ ila_1 ila_1(
 );
 */
 
+reg       utmi_rxactive;
+
 always @(posedge phy_clk) begin
   if (reset) begin
     phyctrl_state       <= STCHIRP_RESET;
@@ -301,7 +396,9 @@ always @(posedge phy_clk) begin
     end
 
     STCHIRP_RESET_WAIT: begin
-      if (phy_dir_prev == 1'b1 && phy_dir == 1'b0) begin
+      // PHY holds dir high while it resets; ignore dir bursts (RXCMDs) that
+      // happen before the reset write itself has completed
+      if (phy_ctrl_valid == 0 && phy_dir_prev == 1'b1 && phy_dir == 1'b0) begin
         phyctrl_state     <= STCHIRP_OTG_CLEAR;
         T1_reset          <= 1'b1;
         T1_active         <= 1'b1;
@@ -345,7 +442,7 @@ always @(posedge phy_clk) begin
           T0_active         <= 1'b0;
 
           phyctrl_state     <= STCHIRP_USB_RESET;
-        end else if (!T0_state && T0_to_idle3ms) begin
+        end else if (!T0_state && T0_to_idle3ms && !phy_ctrl_valid) begin
           //Suspend sequence detected
           T0_reset          <= 1'b1;
           T0_active         <= 1'b0;
@@ -364,8 +461,16 @@ always @(posedge phy_clk) begin
       usb2_reset      <= 1'b1;
 
       if (utmi_linestate != LS_SE0) begin
-        phyctrl_state     <= STCHIRP_FS_IDLE;
-        usb2_reset        <= 1'b0;
+        // Reset over without a chirp (cfg_usb2_en = 0 or SE0 glitch): back
+        // to FS. Rewrite Function Control: coming from STCHIRP_SUSPENDED it
+        // still holds ULPI_PERPH_FS_RESUME (OpMode 10, no NRZI / bit stuffing)
+        if (phy_ctrl_valid == 0) begin
+          phy_ctrl_reg_data <= ULPI_PERPH_FS;
+          phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
+          phy_ctrl_valid    <= 1'b1;
+          phyctrl_state     <= STCHIRP_FS_IDLE;
+          usb2_reset        <= 1'b0;
+        end
       end else if (cfg_usb2_en && (phy_ctrl_valid == 0)) begin
         phy_ctrl_reg_data <= ULPI_PERPH_CHIRP;
         phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
@@ -390,15 +495,19 @@ always @(posedge phy_clk) begin
 
     STCHIRP_FS_WAIT_K: begin
       if (T0_to_wtfs) begin
-        phy_ctrl_reg_data <= ULPI_PERPH_FS;
-        phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
-        phy_ctrl_valid    <= 1'b1;
-        phyctrl_state     <= STCHIRP_ROLLBACK_FS;
-        T0_reset          <= 1'b1;
-        T0_active         <= 1'b1;
-      end
-
-      if (utmi_linestate == LS_K) begin
+        // No downstream chirp within T_WTFS: revert to full speed. The K / J
+        // filter stops (no stale T1 if the write has to wait)
+        T1_reset          <= 1'b1;
+        T1_active         <= 1'b0;
+        if (!phy_ctrl_valid) begin
+          phy_ctrl_reg_data <= ULPI_PERPH_FS;
+          phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
+          phy_ctrl_valid    <= 1'b1;
+          phyctrl_state     <= STCHIRP_ROLLBACK_FS;
+          T0_reset          <= 1'b1;
+          T0_active         <= 1'b1;
+        end
+      end else if (utmi_linestate == LS_K) begin
         if (!T1_active) begin
           T1_reset          <= 1'b1;
           T1_active         <= 1'b1;
@@ -416,19 +525,21 @@ always @(posedge phy_clk) begin
 
     STCHIRP_FS_WAIT_J: begin
       if (T0_to_wtfs) begin
-        phy_ctrl_reg_data <= ULPI_PERPH_FS;
-        phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
-        phy_ctrl_valid    <= 1'b1;
-        phyctrl_state     <= STCHIRP_ROLLBACK_FS;
-        T0_reset          <= 1'b1;
-        T0_active         <= 1'b1;
-      end
-
-      if (utmi_linestate == LS_J) begin
+        T1_reset          <= 1'b1;
+        T1_active         <= 1'b0;
+        if (!phy_ctrl_valid) begin
+          phy_ctrl_reg_data <= ULPI_PERPH_FS;
+          phy_ctrl_reg_addr <= REG_ULPI_FUNCTION;
+          phy_ctrl_valid    <= 1'b1;
+          phyctrl_state     <= STCHIRP_ROLLBACK_FS;
+          T0_reset          <= 1'b1;
+          T0_active         <= 1'b1;
+        end
+      end else if (utmi_linestate == LS_J) begin
         if (!T1_active) begin
           T1_reset          <= 1'b1;
           T1_active         <= 1'b1;
-        end else if (T1_to_filt) begin
+        end else if (T1_to_filt && !(chirp_kj_cnt == 2'd2 && phy_ctrl_valid)) begin
           T1_reset          <= 1'b1;
           T1_active         <= 1'b0;
 
@@ -463,7 +574,7 @@ always @(posedge phy_clk) begin
 
 
     STCHIRP_HS_IDLE: begin
-      if (utmi_linestate == LS_SQUELCH) begin
+      if (utmi_linestate == LS_SQUELCH && !utmi_rxactive) begin
         if (!T0_active) begin
           T0_reset          <= 1'b1;
           T0_active         <= 1'b1;
@@ -471,7 +582,7 @@ always @(posedge phy_clk) begin
 `ifdef SYM
                0 &&
 `endif
-                    T0_to_wtrev) begin
+                    T0_to_wtrev && !phy_ctrl_valid) begin
           T0_reset          <= 1'b1;
           T0_active         <= 1'b1;
 
@@ -488,7 +599,7 @@ always @(posedge phy_clk) begin
     end
 
     STCHIRP_HS_CHECK_SUSP: begin
-      if (T0_to_wtrsths) begin
+      if (T0_to_wtrsths && !phy_ctrl_valid) begin
         T0_reset          <= 1'b1;
         T0_active         <= 1'b0;
       
@@ -538,7 +649,7 @@ always @(posedge phy_clk) begin
     end
 
     STCHIRP_RESUME: begin
-      if (utmi_linestate == LS_SE0) begin
+      if (utmi_linestate == LS_SE0 && !phy_ctrl_valid) begin
           phyctrl_state     <= (usb2_highspeed) ? STCHIRP_HS_IDLE : STCHIRP_FS_IDLE;
 
           phy_ctrl_reg_data <= (usb2_highspeed) ? ULPI_PERPH_HS : ULPI_PERPH_FS;
@@ -606,9 +717,23 @@ localparam [1:0]
     DT_CRC16_1 = 3;
 
 reg    usb_out_flush_active;
-assign usb_out_ready = usb_out_flush_active || ((stat_phy_ready) && (state == ST_IDLE || (state == ST_TX_DATA) && (phy_nxt)) && ~phy_dir);
 
-reg       utmi_rxactive;
+// Turnaround: the bus carries no data in the cycle in which dir changes
+wire   phy_turnaround = (phy_dir != phy_dir_prev);
+
+// Transfer start arbitration in ST_IDLE (register write > chirp > packet).
+// usb_out_ready may only be asserted when the byte is really taken: a packet
+// starts only from ST_IDLE with the bus owned by the link, not in the stp
+// cycle, with no register write / chirp pending and the link ready.
+wire   tx_idle_ok   = (state == ST_IDLE) && ~phy_dir && ~phy_stp;
+wire   tx_start_reg = tx_idle_ok && phy_ctrl_valid && ~phy_ctrl_ready;
+wire   tx_start_chp = tx_idle_ok && ~tx_start_reg && usb_out_chirp_valid;
+wire   tx_pkt_ok    = tx_idle_ok && ~tx_start_reg && ~usb_out_chirp_valid && stat_phy_ready && ~usb_out_flush_active;
+wire   tx_take      = (state == ST_TX_DATA) && phy_nxt && ~phy_dir;
+
+assign usb_out_ready = usb_out_flush_active || tx_pkt_ok || tx_take;
+
+//reg       utmi_rxactive;
 reg       utmi_rxerror;
 reg       utmi_hostdisconnect;
 reg       utmi_changed;
@@ -616,8 +741,12 @@ reg       alt_int;
 
 assign host_disconnected = utmi_hostdisconnect;
 
-reg       reg_ctrl_wr_active;
 reg       phy_usb_out_txerror;
+reg       tx_acc;     // PHY accepted the TXCMD of the current transfer (nxt seen)
+reg       tx_reg;     // current transfer is a register write
+reg       tx_hs;      // packet started in HS: the PHY mode cannot change before
+                      // its end (that needs a register write), so the error
+                      // signalling (CRC inversion / FFh abort) uses this
 
 // To force a Hi-Speed transmit error, the Link must transmit an inverted CRC at the end of the packet.
 //  The Link considers a packet to be completed when the RX CMD byte shows RxActive is set to 0b, or dir is deasserted, whichever occurs first. 
@@ -661,6 +790,8 @@ always @(posedge phy_clk) begin
     usb_in_valid_p        <= 0;
     phy_ctrl_ready       <= 0;
     usb_out_flush_active <= 0;
+    tx_acc               <= 0;
+    tx_reg               <= 0;
 
   end else begin
     utmi_changed   <= 0;
@@ -691,101 +822,127 @@ always @(posedge phy_clk) begin
       phy_usb_out_txerror <= 0;
       out_crc16_data      <= 16'h0000;
       dt_state            <= DT_NONDATA;
+      tx_acc              <= 1'b0;
+      tx_reg              <= 1'b0;
+      tx_hs               <= stat_usb_hs;
 
       // Idle state we can start transmition or rx can idicate input packet
       if (phy_dir) begin
         // DIR asserted -- turnaround cycle
         // Indication of active RX event (data transfer)
         utmi_rxactive <= phy_nxt;
+        utmi_rxerror  <= 1'b0;
         state         <= ST_RX_CMD;
-      end else if (~phy_stp) begin
-        // Data access
+      end else if (tx_start_reg) begin
         // Register access
-        if (phy_ctrl_valid && ~phy_ctrl_ready) begin
-          phy_do[7:6] <= CMD_H_REG_WR;
-          phy_do[5:0] <= phy_ctrl_reg_addr;
-          state       <= ST_TX_CMD_REG_WR;
-        end else if (usb_out_valid && !usb_out_flush_active || usb_out_chirp_valid) begin
-          // LPM TOKEN TRANSMIT in usb_out_chirp_valid mode
-          phy_do[7:6] <= CMD_H_TRANSMIT;
-          phy_do[5:0] <= (usb_out_chirp_valid) ? 6'h00 : usb_out_data[5:0];
+        phy_do[7:6] <= CMD_H_REG_WR;
+        phy_do[5:0] <= phy_ctrl_reg_addr;
+        tx_reg      <= 1'b1;
+        state       <= ST_TX_CMD_REG_WR;
+      end else if (tx_start_chp) begin
+        // Chirp: NOPID transmit in OpMode = 10 (Chirp), data 00h
+        phy_do      <= { CMD_H_TRANSMIT, 6'h00 };
+        state       <= ST_TX_DATA_CHIRP;
+      end else if (tx_pkt_ok && usb_out_valid) begin
+        // TXCMD Transmit: 01b, 00b, PID[3:0]
+        phy_do      <= { CMD_H_TRANSMIT, 2'b00, usb_out_data[3:0] };
 
-          if (usb_out_chirp_valid) begin
-            state <= ST_TX_DATA_CHIRP;
-          end else if (usb_out_data[3:0] == R_PID_DATA0 ||
-                       usb_out_data[3:0] == R_PID_DATA1 ||
-                       usb_out_data[3:0] == R_PID_DATA2 ||
-                       usb_out_data[3:0] == R_PID_MDATA) begin
-            state    <= (usb_out_last) ? ST_TX_DATA_CRC : ST_TX_DATA;
-            dt_state <= DT_DATA;
-          end else begin
-            state    <= (usb_out_last) ? ST_TX_STOP : ST_TX_DATA;
-          end
-
+        if (usb_out_data[3:0] == R_PID_DATA0 ||
+            usb_out_data[3:0] == R_PID_DATA1 ||
+            usb_out_data[3:0] == R_PID_DATA2 ||
+            usb_out_data[3:0] == R_PID_MDATA) begin
+          state    <= (usb_out_last) ? ST_TX_DATA_CRC : ST_TX_DATA;
+          dt_state <= DT_DATA;
+        end else begin
+          state    <= (usb_out_last) ? ST_TX_STOP : ST_TX_DATA;
         end
       end
     end
 
     ST_TX_CMD_REG_WR, ST_TX_STOP, ST_TX_DATA_CHIRP, ST_RX_CMD, ST_TX_DATA, ST_TX_DATA_CRC: begin
       if (phy_dir) begin
-        if (state == ST_TX_DATA) begin
-          // Bus turnover happend in active trnsmition, drop the transaction
-          usb_out_flush_active <= 1'b1;
-        end
-        if (~phy_nxt) begin
-          // NXT == 0 means RXCMD on the bus
+        if (state != ST_RX_CMD && (tx_acc || phy_nxt)) begin
+          // The PHY took the bus during a transfer:
+          //  - after the TXCMD was accepted (abort), or
+          //  - before it, with an RX packet starting (RxActive at the
+          //    turnaround, or USB data after an RXCMD in the same burst).
+          // The transfer is dropped. Register writes and chirps are retried
+          // from ST_IDLE (phy_ctrl_ready is only given at stp, the chirp
+          // request is still pending); the rest of a packet is flushed.
+          // Nothing stale may stay on the bus: after dir falls the PHY would
+          // decode it as a TXCMD.
+          phy_do <= { CMD_H_IDLE, 6'b000_000 };
+          state  <= ST_RX_CMD;
+          if (state == ST_TX_DATA) begin
+            usb_out_flush_active <= 1'b1;
+          end
+          if (phy_turnaround) begin
+            utmi_rxactive <= phy_nxt;
+            utmi_rxerror  <= 1'b0;
+          end else if (phy_nxt) begin
+            // USB data byte (nxt) in the same burst
+            utmi_rxactive  <= 1'b1;
+            usb_in_valid_p <= 1'b1;
+            usb_in_data_p  <= phy_di;
+          end
+        end else if (!phy_turnaround) begin
+          // TXCMD not accepted yet: phy_do keeps the TXCMD, it is retried
+          // when dir falls. RXCMD / data are decoded as in ST_RX_CMD.
+          if (~phy_nxt) begin
+            // NXT == 0 means RXCMD on the bus
 
-          alt_int <= phy_di[7];
-          // phy_di[6] -- 0 - A DEVICE; 1 - B DEVICE
-          case (phy_di[5:4])
-          2'b00: begin
-            utmi_rxactive       <= 1'b0;
-            utmi_rxerror        <= 1'b0;
-            utmi_hostdisconnect <= 1'b0;
-          end
-          2'b01: begin
-            utmi_rxactive       <= 1'b1;
-            utmi_rxerror        <= 1'b0;
-            utmi_hostdisconnect <= 1'b0;
-          end
-          2'b11: begin
-            utmi_rxactive       <= 1'b1;
-            utmi_rxerror        <= 1'b1;
-            utmi_hostdisconnect <= 1'b0;
-          end
-          2'b10: begin
-            utmi_rxactive       <= 1'b0; // X by spec, set 0 to ease
-            utmi_rxerror        <= 1'b0; // X by spec, set 0 to ease
-            utmi_hostdisconnect <= 1'b1;
-          end
-          endcase
-          // phy_di[3:2] VBUS encode
-          utmi_linestate <=  phy_di[1:0];
-          utmi_changed   <=  1'b1;
-        end else begin
-          // DATA PHASE
-          if (state == ST_RX_CMD) begin
+            alt_int <= phy_di[7];
+            // phy_di[6] -- 0 - A DEVICE; 1 - B DEVICE
+            case (phy_di[5:4])
+            2'b00: begin
+              utmi_rxactive       <= 1'b0;
+              utmi_rxerror        <= 1'b0;
+              utmi_hostdisconnect <= 1'b0;
+            end
+            2'b01: begin
+              utmi_rxactive       <= 1'b1;
+              utmi_rxerror        <= 1'b0;
+              utmi_hostdisconnect <= 1'b0;
+            end
+            2'b11: begin
+              utmi_rxactive       <= 1'b1;
+              utmi_rxerror        <= 1'b1;
+              utmi_hostdisconnect <= 1'b0;
+            end
+            2'b10: begin
+              utmi_rxactive       <= 1'b0; // X by spec, set 0 to ease
+              utmi_rxerror        <= 1'b0; // X by spec, set 0 to ease
+              utmi_hostdisconnect <= 1'b1;
+            end
+            endcase
+            // phy_di[3:2] VBUS encode
+            utmi_linestate <=  phy_di[1:0];
+            utmi_changed   <=  1'b1;
+          end else begin
+            // DATA PHASE (state == ST_RX_CMD here)
             usb_in_valid_p   <= 1'b1;
             usb_in_data_p    <= phy_di;
-          end else begin
-            // Data abortion, turnaround cycle
-            // Register write will restart right after the RX
-            state         <= ST_RX_CMD;
-            utmi_rxactive <= 1'b1;
           end
         end
+        // dir rising without RxActive: turnaround, bus ignored
       end else begin
         if (state == ST_RX_CMD) begin
           // DIR deasserted -- turnaround cycle
           state         <= ST_IDLE;
           utmi_rxactive <= 1'b0;
+          utmi_rxerror  <= 1'b0;
           // mark packet LAST, turnaround kills the stream
         end else begin
+          if (phy_turnaround) begin
+            // dir fell after an RXCMD-only burst over a pending TXCMD
+            utmi_rxactive <= 1'b0;
+            utmi_rxerror  <= 1'b0;
+          end
           // register access accepted
-          if (phy_nxt) begin
+          if (phy_nxt && !phy_turnaround) begin
+            tx_acc <= 1'b1;
             if (state == ST_TX_CMD_REG_WR) begin
               phy_do         <= phy_ctrl_reg_data;
-              phy_ctrl_ready <= 1'b1;
               state          <= ST_TX_STOP;
             end /*else if (state == ST_TX_CMD_REG_RD) begin
                 phy_do <= { CMD_H_IDLE, 6'b000_000 };
@@ -798,12 +955,16 @@ always @(posedge phy_clk) begin
               end
             end else if (state == ST_TX_STOP) begin
               //Bit stuffing only if Low/Full speed
-              if (phy_usb_out_txerror && !stat_usb_hs) begin
+              if (phy_usb_out_txerror && !tx_hs) begin
                 phy_do  <= 8'hff;
               end else begin
                 phy_do  <= 8'h00;
               end
-              //phy_ctrl_ready <= 1'b1;
+              // register write is complete only when stp is sent: an abort
+              // by dir before this point makes ST_IDLE retry it
+              if (tx_reg) begin
+                phy_ctrl_ready <= 1'b1;
+              end
               phy_stp        <= 1'b1;
               state          <= ST_IDLE;
             end else if (state == ST_TX_DATA_CRC) begin
@@ -823,7 +984,7 @@ always @(posedge phy_clk) begin
                 phy_do              <= usb_out_data;
                 phy_usb_out_txerror <= usb_out_txerror;
                 if (usb_out_last) begin
-                  if ((dt_state == DT_DATA) && (stat_usb_hs || ~usb_out_txerror)) begin
+                  if ((dt_state == DT_DATA) && (tx_hs || ~usb_out_txerror)) begin
                     state               <= ST_TX_DATA_CRC;
                   end else begin
                     state               <= ST_TX_STOP;
@@ -835,11 +996,11 @@ always @(posedge phy_clk) begin
                 usb_out_flush_active <= 1'b1; 
 
                 //Data underrun, end packet with error
-                if ((dt_state == DT_DATA) && (stat_usb_hs)) begin
+                if ((dt_state == DT_DATA) && (tx_hs)) begin
                   phy_do  <= ~out_crc16_data[7:0];
                   state   <= ST_TX_DATA_CRC;
                 end else begin
-                  phy_do  <= (stat_usb_hs) ? 8'h00 : 8'hff;  //Bit stuffing only if Low/Full speed
+                  phy_do  <= (tx_hs) ? 8'h00 : 8'hff;  //Bit stuffing only if Low/Full speed
                   phy_stp <= 1'b1;
                   state   <= ST_IDLE;
                 end
@@ -892,7 +1053,23 @@ assign usb_in_c3 = usb_in_data_3;
 reg [1:0] bytepos;
 
 reg       utmi_rxactive_prev;
-reg       utmi_rxerror_prev;
+reg       rx_err_seen;        // RxError reported during the current packet
+reg       rx_valid_r;         // beats given when they are received
+reg       rx_error_r;
+// RX_HOLD_LAST = 0: rx_hold stays 0, beats are given when received
+reg       rx_hold;            // token / handshake beat held to the packet end
+reg       rx_hold_len;        // byte(s) after the held beat: packet too long
+
+// End of the packet: RX CMD with RxActive low or dir low, seen here 1 cycle
+// after it is on the bus (utmi_rxactive is registered). The held token /
+// handshake beat is given in this cycle, with the error of the whole packet:
+// utmi_rxerror is for an RXCMD just before the end, not yet in rx_err_seen.
+wire      rx_end      = utmi_rxactive_prev && !utmi_rxactive;
+wire      rx_hold_out = rx_hold && rx_end;
+wire      rx_hold_err = rx_err_seen || utmi_rxerror || rx_hold_len;
+
+assign axis_usb_rx_valid = rx_valid_r || rx_hold_out;
+assign axis_usb_rx_error = rx_hold_out ? rx_hold_err : rx_error_r;
 
 // utmi_rxactive, utmi_rxerror to AXI-S
 // usb_in_valid , usb_in_data
@@ -925,22 +1102,27 @@ reg valid_transaction;
 
 always @(posedge phy_clk) begin
   if (reset) begin
-    axis_usb_rx_valid  <= 1'b0;
+    rx_valid_r         <= 1'b0;
     utmi_rxactive_prev <= 1'b0;
-    utmi_rxerror_prev  <= 1'b0;
+    rx_err_seen        <= 1'b0;
+    rx_hold            <= 1'b0;
+    rx_hold_len        <= 1'b0;
     rx_ps              <= PS_NONE;
     bytepos            <= 2'b00;
     valid_transaction  <= 1'b0;
 
   end else begin
-    axis_usb_rx_valid  <= 1'b0;
+    rx_valid_r         <= 1'b0;
 
     utmi_rxactive_prev <= utmi_rxactive;
-    utmi_rxerror_prev  <= utmi_rxerror;
+    rx_err_seen        <= rx_err_seen | utmi_rxerror;
 
     if (utmi_rxactive_prev == 1'b0 && utmi_rxactive == 1'b1) begin
       //Start of pcket
-      rx_ps <= PS_PID;
+      rx_ps       <= PS_PID;
+      rx_err_seen <= utmi_rxerror;
+      rx_hold     <= 1'b0;
+      rx_hold_len <= 1'b0;
     end
 
     // Changing utmi_rxactive and usb_in_valid == 1'b1 can't be in the same cycle
@@ -968,9 +1150,13 @@ always @(posedge phy_clk) begin
             rx_ps             <= PS_NONE;
 
             axis_usb_rx_data  <= {4'h0, usb_in_c0[3:0]};
-            axis_usb_rx_valid <= valid_transaction;
             axis_usb_rx_last  <= 1'b1;
-            axis_usb_rx_error <= 1'b0;
+            if (RX_HOLD_LAST) begin
+              rx_hold         <= valid_transaction; // given at the packet end
+            end else begin
+              rx_valid_r      <= valid_transaction;
+              rx_error_r      <= 1'b0;
+            end
           end
 
           R_PID_DATA0, R_PID_DATA1, R_PID_DATA2, R_PID_MDATA: begin
@@ -1006,9 +1192,9 @@ always @(posedge phy_clk) begin
 
         if (bytepos >= 2'b10) begin
           axis_usb_rx_data  <= {(bytepos == 2'b10) ? 4'h0 : usb_in_c3[7:4], usb_in_c3[3:0]};
-          axis_usb_rx_valid <= 1'b1;
+          rx_valid_r        <= 1'b1;
           axis_usb_rx_last  <= 1'b0;
-          axis_usb_rx_error <= 1'b0;
+          rx_error_r        <= 1'b0;
         end
       end
 
@@ -1022,8 +1208,12 @@ always @(posedge phy_clk) begin
         if (crc5_ok) begin
           axis_usb_rx_data  <= {usb_in_c0[2:0], usb_in_c1[7], usb_in_c2[3:0]}; // USB_EP | PID
           axis_usb_rx_last  <= 1'b1;
-          axis_usb_rx_error <= 1'b0;
-          axis_usb_rx_valid <= NO_ADDR_CHECK || (usb_in_c1[6:0] == cfg_usb_addr);
+          if (RX_HOLD_LAST) begin
+            rx_hold         <= NO_ADDR_CHECK || (usb_in_c1[6:0] == cfg_usb_addr); // given at the packet end
+          end else begin
+            rx_valid_r      <= NO_ADDR_CHECK || (usb_in_c1[6:0] == cfg_usb_addr);
+            rx_error_r      <= 1'b0;
+          end
           valid_transaction <= NO_ADDR_CHECK || (usb_in_c1[6:0] == cfg_usb_addr);
         end else begin
           valid_transaction <= 1'b0;
@@ -1044,6 +1234,8 @@ always @(posedge phy_clk) begin
 
       PS_NONE: begin
         //Does not expect data, just wait for reset
+        if (rx_hold)
+          rx_hold_len <= 1'b1; // token / handshake longer than it should be
       end
 
       endcase
@@ -1055,10 +1247,18 @@ always @(posedge phy_clk) begin
       if (rx_ps == PS_DATA) begin
         if (bytepos >= 2'b10) begin
           axis_usb_rx_data  <= {(bytepos == 2'b10) ? 4'h0 : usb_in_c3[7:4], usb_in_c3[3:0]};
-          axis_usb_rx_valid <= 1'b1; 
+          rx_valid_r        <= 1'b1; 
           axis_usb_rx_last  <= 1'b1;
-          axis_usb_rx_error <= utmi_rxerror_prev | crc16_nok;
+          rx_error_r        <= rx_err_seen | crc16_nok;
         end
+      end
+
+      if (rx_hold) begin
+        // held beat given now (rx_hold_out), an error blocks the DATA /
+        // handshake that follows
+        rx_hold <= 1'b0;
+        if (rx_hold_err)
+          valid_transaction <= 1'b0;
       end
 
       rx_ps <= PS_NONE;
@@ -1069,3 +1269,5 @@ end
 // 3, 3, 4
 assign debug_state = { rx_ps, state, phyctrl_state };
 endmodule
+
+`default_nettype wire

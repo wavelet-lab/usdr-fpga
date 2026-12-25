@@ -1,0 +1,5 @@
+build/
+*.vcd
+formal/data_compacter_*/
+formal/data_compacter/
+formal/run_formal*.log

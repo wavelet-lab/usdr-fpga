@@ -7,12 +7,13 @@
 //
 // SRL with random access and cyclic load for ROM-like applications
 // supported FIFO DEEP
-// 16, 32, 64, 96, 128
+// 16 or any multiple of 32 up to 256 (32, 64, 96, ..., 256)
 // maximum width 512 bits
+`default_nettype none
 module srl_ra #(
 	parameter         WIDTH = 32,
 	parameter         DEEP = 32,
-	parameter         DEEP_BITS = (DEEP < 32) ? 4 : (DEEP < 64) ? 5 : (DEEP < 128) ? 6 : 7,
+	parameter         DEEP_BITS = (DEEP <= 16) ? 4 : (DEEP <= 32) ? 5 : (DEEP <= 64) ? 6 : (DEEP <= 128) ? 7 : 8,
 	parameter         IN_WIDTH = WIDTH,
 	parameter [511:0] INIT_POS0 = 0,
 	parameter [511:0] INIT_POS1 = 0,
@@ -142,35 +143,158 @@ module srl_ra #(
 	parameter [511:0] INIT_POS125 = 0,
 	parameter [511:0] INIT_POS126 = 0,
 	parameter [511:0] INIT_POS127 = 0,
+	parameter [511:0] INIT_POS128 = 0,
+	parameter [511:0] INIT_POS129 = 0,
+	parameter [511:0] INIT_POS130 = 0,
+	parameter [511:0] INIT_POS131 = 0,
+	parameter [511:0] INIT_POS132 = 0,
+	parameter [511:0] INIT_POS133 = 0,
+	parameter [511:0] INIT_POS134 = 0,
+	parameter [511:0] INIT_POS135 = 0,
+	parameter [511:0] INIT_POS136 = 0,
+	parameter [511:0] INIT_POS137 = 0,
+	parameter [511:0] INIT_POS138 = 0,
+	parameter [511:0] INIT_POS139 = 0,
+	parameter [511:0] INIT_POS140 = 0,
+	parameter [511:0] INIT_POS141 = 0,
+	parameter [511:0] INIT_POS142 = 0,
+	parameter [511:0] INIT_POS143 = 0,
+	parameter [511:0] INIT_POS144 = 0,
+	parameter [511:0] INIT_POS145 = 0,
+	parameter [511:0] INIT_POS146 = 0,
+	parameter [511:0] INIT_POS147 = 0,
+	parameter [511:0] INIT_POS148 = 0,
+	parameter [511:0] INIT_POS149 = 0,
+	parameter [511:0] INIT_POS150 = 0,
+	parameter [511:0] INIT_POS151 = 0,
+	parameter [511:0] INIT_POS152 = 0,
+	parameter [511:0] INIT_POS153 = 0,
+	parameter [511:0] INIT_POS154 = 0,
+	parameter [511:0] INIT_POS155 = 0,
+	parameter [511:0] INIT_POS156 = 0,
+	parameter [511:0] INIT_POS157 = 0,
+	parameter [511:0] INIT_POS158 = 0,
+	parameter [511:0] INIT_POS159 = 0,
+	parameter [511:0] INIT_POS160 = 0,
+	parameter [511:0] INIT_POS161 = 0,
+	parameter [511:0] INIT_POS162 = 0,
+	parameter [511:0] INIT_POS163 = 0,
+	parameter [511:0] INIT_POS164 = 0,
+	parameter [511:0] INIT_POS165 = 0,
+	parameter [511:0] INIT_POS166 = 0,
+	parameter [511:0] INIT_POS167 = 0,
+	parameter [511:0] INIT_POS168 = 0,
+	parameter [511:0] INIT_POS169 = 0,
+	parameter [511:0] INIT_POS170 = 0,
+	parameter [511:0] INIT_POS171 = 0,
+	parameter [511:0] INIT_POS172 = 0,
+	parameter [511:0] INIT_POS173 = 0,
+	parameter [511:0] INIT_POS174 = 0,
+	parameter [511:0] INIT_POS175 = 0,
+	parameter [511:0] INIT_POS176 = 0,
+	parameter [511:0] INIT_POS177 = 0,
+	parameter [511:0] INIT_POS178 = 0,
+	parameter [511:0] INIT_POS179 = 0,
+	parameter [511:0] INIT_POS180 = 0,
+	parameter [511:0] INIT_POS181 = 0,
+	parameter [511:0] INIT_POS182 = 0,
+	parameter [511:0] INIT_POS183 = 0,
+	parameter [511:0] INIT_POS184 = 0,
+	parameter [511:0] INIT_POS185 = 0,
+	parameter [511:0] INIT_POS186 = 0,
+	parameter [511:0] INIT_POS187 = 0,
+	parameter [511:0] INIT_POS188 = 0,
+	parameter [511:0] INIT_POS189 = 0,
+	parameter [511:0] INIT_POS190 = 0,
+	parameter [511:0] INIT_POS191 = 0,
+	parameter [511:0] INIT_POS192 = 0,
+	parameter [511:0] INIT_POS193 = 0,
+	parameter [511:0] INIT_POS194 = 0,
+	parameter [511:0] INIT_POS195 = 0,
+	parameter [511:0] INIT_POS196 = 0,
+	parameter [511:0] INIT_POS197 = 0,
+	parameter [511:0] INIT_POS198 = 0,
+	parameter [511:0] INIT_POS199 = 0,
+	parameter [511:0] INIT_POS200 = 0,
+	parameter [511:0] INIT_POS201 = 0,
+	parameter [511:0] INIT_POS202 = 0,
+	parameter [511:0] INIT_POS203 = 0,
+	parameter [511:0] INIT_POS204 = 0,
+	parameter [511:0] INIT_POS205 = 0,
+	parameter [511:0] INIT_POS206 = 0,
+	parameter [511:0] INIT_POS207 = 0,
+	parameter [511:0] INIT_POS208 = 0,
+	parameter [511:0] INIT_POS209 = 0,
+	parameter [511:0] INIT_POS210 = 0,
+	parameter [511:0] INIT_POS211 = 0,
+	parameter [511:0] INIT_POS212 = 0,
+	parameter [511:0] INIT_POS213 = 0,
+	parameter [511:0] INIT_POS214 = 0,
+	parameter [511:0] INIT_POS215 = 0,
+	parameter [511:0] INIT_POS216 = 0,
+	parameter [511:0] INIT_POS217 = 0,
+	parameter [511:0] INIT_POS218 = 0,
+	parameter [511:0] INIT_POS219 = 0,
+	parameter [511:0] INIT_POS220 = 0,
+	parameter [511:0] INIT_POS221 = 0,
+	parameter [511:0] INIT_POS222 = 0,
+	parameter [511:0] INIT_POS223 = 0,
+	parameter [511:0] INIT_POS224 = 0,
+	parameter [511:0] INIT_POS225 = 0,
+	parameter [511:0] INIT_POS226 = 0,
+	parameter [511:0] INIT_POS227 = 0,
+	parameter [511:0] INIT_POS228 = 0,
+	parameter [511:0] INIT_POS229 = 0,
+	parameter [511:0] INIT_POS230 = 0,
+	parameter [511:0] INIT_POS231 = 0,
+	parameter [511:0] INIT_POS232 = 0,
+	parameter [511:0] INIT_POS233 = 0,
+	parameter [511:0] INIT_POS234 = 0,
+	parameter [511:0] INIT_POS235 = 0,
+	parameter [511:0] INIT_POS236 = 0,
+	parameter [511:0] INIT_POS237 = 0,
+	parameter [511:0] INIT_POS238 = 0,
+	parameter [511:0] INIT_POS239 = 0,
+	parameter [511:0] INIT_POS240 = 0,
+	parameter [511:0] INIT_POS241 = 0,
+	parameter [511:0] INIT_POS242 = 0,
+	parameter [511:0] INIT_POS243 = 0,
+	parameter [511:0] INIT_POS244 = 0,
+	parameter [511:0] INIT_POS245 = 0,
+	parameter [511:0] INIT_POS246 = 0,
+	parameter [511:0] INIT_POS247 = 0,
+	parameter [511:0] INIT_POS248 = 0,
+	parameter [511:0] INIT_POS249 = 0,
+	parameter [511:0] INIT_POS250 = 0,
+	parameter [511:0] INIT_POS251 = 0,
+	parameter [511:0] INIT_POS252 = 0,
+	parameter [511:0] INIT_POS253 = 0,
+	parameter [511:0] INIT_POS254 = 0,
+	parameter [511:0] INIT_POS255 = 0,
 	parameter [511:0] INIT_REG = 0,
 	parameter [511:0] RST_REG = 0
 )(
-	input                    clk,
-	input                    we,
-	input [IN_WIDTH - 1:0]   data_i,
+	input wire               clk,
+	input wire               we,
+	input wire [IN_WIDTH - 1:0] data_i,
 
-	input [DEEP_BITS - 1:0]  addr_i,
-	output [WIDTH - 1:0]     data_o,
-	input                    ce,
-	input                    rstq,
-	output [WIDTH - 1:0]     dataq_o,
+	input wire [DEEP_BITS - 1:0] addr_i,
+	output wire [WIDTH - 1:0] data_o,
+	input wire               ce,
+	input wire               rstq,
+	output wire [WIDTH - 1:0] dataq_o,
 	
-	output [WIDTH - 1:0]     datasrl_o
+	output wire [WIDTH - 1:0] datasrl_o
 );
 
-wire [WIDTH - 1:0] srlout_0;
-wire [WIDTH - 1:0] srlout_1;
-wire [WIDTH - 1:0] srlout_2;
-wire [WIDTH - 1:0] srlout_3;
+// Number of cascaded SRLC32E stages (1..8); stage s holds positions 32*s..32*s+31
+localparam STAGES = (DEEP <= 32) ? 1 : (DEEP + 31) / 32;
 
-wire [WIDTH - 1:0] srldata_0;
-wire [WIDTH - 1:0] srldata_1;
-wire [WIDTH - 1:0] srldata_2;
-wire [WIDTH - 1:0] srldata_3;
+// Flattened per-stage buses: stage s occupies bits [WIDTH*s +: WIDTH]
+wire [8 * WIDTH - 1:0] srlout;   // Q31 cascade outputs
+wire [8 * WIDTH - 1:0] srldata;  // addressed outputs
 
-wire [WIDTH - 1:0] last_out = (DEEP <= 32) ? srlout_0 :
-                              (DEEP <= 64) ? srlout_1 :
-  		                      (DEEP <= 96) ? srlout_2 : srlout_3;
+wire [WIDTH - 1:0] last_out = srlout[WIDTH * (STAGES - 1) +: WIDTH];
 assign datasrl_o = last_out;
 
 wire [WIDTH - 1:0] data_i_cyc;
@@ -196,7 +320,7 @@ always @(posedge clk) begin
 end
 
 
-genvar i;
+genvar i, s;
 generate
 
 if (DEEP_BITS == 4) begin: gen_bits_4
@@ -212,13 +336,13 @@ if (DEEP_BITS == 4) begin: gen_bits_4
         .A1(addr_i[1]),
         .A2(addr_i[2]),
         .A3(addr_i[3]),
-        .Q(srldata_0[i])
+        .Q(srldata[i])
    );
   end
-end 
+end
 
 for (i = 0; i < WIDTH; i=i+1) begin : srl32
-  if (DEEP > 16) begin
+  if (DEEP > 16) begin : stage0
     SRLC32E #(
      .INIT({INIT_POS31[i], INIT_POS30[i], INIT_POS29[i], INIT_POS28[i], INIT_POS27[i], INIT_POS26[i], INIT_POS25[i], INIT_POS24[i],
             INIT_POS23[i], INIT_POS22[i], INIT_POS21[i], INIT_POS20[i], INIT_POS19[i], INIT_POS18[i], INIT_POS17[i], INIT_POS16[i],
@@ -229,12 +353,12 @@ for (i = 0; i < WIDTH; i=i+1) begin : srl32
         .CE(we),
         .D(data_i_cyc[i]),
         .A(addr_i[4:0]),
-        .Q(srldata_0[i]),
-        .Q31(srlout_0[i])
+        .Q(srldata[WIDTH * 0 + i]),
+        .Q31(srlout[WIDTH * 0 + i])
     );
   end
-  
-  if (DEEP > 32) begin
+
+  if (DEEP > 32) begin : stage1
     SRLC32E #(
      .INIT({INIT_POS63[i], INIT_POS62[i], INIT_POS61[i], INIT_POS60[i], INIT_POS59[i], INIT_POS58[i], INIT_POS57[i], INIT_POS56[i],
             INIT_POS55[i], INIT_POS54[i], INIT_POS53[i], INIT_POS52[i], INIT_POS51[i], INIT_POS50[i], INIT_POS49[i], INIT_POS48[i],
@@ -243,14 +367,14 @@ for (i = 0; i < WIDTH; i=i+1) begin : srl32
     ) fifo32_1 (
         .CLK(clk),
         .CE(we),
-        .D(data_i_cyc[i]),
+        .D(srlout[WIDTH * 0 + i]),
         .A(addr_i[4:0]),
-        .Q(srldata_1[i]),
-        .Q31(srlout_1[i])
+        .Q(srldata[WIDTH * 1 + i]),
+        .Q31(srlout[WIDTH * 1 + i])
     );
   end
- 
-  if (DEEP > 64) begin
+
+  if (DEEP > 64) begin : stage2
     SRLC32E #(
      .INIT({INIT_POS95[i], INIT_POS94[i], INIT_POS93[i], INIT_POS92[i], INIT_POS91[i], INIT_POS90[i], INIT_POS89[i], INIT_POS88[i],
             INIT_POS87[i], INIT_POS86[i], INIT_POS85[i], INIT_POS84[i], INIT_POS83[i], INIT_POS82[i], INIT_POS81[i], INIT_POS80[i],
@@ -259,14 +383,14 @@ for (i = 0; i < WIDTH; i=i+1) begin : srl32
     ) fifo32_2 (
         .CLK(clk),
         .CE(we),
-        .D(data_i_cyc[i]),
+        .D(srlout[WIDTH * 1 + i]),
         .A(addr_i[4:0]),
-        .Q(srldata_2[i]),
-        .Q31(srlout_2[i])
+        .Q(srldata[WIDTH * 2 + i]),
+        .Q31(srlout[WIDTH * 2 + i])
     );
   end
 
-  if (DEEP > 96) begin
+  if (DEEP > 96) begin : stage3
     SRLC32E #(
      .INIT({INIT_POS127[i], INIT_POS126[i], INIT_POS125[i], INIT_POS124[i], INIT_POS123[i], INIT_POS122[i], INIT_POS121[i], INIT_POS120[i],
             INIT_POS119[i], INIT_POS118[i], INIT_POS117[i], INIT_POS116[i], INIT_POS115[i], INIT_POS114[i], INIT_POS113[i], INIT_POS112[i],
@@ -275,23 +399,94 @@ for (i = 0; i < WIDTH; i=i+1) begin : srl32
     ) fifo32_3 (
         .CLK(clk),
         .CE(we),
-        .D(data_i_cyc[i]),
+        .D(srlout[WIDTH * 2 + i]),
         .A(addr_i[4:0]),
-        .Q(srldata_3[i]),
-        .Q31(srlout_3[i])
+        .Q(srldata[WIDTH * 3 + i]),
+        .Q31(srlout[WIDTH * 3 + i])
     );
   end
-end 
+
+  if (DEEP > 128) begin : stage4
+    SRLC32E #(
+     .INIT({INIT_POS159[i], INIT_POS158[i], INIT_POS157[i], INIT_POS156[i], INIT_POS155[i], INIT_POS154[i], INIT_POS153[i], INIT_POS152[i],
+            INIT_POS151[i], INIT_POS150[i], INIT_POS149[i], INIT_POS148[i], INIT_POS147[i], INIT_POS146[i], INIT_POS145[i], INIT_POS144[i],
+            INIT_POS143[i], INIT_POS142[i], INIT_POS141[i], INIT_POS140[i], INIT_POS139[i], INIT_POS138[i], INIT_POS137[i], INIT_POS136[i],
+            INIT_POS135[i], INIT_POS134[i], INIT_POS133[i], INIT_POS132[i], INIT_POS131[i], INIT_POS130[i], INIT_POS129[i], INIT_POS128[i]})
+    ) fifo32_4 (
+        .CLK(clk),
+        .CE(we),
+        .D(srlout[WIDTH * 3 + i]),
+        .A(addr_i[4:0]),
+        .Q(srldata[WIDTH * 4 + i]),
+        .Q31(srlout[WIDTH * 4 + i])
+    );
+  end
+
+  if (DEEP > 160) begin : stage5
+    SRLC32E #(
+     .INIT({INIT_POS191[i], INIT_POS190[i], INIT_POS189[i], INIT_POS188[i], INIT_POS187[i], INIT_POS186[i], INIT_POS185[i], INIT_POS184[i],
+            INIT_POS183[i], INIT_POS182[i], INIT_POS181[i], INIT_POS180[i], INIT_POS179[i], INIT_POS178[i], INIT_POS177[i], INIT_POS176[i],
+            INIT_POS175[i], INIT_POS174[i], INIT_POS173[i], INIT_POS172[i], INIT_POS171[i], INIT_POS170[i], INIT_POS169[i], INIT_POS168[i],
+            INIT_POS167[i], INIT_POS166[i], INIT_POS165[i], INIT_POS164[i], INIT_POS163[i], INIT_POS162[i], INIT_POS161[i], INIT_POS160[i]})
+    ) fifo32_5 (
+        .CLK(clk),
+        .CE(we),
+        .D(srlout[WIDTH * 4 + i]),
+        .A(addr_i[4:0]),
+        .Q(srldata[WIDTH * 5 + i]),
+        .Q31(srlout[WIDTH * 5 + i])
+    );
+  end
+
+  if (DEEP > 192) begin : stage6
+    SRLC32E #(
+     .INIT({INIT_POS223[i], INIT_POS222[i], INIT_POS221[i], INIT_POS220[i], INIT_POS219[i], INIT_POS218[i], INIT_POS217[i], INIT_POS216[i],
+            INIT_POS215[i], INIT_POS214[i], INIT_POS213[i], INIT_POS212[i], INIT_POS211[i], INIT_POS210[i], INIT_POS209[i], INIT_POS208[i],
+            INIT_POS207[i], INIT_POS206[i], INIT_POS205[i], INIT_POS204[i], INIT_POS203[i], INIT_POS202[i], INIT_POS201[i], INIT_POS200[i],
+            INIT_POS199[i], INIT_POS198[i], INIT_POS197[i], INIT_POS196[i], INIT_POS195[i], INIT_POS194[i], INIT_POS193[i], INIT_POS192[i]})
+    ) fifo32_6 (
+        .CLK(clk),
+        .CE(we),
+        .D(srlout[WIDTH * 5 + i]),
+        .A(addr_i[4:0]),
+        .Q(srldata[WIDTH * 6 + i]),
+        .Q31(srlout[WIDTH * 6 + i])
+    );
+  end
+
+  if (DEEP > 224) begin : stage7
+    SRLC32E #(
+     .INIT({INIT_POS255[i], INIT_POS254[i], INIT_POS253[i], INIT_POS252[i], INIT_POS251[i], INIT_POS250[i], INIT_POS249[i], INIT_POS248[i],
+            INIT_POS247[i], INIT_POS246[i], INIT_POS245[i], INIT_POS244[i], INIT_POS243[i], INIT_POS242[i], INIT_POS241[i], INIT_POS240[i],
+            INIT_POS239[i], INIT_POS238[i], INIT_POS237[i], INIT_POS236[i], INIT_POS235[i], INIT_POS234[i], INIT_POS233[i], INIT_POS232[i],
+            INIT_POS231[i], INIT_POS230[i], INIT_POS229[i], INIT_POS228[i], INIT_POS227[i], INIT_POS226[i], INIT_POS225[i], INIT_POS224[i]})
+    ) fifo32_7 (
+        .CLK(clk),
+        .CE(we),
+        .D(srlout[WIDTH * 6 + i]),
+        .A(addr_i[4:0]),
+        .Q(srldata[WIDTH * 7 + i]),
+        .Q31(srlout[WIDTH * 7 + i])
+    );
+  end
+
+end
+
+// Stages above STAGES-1 alias the last one so the read mux below is a plain
+// index on the upper address bits (synthesis merges the duplicates).
+for (s = STAGES; s < 8; s = s + 1) begin : stage_alias
+  assign srldata[WIDTH * s +: WIDTH] = srldata[WIDTH * (STAGES - 1) +: WIDTH];
+  assign srlout[WIDTH * s +: WIDTH]  = srlout[WIDTH * (STAGES - 1) +: WIDTH];
+end
+
+if (DEEP_BITS <= 5) begin : rd_mux_1
+  assign data_o = srldata[WIDTH - 1:0];
+end else begin : rd_mux_n
+  assign data_o = srldata[WIDTH * addr_i[DEEP_BITS - 1:5] +: WIDTH];
+end
 
 endgenerate
 
-
-assign data_o = (DEEP <= 32) ? srldata_0 :
-                (DEEP <= 64) ? ( addr_i[5] == 0 ? srldata_0 : srldata_1 ) :
-  				(DEEP <= 96) ? ( addr_i[6:5] == 0 ? srldata_0 : addr_i[6:5] == 1 ? srldata_1 : srldata_2 ) :
-  				               ( addr_i[6:5] == 0 ? srldata_0 : addr_i[6:5] == 1 ? srldata_1 :  addr_i[6:5] == 2 ? srldata_2 : srldata_3 );
-
-
-  
 endmodule
 
+`default_nettype wire

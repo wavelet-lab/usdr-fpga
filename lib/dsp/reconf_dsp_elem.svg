@@ -1,0 +1,501 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1520 1250" width="1520" height="1250" role="img" aria-label="reconf_dsp_elem: one DSP tile of the reconf_dsp_fir chain">
+<title>reconf_dsp_elem: one DSP tile of the reconf_dsp_fir chain</title>
+<desc>Pipeline diagram of a single tile: instruction fields and input stream on the left, PA/PD/PC delay lines, DSP48 pre-adder, multiplier and accumulator, bypass mux and output register; with the 40-bit instruction word, the opcode table and control-bit notes.</desc>
+<style>
+text { font-family: Montserrat, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial, sans-serif; fill: #16222e; }
+.mono, .cn-f, .cb-f, .cn-s, .cn-c, .rl, .tm, .tmb, .tmd, .pl, .nt, .wl, .wlb { font-family: 'DejaVu Sans Mono', Consolas, Menlo, monospace; }
+.h   { font-size: 22px; font-weight: 700; }
+.hs  { font-size: 14px; fill: #4a5a68; }
+.st  { font-size: 12.5px; font-weight: 700; fill: #1c2f5e; }
+.sd  { font-size: 11.5px; font-weight: 500; fill: #4a5a68; }
+.en  { font-size: 10.5px; font-weight: 700; fill: #fff; }
+.cn-f { font-size: 12px; font-weight: 700; fill: #fff; }
+.cb-f { font-size: 10.5px; fill: #b7c3dc; }
+.cn-s { font-size: 12px; font-weight: 700; fill: #fff; }
+.cn-c { font-size: 12px; font-weight: 700; fill: #3b2703; }
+.rl  { font-size: 9.5px; fill: #7b8894; }
+.dl  { font-size: 13px; font-weight: 700; fill: #fff; }
+.dl2 { font-size: 9.5px; font-weight: 700; fill: #fff; }
+.opg { font-size: 22px; font-weight: 600; fill: #1c2f5e; }
+.bt  { font-size: 12.5px; font-weight: 700; fill: #fff; }
+.bs  { font-size: 9.5px; fill: #cfe6ea; }
+.pl  { font-size: 10px; fill: #e4f1f3; }
+.cap { font-size: 11.5px; font-weight: 600; fill: #4a5a68; }
+.capn { font-size: 11.5px; font-weight: 700; fill: #1b7fb3; }
+.wl  { font-size: 10.5px; fill: #4a5a68; }
+.wlb { font-size: 10.5px; fill: #7b4bc9; font-weight: 700; }
+.nt  { font-size: 10px; fill: #4a5a68; }
+.alu { font-size: 10px; font-weight: 700; fill: #1c2f5e; }
+.sig { font-size: 30px; font-weight: 500; fill: #1c2f5e; }
+.bxt { font-size: 12.5px; font-weight: 700; fill: #1c2f5e; }
+.tm  { font-size: 11px; fill: #16222e; }
+.tmb { font-size: 11px; font-weight: 700; fill: #1c2f5e; }
+.tmd { font-size: 11px; fill: #7b8894; }
+.pt  { font-size: 14.5px; font-weight: 700; fill: #16222e; }
+.ps  { font-size: 11.5px; fill: #4a5a68; }
+.th  { font-size: 10.5px; font-weight: 700; fill: #7b8894; letter-spacing: .06em; }
+.tx  { font-size: 11.5px; fill: #16222e; }
+.txd { font-size: 11.5px; fill: #7b8894; }
+.nb  { font-size: 11.5px; font-weight: 700; fill: #1c2f5e; }
+.lg  { font-size: 11.5px; fill: #4a5a68; }
+.w   { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.d   { stroke: #1f3b57; stroke-width: 2.2; }
+.c   { stroke: #8492a0; stroke-width: 1.5; }
+.b   { stroke: #7b4bc9; stroke-width: 2.2; }
+.p   { stroke: #c47f17; stroke-width: 2.2; }
+.r   { stroke: #8492a0; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.jd  { fill: #1f3b57; } .jb { fill: #7b4bc9; } .jc { fill: #8492a0; }
+.chip-f { fill: #1c2f5e; }
+.chip-s { fill: #1b7fb3; }
+.chip-c { fill: #f0b24a; }
+.reg  { fill: #d6e9f7; stroke: #1b7fb3; stroke-width: 1.5; }
+.clk  { fill: none; stroke: #1b7fb3; stroke-width: 1.3; }
+.dreg { fill: #1c2f5e; }
+.dclk { fill: none; stroke: #9fb3df; stroke-width: 1.3; }
+.op   { fill: #fff; stroke: #1c2f5e; stroke-width: 2; }
+.srl  { fill: #0a6378; }
+.srli { fill: #37848f; }
+.dsp  { fill: #e9f3fa; stroke: #1b7fb3; stroke-width: 1.6; }
+.blk  { fill: #fff; stroke: #1c2f5e; stroke-width: 2; }
+.box  { fill: #fff; stroke: #aab5c0; stroke-width: 1.3; }
+.card { fill: #fff; stroke: #d3dbe3; stroke-width: 1.2; }
+.rule { stroke: #e3e8ed; stroke-width: 1; }
+</style>
+<defs>
+<marker id="m-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#1f3b57"/></marker>
+<marker id="m-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#8492a0"/></marker>
+<marker id="m-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#7b4bc9"/></marker>
+<marker id="m-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#c47f17"/></marker>
+<marker id="m-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#8492a0"/></marker>
+</defs>
+<rect width="1520" height="1250" fill="#ffffff"/>
+<text x="24" y="40" class="h">reconf_dsp_elem<tspan class="hs" dx="12">one DSP tile of the reconf_dsp_fir chain · drawn for MULTIPLEX_BITS = 0</tspan></text>
+<path d="M24,60 h26" class="w d" marker-end="url(#m-d)"/>
+<text x="58" y="64" class="lg">data</text>
+<path d="M104,60 h26" class="w c" marker-end="url(#m-c)"/>
+<text x="138" y="64" class="lg">control / address</text>
+<path d="M260,60 h26" class="w b" marker-end="url(#m-b)"/>
+<text x="294" y="64" class="lg">bypass</text>
+<path d="M354,60 h26" class="w p" marker-end="url(#m-p)"/>
+<text x="388" y="64" class="lg">PCIN / PCOUT cascade</text>
+<path d="M536,60 h26" class="w r" marker-end="url(#m-r)"/>
+<text x="570" y="64" class="lg">ready (flow control)</text>
+<rect x="708" y="49" width="14" height="18" rx="3" class="reg"/>
+<text x="729" y="64" class="lg">wrapper flop</text>
+<rect x="821" y="49" width="18" height="18" rx="4" class="dreg"/>
+<text x="846" y="64" class="lg">DSP48 internal register</text>
+<circle cx="1018" cy="59" r="8.5" fill="#1b7fb3"/>
+<text x="1018" y="62.7" class="en" text-anchor="middle">n</text>
+<text x="1033" y="64" class="lg">clock edges after the instruction issues</text>
+<rect x="24" y="106" width="212" height="780" fill="#f4f7fa"/>
+<text x="130.0" y="98" class="st" text-anchor="middle">sL<tspan class="sd" dx="7">instruction</tspan></text>
+<text x="318.0" y="98" class="st" text-anchor="middle">s0<tspan class="sd" dx="7">issue · read</tspan></text>
+<rect x="400" y="106" width="124" height="780" fill="#f4f7fa"/>
+<text x="462.0" y="98" class="st" text-anchor="middle">s1<tspan class="sd" dx="7">decode</tspan></text>
+<text x="604.0" y="98" class="st" text-anchor="middle">s2<tspan class="sd" dx="7">pre-add</tspan></text>
+<rect x="684" y="106" width="160" height="780" fill="#f4f7fa"/>
+<text x="764.0" y="98" class="st" text-anchor="middle">s3<tspan class="sd" dx="7">multiply</tspan></text>
+<text x="947.0" y="98" class="st" text-anchor="middle">s4<tspan class="sd" dx="7">accumulate</tspan></text>
+<rect x="1050" y="106" width="312" height="780" fill="#f4f7fa"/>
+<text x="1206.0" y="98" class="st" text-anchor="middle">s5<tspan class="sd" dx="7">select</tspan></text>
+<text x="1429.0" y="98" class="st" text-anchor="middle">s6<tspan class="sd" dx="7">output</tspan></text>
+<rect x="24" y="106" width="1472" height="780" rx="0" fill="none" stroke="#dfe5eb"/>
+<path d="M400,106 V886" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="400" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="400" y="97" class="en" text-anchor="middle">1</text>
+<path d="M524,106 V886" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="524" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="524" y="97" class="en" text-anchor="middle">2</text>
+<path d="M684,106 V886" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="684" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="684" y="97" class="en" text-anchor="middle">3</text>
+<path d="M844,106 V886" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="844" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="844" y="97" class="en" text-anchor="middle">4</text>
+<path d="M1050,106 V886" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="1050" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="1050" y="97" class="en" text-anchor="middle">5</text>
+<path d="M1362,106 V886" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="1362" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="1362" y="97" class="en" text-anchor="middle">6</text>
+<path d="M236,106 V886" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<path class="dsp" d="M500,268 H1098 Q1108,268 1108,278 V594 Q1108,604 1098,604 H820 Q810,604 810,594 V528 Q810,518 800,518 H500 Q490,518 490,508 V278 Q490,268 500,268 Z"/>
+<text x="1106" y="260" class="capn" text-anchor="end">DSP48E1 (7-series) / DSP48E2 (UltraScale)</text>
+<path d="M206,120 L1241,120 Q1248,120 1248,127 L1248,446.5" class="w c" marker-end="url(#m-c)"/>
+<text x="248" y="135" class="nt">seq_omux_r: one flop after the instruction register, not pipelined with the instruction</text>
+<path d="M206,172 L385.5,172" class="w c" marker-end="url(#m-c)"/>
+<path d="M413,172 L509.5,172" class="w c" marker-end="url(#m-c)"/>
+<path d="M537,172 L669.5,172" class="w c" marker-end="url(#m-c)"/>
+<path d="M697,172 L829.5,172" class="w c" marker-end="url(#m-c)"/>
+<path d="M857,172 L1035.5,172" class="w c" marker-end="url(#m-c)"/>
+<path d="M1063,172 L1193,172 Q1200,172 1200,179 L1200,457 Q1200,464 1207,464 L1222.5,464" class="w c" marker-end="url(#m-c)"/>
+<text x="1076" y="165" class="wl">tv · result valid</text>
+<path d="M206,232 L385.5,232" class="w c" marker-end="url(#m-c)"/>
+<path d="M413,232 L428.5,232" class="w c" marker-end="url(#m-c)"/>
+<path d="M494,232 L509.5,232" class="w c" marker-end="url(#m-c)"/>
+<path d="M537,232 L669.5,232" class="w c" marker-end="url(#m-c)"/>
+<path d="M697,232 L757,232 Q764,232 764,239 L764,289 Q764,296 771,296 L825.5,296" class="w c" marker-end="url(#m-c)"/>
+<path d="M462,246 L462,289 Q462,296 469,296 L505.5,296" class="w c" marker-end="url(#m-c)"/>
+<path d="M541,296 L597,296 Q604,296 604,303 L604,363.5" class="w c" marker-end="url(#m-c)"/>
+<text x="548" y="289" class="wl">INMODE</text>
+<path d="M861,296 L905,296 Q912,296 912,303 L912,400.5" class="w c" marker-end="url(#m-c)"/>
+<text x="868" y="289" class="wl">OPMODE · ALUMODE · CARRYIN</text>
+<path d="M206,352 L268.5,352" class="w c" marker-end="url(#m-c)"/>
+<path d="M206,382 L268.5,382" class="w c" marker-end="url(#m-c)"/>
+<path d="M206,412 L268.5,412" class="w c" marker-end="url(#m-c)"/>
+<path d="M206,562 L268.5,562" class="w c" marker-end="url(#m-c)"/>
+<path d="M206,592 L268.5,592" class="w c" marker-end="url(#m-c)"/>
+<path d="M56,678 L41,678 Q34,678 34,671 L34,455 Q34,448 41,448 L268.5,448" class="w d" marker-end="url(#m-d)"/>
+<path d="M34,622 L268.5,622" class="w d" marker-end="url(#m-d)"/>
+<circle cx="34" cy="622" r="3.4" class="jd"/>
+<path d="M206,678 L1177,678 Q1184,678 1184,671 L1184,543 Q1184,536 1191,536 L1222.5,536" class="w b" marker-end="url(#m-b)"/>
+<text x="248" y="670" class="wlb">bypass · dout ⇐ din_data, valid = din_valid &amp; pi_r</text>
+<path d="M360,352 L385.5,352" class="w d" marker-end="url(#m-d)"/>
+<path d="M413,352 L505.5,352" class="w d" marker-end="url(#m-d)"/>
+<path d="M360,412 L385.5,412" class="w d" marker-end="url(#m-d)"/>
+<path d="M413,412 L505.5,412" class="w d" marker-end="url(#m-d)"/>
+<path d="M206,482 L385.5,482" class="w d" marker-end="url(#m-d)"/>
+<path d="M413,482 L505.5,482" class="w d" marker-end="url(#m-d)"/>
+<path d="M541,482 L665.5,482" class="w d" marker-end="url(#m-d)"/>
+<path d="M360,562 L385.5,562" class="w d" marker-end="url(#m-d)"/>
+<path d="M413,562 L509.5,562" class="w d" marker-end="url(#m-d)"/>
+<path d="M537,562 L669.5,562" class="w d" marker-end="url(#m-d)"/>
+<path d="M697,562 L825.5,562" class="w d" marker-end="url(#m-d)"/>
+<path d="M861,562 L886.5,562" class="w d" marker-end="url(#m-d)"/>
+<text x="752.0" y="554" class="wl" text-anchor="middle">x · 2<tspan dy="-4.5" font-size="8">16</tspan><tspan dy="4.5"></tspan></text>
+<path d="M541,352 L559,352 Q566,352 566,359 L566,369 Q566,376 573,376 L586.5,376" class="w d" marker-end="url(#m-d)"/>
+<path d="M541,412 L559,412 Q566,412 566,405 L566,395 Q566,388 573,388 L586.5,388" class="w d" marker-end="url(#m-d)"/>
+<path d="M621,382 L665.5,382" class="w d" marker-end="url(#m-d)"/>
+<path d="M701,382 L721,382 Q728,382 728,389 L728,419 Q728,426 735,426 L746.5,426" class="w d" marker-end="url(#m-d)"/>
+<path d="M701,482 L721,482 Q728,482 728,475 L728,445 Q728,438 735,438 L746.5,438" class="w d" marker-end="url(#m-d)"/>
+<path d="M781,432 L825.5,432" class="w d" marker-end="url(#m-d)"/>
+<path d="M861,432 L886.5,432" class="w d" marker-end="url(#m-d)"/>
+<path d="M988,496 L1031.5,496" class="w d" marker-end="url(#m-d)"/>
+<path d="M1067,496 L1222.5,496" class="w d" marker-end="url(#m-d)"/>
+<text x="1114" y="488" class="wl">P[DW+16:17]</text>
+<path d="M1078,496 L1078,379 Q1078,372 1071,372 L971,372 Q964,372 964,379 L964,400.5" class="w d" marker-end="url(#m-d)"/>
+<circle cx="1078" cy="496" r="3.4" class="jd"/>
+<path d="M1092,496 L1092,618.5" class="w p" marker-end="url(#m-p)"/>
+<circle cx="1092" cy="496" r="3.4" fill="#c47f17"/>
+<path d="M938,620 L938,591.5" class="w p" marker-end="url(#m-p)"/>
+<path d="M1272,464 L1347.5,464" class="w c" marker-end="url(#m-c)"/>
+<path d="M1272,496 L1288.5,496" class="w d" marker-end="url(#m-d)"/>
+<path d="M1332,496 L1347.5,496" class="w d" marker-end="url(#m-d)"/>
+<path d="M1375,464 L1394.5,464" class="w c" marker-end="url(#m-c)"/>
+<path d="M1375,496 L1394.5,496" class="w d" marker-end="url(#m-d)"/>
+<path d="M1446,540 L1446,724.5" class="w r" marker-end="url(#m-r)"/>
+<path d="M206,744 L268.5,744" class="w c" marker-end="url(#m-c)"/>
+<path d="M206,774 L268.5,774" class="w c" marker-end="url(#m-c)"/>
+<path d="M270,804 L207.5,804" class="w c" marker-end="url(#m-c)"/>
+<path d="M1070,776 L641.5,776" class="w r" marker-end="url(#m-r)"/>
+<text x="855" y="768" class="wl" text-anchor="middle">exe_cout_ready</text>
+<path d="M1446,826 L1446,844.5" class="w c" marker-end="url(#m-c)"/>
+<rect x="56" y="108" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="124" class="cn-f">cfg_omux</text>
+<text x="198" y="124" class="cb-f" text-anchor="end">[36]</text>
+<rect x="56" y="160" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="176" class="cn-f">pp_l</text>
+<text x="198" y="176" class="cb-f" text-anchor="end">[34]</text>
+<rect x="56" y="220" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="236" class="cn-f">cmd</text>
+<text x="198" y="236" class="cb-f" text-anchor="end">[38:37]+x</text>
+<text x="56" y="258" class="nt">cmd[2] = (cmd == 0) &amp; (fac[1:0] == 3)</text>
+<rect x="56" y="340" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="356" class="cn-f">faa</text>
+<text x="198" y="356" class="cb-f" text-anchor="end">[22:18]</text>
+<rect x="56" y="370" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="386" class="cn-f">pa_l = pd_l</text>
+<text x="198" y="386" class="cb-f" text-anchor="end">[32]</text>
+<rect x="56" y="400" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="416" class="cn-f">fad</text>
+<text x="198" y="416" class="cb-f" text-anchor="end">[27:23]</text>
+<rect x="56" y="470" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="486" class="cn-f">dbin</text>
+<text x="198" y="486" class="cb-f" text-anchor="end">[17:0]</text>
+<rect x="56" y="550" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="566" class="cn-f">fac</text>
+<text x="198" y="566" class="cb-f" text-anchor="end">[31:28]</text>
+<rect x="56" y="580" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="596" class="cn-f">pc_l</text>
+<text x="198" y="596" class="cb-f" text-anchor="end">[33]</text>
+<rect x="56" y="666" width="150" height="24" rx="5" class="chip-s"/>
+<text x="66" y="682" class="cn-s">din_data</text>
+<rect x="56" y="732" width="150" height="24" rx="5" class="chip-f"/>
+<text x="66" y="748" class="cn-f">pi_r</text>
+<text x="198" y="748" class="cb-f" text-anchor="end">[35]</text>
+<rect x="56" y="762" width="150" height="24" rx="5" class="chip-s"/>
+<text x="66" y="778" class="cn-s">din_valid</text>
+<rect x="56" y="792" width="150" height="24" rx="5" class="chip-s"/>
+<text x="66" y="808" class="cn-s">din_ready</text>
+<text x="315" y="322" class="cap" text-anchor="middle">delay lines · srl_ra</text>
+<rect x="270" y="330" width="90" height="134" rx="7" class="srl"/>
+<rect x="277" y="338" width="76" height="28" rx="4" class="srli"/>
+<text x="315" y="356.5" class="bt" text-anchor="middle">PA</text>
+<rect x="277" y="398" width="76" height="28" rx="4" class="srli"/>
+<text x="315" y="416.5" class="bt" text-anchor="middle">PD</text>
+<text x="278" y="385.5" class="pl">we</text>
+<text x="352" y="385.5" class="bs" text-anchor="end">2 × SRL32</text>
+<text x="278" y="451.5" class="pl">din</text>
+<text x="352" y="451.5" class="bs" text-anchor="end">32 deep</text>
+<rect x="270" y="544" width="90" height="94" rx="7" class="srl"/>
+<rect x="277" y="548" width="76" height="28" rx="4" class="srli"/>
+<text x="315" y="566.5" class="bt" text-anchor="middle">PC</text>
+<text x="278" y="595.5" class="pl">we</text>
+<text x="352" y="595.5" class="bs" text-anchor="end">SRL16</text>
+<text x="278" y="625.5" class="pl">din</text>
+<text x="352" y="625.5" class="bs" text-anchor="end">16 deep</text>
+<text x="315" y="654" class="nt" text-anchor="middle">read first, then load</text>
+<rect x="387" y="155.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M395,189.0 l5,-7 l5,7" class="clk"/>
+<text x="400" y="201.0" class="rl" text-anchor="middle">data_valid_strobe</text>
+<rect x="511" y="155.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M519,189.0 l5,-7 l5,7" class="clk"/>
+<text x="524" y="201.0" class="rl" text-anchor="middle">TAG_e0</text>
+<rect x="671" y="155.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M679,189.0 l5,-7 l5,7" class="clk"/>
+<text x="684" y="201.0" class="rl" text-anchor="middle">TAG_e1</text>
+<rect x="831" y="155.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M839,189.0 l5,-7 l5,7" class="clk"/>
+<text x="844" y="201.0" class="rl" text-anchor="middle">TAG_e2</text>
+<rect x="1037" y="155.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M1045,189.0 l5,-7 l5,7" class="clk"/>
+<text x="1050" y="201.0" class="rl" text-anchor="middle">m_p_tv</text>
+<rect x="387" y="215.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M395,249.0 l5,-7 l5,7" class="clk"/>
+<text x="400" y="261.0" class="rl" text-anchor="middle">dsp_cmd_s0</text>
+<rect x="511" y="215.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M519,249.0 l5,-7 l5,7" class="clk"/>
+<text x="524" y="261.0" class="rl" text-anchor="middle">OPMODE_e0</text>
+<rect x="671" y="215.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M679,249.0 l5,-7 l5,7" class="clk"/>
+<text x="684" y="261.0" class="rl" text-anchor="middle">OPMODE_e1</text>
+<rect x="430" y="218" width="64" height="28" rx="5" class="box"/>
+<text x="462" y="236" class="alu" text-anchor="middle">decode</text>
+<rect x="387" y="335.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M395,369.0 l5,-7 l5,7" class="clk"/>
+<text x="400" y="381.0" class="rl" text-anchor="middle">pa_data_q</text>
+<rect x="387" y="395.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M395,429.0 l5,-7 l5,7" class="clk"/>
+<text x="400" y="441.0" class="rl" text-anchor="middle">pd_data_q</text>
+<rect x="387" y="465.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M395,499.0 l5,-7 l5,7" class="clk"/>
+<text x="400" y="511.0" class="rl" text-anchor="middle">pb_data_s0</text>
+<rect x="387" y="545.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M395,579.0 l5,-7 l5,7" class="clk"/>
+<text x="400" y="591.0" class="rl" text-anchor="middle">pf_data_q</text>
+<rect x="511" y="545.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M519,579.0 l5,-7 l5,7" class="clk"/>
+<text x="524" y="591.0" class="rl" text-anchor="middle">pc_data_d0</text>
+<rect x="671" y="545.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M679,579.0 l5,-7 l5,7" class="clk"/>
+<text x="684" y="591.0" class="rl" text-anchor="middle">pc_data_d1</text>
+<rect x="507" y="279" width="34" height="34" rx="5" class="dreg"/>
+<path d="M519,313 l5,-7 l5,7" class="dclk"/>
+<text x="524" y="299" class="dl2" text-anchor="middle">IN</text>
+<rect x="827" y="279" width="34" height="34" rx="5" class="dreg"/>
+<path d="M839,313 l5,-7 l5,7" class="dclk"/>
+<text x="844" y="299" class="dl2" text-anchor="middle">OP</text>
+<rect x="507" y="335" width="34" height="34" rx="5" class="dreg"/>
+<path d="M519,369 l5,-7 l5,7" class="dclk"/>
+<text x="524" y="356" class="dl" text-anchor="middle">A</text>
+<rect x="507" y="395" width="34" height="34" rx="5" class="dreg"/>
+<path d="M519,429 l5,-7 l5,7" class="dclk"/>
+<text x="524" y="416" class="dl" text-anchor="middle">D</text>
+<rect x="507" y="465" width="34" height="34" rx="5" class="dreg"/>
+<path d="M519,499 l5,-7 l5,7" class="dclk"/>
+<text x="524" y="486" class="dl" text-anchor="middle">B1</text>
+<rect x="667" y="465" width="34" height="34" rx="5" class="dreg"/>
+<path d="M679,499 l5,-7 l5,7" class="dclk"/>
+<text x="684" y="486" class="dl" text-anchor="middle">B2</text>
+<rect x="667" y="365" width="34" height="34" rx="5" class="dreg"/>
+<path d="M679,399 l5,-7 l5,7" class="dclk"/>
+<text x="684" y="386" class="dl" text-anchor="middle">AD</text>
+<rect x="827" y="415" width="34" height="34" rx="5" class="dreg"/>
+<path d="M839,449 l5,-7 l5,7" class="dclk"/>
+<text x="844" y="436" class="dl" text-anchor="middle">M</text>
+<rect x="827" y="545" width="34" height="34" rx="5" class="dreg"/>
+<path d="M839,579 l5,-7 l5,7" class="dclk"/>
+<text x="844" y="566" class="dl" text-anchor="middle">C</text>
+<rect x="1033" y="479" width="34" height="34" rx="5" class="dreg"/>
+<path d="M1045,513 l5,-7 l5,7" class="dclk"/>
+<text x="1050" y="500" class="dl" text-anchor="middle">P</text>
+<circle cx="604" cy="382" r="17" class="op"/>
+<text x="604" y="389" class="opg" text-anchor="middle">+</text>
+<circle cx="764" cy="432" r="17" class="op"/>
+<text x="764" y="439" class="opg" text-anchor="middle">×</text>
+<rect x="888" y="402" width="100" height="188" rx="9" class="blk"/>
+<text x="938" y="502" class="sig" text-anchor="middle">Σ</text>
+<text x="938" y="522" class="nt" text-anchor="middle">operands</text>
+<text x="938" y="534" class="nt" text-anchor="middle">per opcode</text>
+<text x="895" y="435.5" class="alu">M</text>
+<text x="895" y="565.5" class="alu">C</text>
+<text x="912" y="416" class="alu" text-anchor="middle">op</text>
+<text x="964" y="416" class="alu" text-anchor="middle">P</text>
+<text x="938" y="584" class="alu" text-anchor="middle">PCIN</text>
+<rect x="893" y="620" width="90" height="24" rx="5" class="chip-c"/>
+<text x="903" y="636" class="cn-c">PCIN</text>
+<rect x="1047" y="620" width="90" height="24" rx="5" class="chip-c"/>
+<text x="1057" y="636" class="cn-c">PCOUT</text>
+<text x="938" y="658" class="nt" text-anchor="middle">from tile i−1</text>
+<text x="1092" y="658" class="nt" text-anchor="middle">to tile i+1</text>
+<path d="M1224,440 L1272,456 V544 L1224,560 Z" class="blk" stroke-linejoin="round"/>
+<text x="1235" y="484" class="alu" text-anchor="middle">0</text>
+<text x="1235" y="539.5" class="alu" text-anchor="middle">1</text>
+<text x="1248" y="580" class="cap" text-anchor="middle">out mux</text>
+<rect x="1290" y="482" width="42" height="28" rx="5" class="box"/>
+<text x="1311" y="500" class="alu" text-anchor="middle">sat</text>
+<text x="1311" y="524" class="nt" text-anchor="middle">last tile</text>
+<text x="1311" y="536" class="nt" text-anchor="middle">only</text>
+<rect x="1349" y="446" width="26" height="68" rx="4" class="reg"/>
+<path d="M1357,514 l5,-7 l5,7" class="clk"/>
+<text x="1362" y="438" class="rl" text-anchor="middle">out_reg</text>
+<rect x="1396" y="452" width="100" height="24" rx="5" class="chip-s"/>
+<text x="1406" y="468" class="cn-s">dout_valid</text>
+<rect x="1396" y="484" width="100" height="24" rx="5" class="chip-s"/>
+<text x="1406" y="500" class="cn-s">dout_data</text>
+<rect x="1396" y="516" width="100" height="24" rx="5" class="chip-s"/>
+<text x="1406" y="532" class="cn-s">dout_ready</text>
+<rect x="270" y="726" width="370" height="100" rx="8" class="box"/>
+<text x="284" y="747" class="bxt">issue control</text>
+<text x="284" y="767" class="tm">exe_ready = (!pi_r | din_valid) &amp; exe_cout_ready</text>
+<text x="284" y="784" class="tm">din_ready = pi_r &amp; exe_cout_ready</text>
+<text x="284" y="803" class="tx">exe_ready enables the sequencer PC, the delay-line loads</text>
+<text x="284" y="818" class="tx">and the registers on edges 1 and 2.</text>
+<rect x="1070" y="726" width="426" height="100" rx="8" class="box"/>
+<text x="1084" y="747" class="bxt">output ready · overflow</text>
+<text x="1084" y="767" class="tmb">BACKPRESSURE = 1</text>
+<text x="1206" y="767" class="tx">bypass tile, not the last: ready of tile i+1;</text>
+<text x="1206" y="782" class="tx">else no result now, or out_reg can take it</text>
+<text x="1084" y="803" class="tmb">BACKPRESSURE = 0</text>
+<text x="1206" y="803" class="tx">always 1; a result that finds out_reg full</text>
+<text x="1206" y="818" class="tx">is dropped and sets alarm_ovf (sticky)</text>
+<rect x="1396" y="846" width="100" height="24" rx="5" class="chip-s"/>
+<text x="1406" y="862" class="cn-s">alarm_ovf</text>
+<rect x="24" y="908" width="450" height="322" rx="10" class="card"/>
+<text x="42" y="936" class="pt">Instruction word<tspan class="ps" dx="10">40 bits per tile, per program step</tspan></text>
+<text x="42" y="960" class="th">BITS</text>
+<text x="108" y="960" class="th">FIELD</text>
+<text x="210" y="960" class="th">MEANING</text>
+<path d="M42,968 H456" class="rule"/>
+<text x="42" y="983" class="tmd">[39]</text>
+<text x="108" y="983" class="tmb">reset_seq</text>
+<text x="210" y="983" class="tx">last step: program counter wraps to 0</text>
+<path d="M42,991 H456" class="rule"/>
+<text x="42" y="1006" class="tmd">[38:37]</text>
+<text x="108" y="1006" class="tmb">cmd</text>
+<text x="210" y="1006" class="tx">opcode 0…3</text>
+<path d="M42,1014 H456" class="rule"/>
+<text x="42" y="1029" class="tmd">[36]</text>
+<text x="108" y="1029" class="tmb">cfg_omux</text>
+<text x="210" y="1029" class="tx">bypass this tile</text>
+<path d="M42,1037 H456" class="rule"/>
+<text x="42" y="1052" class="tmd">[35]</text>
+<text x="108" y="1052" class="tmb">pi_r</text>
+<text x="210" y="1052" class="tx">consume one input sample</text>
+<path d="M42,1060 H456" class="rule"/>
+<text x="42" y="1075" class="tmd">[34]</text>
+<text x="108" y="1075" class="tmb">pp_l</text>
+<text x="210" y="1075" class="tx">produce: this step's P is the output</text>
+<path d="M42,1083 H456" class="rule"/>
+<text x="42" y="1098" class="tmd">[33]</text>
+<text x="108" y="1098" class="tmb">pc_l</text>
+<text x="210" y="1098" class="tx">load din_data into PC</text>
+<path d="M42,1106 H456" class="rule"/>
+<text x="42" y="1121" class="tmd">[32]</text>
+<text x="108" y="1121" class="tmb">pa_l = pd_l</text>
+<text x="210" y="1121" class="tx">load din_data into PA and PD</text>
+<path d="M42,1129 H456" class="rule"/>
+<text x="42" y="1144" class="tmd">[31:28]</text>
+<text x="108" y="1144" class="tmb">fac</text>
+<text x="210" y="1144" class="tx">PC read address; [1:0] extends cmd 0</text>
+<path d="M42,1152 H456" class="rule"/>
+<text x="42" y="1167" class="tmd">[27:23]</text>
+<text x="108" y="1167" class="tmb">fad</text>
+<text x="210" y="1167" class="tx">PD read address</text>
+<path d="M42,1175 H456" class="rule"/>
+<text x="42" y="1190" class="tmd">[22:18]</text>
+<text x="108" y="1190" class="tmb">faa</text>
+<text x="210" y="1190" class="tx">PA read address</text>
+<path d="M42,1198 H456" class="rule"/>
+<text x="42" y="1213" class="tmd">[17:0]</text>
+<text x="108" y="1213" class="tmb">dbin</text>
+<text x="210" y="1213" class="tx">B coefficient, signed Q1.17</text>
+<rect x="490" y="908" width="526" height="322" rx="10" class="card"/>
+<text x="508" y="936" class="pt">Opcodes<tspan class="ps" dx="10">cmd[2:0] → OPMODE / INMODE table</tspan></text>
+<text x="508" y="960" class="th">CMD</text>
+<text x="548" y="960" class="th">NAME</text>
+<text x="632" y="960" class="th">OPERATION</text>
+<text x="834" y="960" class="th">NOTE</text>
+<path d="M508,968 H998" class="rule"/>
+<text x="508" y="983" class="tmd">0</text>
+<text x="548" y="983" class="tmb">ADpBx</text>
+<text x="632" y="983" class="tm">P = (A + D) · B</text>
+<text x="834" y="983" class="txd"></text>
+<path d="M508,991 H998" class="rule"/>
+<text x="508" y="1006" class="tmd">0</text>
+<text x="548" y="1006" class="tmb">RADpBx</text>
+<text x="632" y="1006" class="tm">P = 2<tspan dy="-4.5" font-size="8">16</tspan><tspan dy="4.5"> + (A + D) · B</tspan></text>
+<text x="834" y="1006" class="txd">fac[1:0] = 1, ROUNDING</text>
+<path d="M508,1014 H998" class="rule"/>
+<text x="508" y="1029" class="tmd">1</text>
+<text x="548" y="1029" class="tmb">CADpBxp</text>
+<text x="632" y="1029" class="tm">P = C + (A + D) · B</text>
+<text x="834" y="1029" class="txd">+ 2<tspan dy="-4.5" font-size="8">16</tspan><tspan dy="4.5"> with ROUNDING</tspan></text>
+<path d="M508,1037 H998" class="rule"/>
+<text x="508" y="1052" class="tmd">2</text>
+<text x="548" y="1052" class="tmb">PADpBxp</text>
+<text x="632" y="1052" class="tm">P = P + (A + D) · B</text>
+<text x="834" y="1052" class="txd"></text>
+<path d="M508,1060 H998" class="rule"/>
+<text x="508" y="1075" class="tmd">3</text>
+<text x="548" y="1075" class="tmb">IADpBxp</text>
+<text x="632" y="1075" class="tm">P = PCIN + (A + D) · B</text>
+<text x="834" y="1075" class="txd"></text>
+<path d="M508,1083 H998" class="rule"/>
+<text x="508" y="1098" class="tmd">4</text>
+<text x="548" y="1098" class="tmb">PIp</text>
+<text x="632" y="1098" class="tm">P = P + PCIN</text>
+<text x="834" y="1098" class="txd">7-series · fac[1:0] = 3</text>
+<path d="M508,1106 H998" class="rule"/>
+<text x="508" y="1121" class="tmd">4</text>
+<text x="548" y="1121" class="tmb">PIADpBxpp</text>
+<text x="632" y="1121" class="tm">P = P + PCIN + (A + D) · B</text>
+<text x="834" y="1121" class="txd">UltraScale, same code</text>
+<path d="M508,1129 H998" class="rule"/>
+<text x="508" y="1144" class="tmd">5</text>
+<text x="548" y="1144" class="tmd">ABx</text>
+<text x="632" y="1144" class="tmd">P = A · B</text>
+<text x="834" y="1144" class="txd">not reachable</text>
+<path d="M508,1152 H998" class="rule"/>
+<text x="508" y="1167" class="tmd">6</text>
+<text x="548" y="1167" class="tmd">CIp</text>
+<text x="632" y="1167" class="tmd">P = C + PCIN</text>
+<text x="834" y="1167" class="txd">not reachable</text>
+<path d="M508,1175 H998" class="rule"/>
+<text x="508" y="1190" class="tmd">7</text>
+<text x="548" y="1190" class="tmd">PCp</text>
+<text x="632" y="1190" class="tmd">P = P + C</text>
+<text x="834" y="1190" class="txd">not reachable</text>
+<text x="508" y="1216" class="txd">Output = P[DW+16:17]; B is Q1.17, so one product is (A + D) · h.</text>
+<rect x="1032" y="908" width="464" height="322" rx="10" class="card"/>
+<text x="1050" y="936" class="pt">Control bits</text>
+<text x="1050" y="962" class="nb">pi_r</text>
+<text x="1136" y="962" class="tx">consume: the step waits for din_valid and pops</text>
+<text x="1136" y="978" class="tx">the sample (din_ready).</text>
+<text x="1050" y="1002" class="nb">pa_l, pc_l</text>
+<text x="1136" y="1002" class="tx">push din_data into PA + PD, or PC, when the step</text>
+<text x="1136" y="1018" class="tx">issues. The read at faa / fad / fac comes first.</text>
+<text x="1050" y="1042" class="nb">pp_l</text>
+<text x="1136" y="1042" class="tx">produce: the tag travels with the step and writes</text>
+<text x="1136" y="1058" class="tx">P[DW+16:17] to out_reg; 6 clocks from issue to dout.</text>
+<text x="1050" y="1082" class="nb">cfg_omux</text>
+<text x="1136" y="1082" class="tx">bypass: dout ⇐ din in 1 clock, with pi_r set.</text>
+<text x="1136" y="1098" class="tx">Keep it equal in all steps of the tile.</text>
+<text x="1050" y="1122" class="nb">C operand</text>
+<text x="1136" y="1122" class="tx">sample · 2<tspan dy="-4.5" font-size="8">16</tspan><tspan dy="4.5">. With ROUNDING the low 16 bits are</tspan></text>
+<text x="1136" y="1138" class="tx">0xFFFF and CARRYIN adds 1, so the sum gets + 2<tspan dy="-4.5" font-size="8">16</tspan><tspan dy="4.5">.</tspan></text>
+<text x="1050" y="1162" class="nb">stall</text>
+<text x="1136" y="1162" class="tx">a step enters the DSP when the next one issues.</text>
+<text x="1136" y="1178" class="tx">Inside, stages follow valid bits; they stop on a</text>
+<text x="1136" y="1194" class="tx">stall only with BACKPRESSURE = 1.</text>
+</svg>

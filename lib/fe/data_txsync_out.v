@@ -4,6 +4,7 @@
 //
 // USDR PROJECT
 //
+`default_nettype none
 module data_txsync_out #(
     parameter TIMESTAMP_BITS = 48,
     parameter TAG_WIDTH = 1,
@@ -13,18 +14,18 @@ module data_txsync_out #(
     parameter FRAME_LENGTH = 32,
     parameter WITH_NOTS_BIT = 1
 ) (
-  input clk,
-  input rst,
+  input wire clk,
+  input wire rst,
 
-  output                                    s_descr_ready,
-  input                                     s_descr_valid,
-  input  [TIMESTAMP_BITS-1:0]               s_descr_data,
+  output wire                               s_descr_ready,
+  input wire                                s_descr_valid,
+  input wire  [TIMESTAMP_BITS-1:0]          s_descr_data,
 
-  input [CH_COUNT * SAMP_WIDTH - 1:0]       s_in_data,
-  input [TAG_WIDTH - 1:0]                   s_in_tag,
-  input                                     s_in_valid,
-  input                                     s_in_last,
-  output                                    s_in_ready,
+  input wire [CH_COUNT * SAMP_WIDTH - 1:0]  s_in_data,
+  input wire [TAG_WIDTH - 1:0]              s_in_tag,
+  input wire                                s_in_valid,
+  input wire                                s_in_last,
+  output wire                               s_in_ready,
 
   output reg [TAG_WIDTH-1:0]                m_abort_id,
   output reg                                m_abort_valid,
@@ -33,15 +34,15 @@ module data_txsync_out #(
   // Output to DAC
   output reg [CH_COUNT * SAMP_WIDTH - 1:0]  m_dac_data,
   output reg                                m_dac_valid,
-  output                                    m_dac_frame,  // LFMC clock to resync after CCs
+  output wire                               m_dac_frame,  // LFMC clock to resync after CCs
   output reg                                m_dac_active,
-  input                                     m_dac_ready,
-  input                                     m_dac_sync,  // crossing from 0->1 resets TX timer
-  output [TIMESTAMP_BITS - 1:0]             m_dac_time,
+  input wire                                m_dac_ready,
+  input wire                                m_dac_sync,  // crossing from 0->1 resets TX timer
+  output wire [TIMESTAMP_BITS - 1:0]        m_dac_time,
 
-    input                                   m_fedma_clk,
-    input                                   m_fedma_rst,
-    output [TIMESTAMP_BITS - 1:0]           m_fedma_ts   // Current TS for stats
+    input wire                              m_fedma_clk,
+    input wire                              m_fedma_rst,
+    output wire [TIMESTAMP_BITS - 1:0]      m_fedma_ts   // Current TS for stats
 );
 
 wire  [TIMESTAMP_BITS-1:0]    tx_timer;
@@ -68,8 +69,6 @@ if (ASYNC_CLK) begin
 
     synchronizer #( .INIT(1) ) dac_sync_dma_cc (.clk(m_fedma_clk), .rst(1'b0), .a_in(!m_dac_sync), .s_out(dac_nsync_fedma_clk));
 end else begin
-    assign ram_addr_rst = m_fedma_rst;
-
     reg [TIMESTAMP_BITS-1:0] sync_tx_timer_reg;
     always @(posedge clk) begin
         if (!m_dac_sync) begin
@@ -180,3 +179,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

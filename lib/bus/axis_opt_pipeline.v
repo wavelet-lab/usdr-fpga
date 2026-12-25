@@ -5,22 +5,23 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module axis_opt_pipeline #(
   parameter         WIDTH     = 32,
   parameter         PIPE_PASSTHROUGH = 0,
   parameter         PIPELINE  = 1,
   parameter         REG_READY = 0
 ) (
-  input                            clk,
-  input                            rst,
+  input wire                       clk,
+  input wire                       rst,
 
-  input [WIDTH-1:0]                s_rx_tdata,
-  input                            s_rx_tvalid,
-  output                           s_rx_tready,
+  input wire [WIDTH-1:0]           s_rx_tdata,
+  input wire                       s_rx_tvalid,
+  output wire                      s_rx_tready,
 
-  output [WIDTH-1:0]               m_tx_tdata,
-  output                           m_tx_tvalid,
-  input                            m_tx_tready
+  output wire [WIDTH-1:0]          m_tx_tdata,
+  output wire                      m_tx_tvalid,
+  input wire                       m_tx_tready
 );
 
 generate
@@ -88,3 +89,4 @@ endgenerate
 
 endmodule
 
+`default_nettype wire

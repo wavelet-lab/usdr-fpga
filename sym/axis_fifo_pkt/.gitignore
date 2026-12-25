@@ -1,0 +1,5 @@
+build/
+*.vcd
+formal/axis_fifo_pkt/
+formal/axis_fifo_pkt_*/
+formal/run_formal*.log

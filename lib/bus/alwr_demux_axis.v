@@ -3,6 +3,7 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module alwr_demux_axis #(
     parameter DATA_BITS = 2,
     parameter DATA_WIDTH = 8 << DATA_BITS,
@@ -10,15 +11,15 @@ module alwr_demux_axis #(
     parameter ADDR_WIDTH = $clog2(ADDR_TOTAL) + DATA_BITS
 )(
     // AL Write channel
-    input [ADDR_WIDTH - 1:DATA_BITS]  s_al_waddr,
-    input [DATA_WIDTH - 1:0]          s_al_wdata,
-    input                             s_al_wvalid,
-    output                            s_al_wready,
+    input wire [ADDR_WIDTH - 1:DATA_BITS] s_al_waddr,
+    input wire [DATA_WIDTH - 1:0]     s_al_wdata,
+    input wire                        s_al_wvalid,
+    output wire                       s_al_wready,
 
     // Demuxed Vector AXIS 
-    output [DATA_WIDTH - 1:0]         mn_axis_data,
-    output [ADDR_TOTAL - 1:0]         mn_axis_valid,
-    input  [ADDR_TOTAL - 1:0]         mn_axis_ready
+    output wire [DATA_WIDTH - 1:0]    mn_axis_data,
+    output wire [ADDR_TOTAL - 1:0]    mn_axis_valid,
+    input wire  [ADDR_TOTAL - 1:0]    mn_axis_ready
 );
 
 genvar i;
@@ -32,3 +33,5 @@ assign s_al_wready = mn_axis_ready[s_al_waddr];
 assign mn_axis_data = s_al_wdata;
 
 endmodule
+
+`default_nettype wire

@@ -1,0 +1,97 @@
+# SymbiYosys flow for fe_ext_rx (complete RX path)
+#   sby -f fe_ext_rx.sby                    # all tasks
+#   sby -f fe_ext_rx.sby prove_ch8_12
+#
+# Task names: chN = RAW_CHANS, 16 / 12 / 3x16 = packing mode.
+#   prove_* : AXI-S + burst/FIFO properties (A*, B*), unbounded (abc pdr),
+#             on a reduced space so PDR converges: BUFFER_SIZE_ADDR=8 (8..32 RAM
+#             words, capacity <= 3 bursts), 1..4 words per burst; all modes,
+#             compaction, throttling, stop/start, partial words, wrap free
+#             (~2-4 min each)
+#   deep_*  : same with BUFFER_SIZE_ADDR=9 (capacity <= 7 bursts), 13-60+ min
+#   data_*  : tracked-bit data mapping (D1), bounded (smtbmc)
+#   cover_* : reachability
+# Configuration (burst size, compaction, shuffle registers, capacity,
+# throttling) is free within each task.
+
+[tasks]
+prove_ch4_16     prove quick ch4  m16
+prove_ch4_12     prove quick ch4  m12
+prove_ch8_16     prove quick ch8  m16
+prove_ch8_12     prove quick ch8  m12
+prove_ch8_3x16   prove quick ch8  m3x16
+prove_ch16_16    prove quick ch16 m16
+prove_ch16_12    prove quick ch16 m12
+prove_ch16_3x16  prove quick ch16 m3x16
+deep_ch4_16     prove deep  ch4  m16
+deep_ch4_12     prove deep  ch4  m12
+deep_ch8_16     prove deep  ch8  m16
+deep_ch8_12     prove deep  ch8  m12
+deep_ch8_3x16   prove deep  ch8  m3x16
+deep_ch16_16     prove deep  ch16 m16
+deep_ch16_12     prove deep  ch16 m12
+deep_ch16_3x16   prove deep  ch16 m3x16
+data_ch4_16      data  ch4  m16
+data_ch4_12      data  ch4  m12
+data_ch8_3x16    data  ch8  m3x16
+data_ch16_16     data  ch16 m16
+data_ch16_12     data  ch16 m12
+data_ch16_3x16   data  ch16 m3x16
+cover_ch4_12     cover ch4  m12
+cover_ch16_3x16  cover ch16 m3x16
+
+[options]
+prove: mode prove
+data: mode bmc
+data: depth 40
+cover: mode cover
+cover: depth 40
+
+[engines]
+prove: abc pdr
+data: smtbmc bitwuzla
+cover: smtbmc bitwuzla
+
+[script]
+read_verilog -formal fe_ext_rx.v data_shuffle2.v data_compacter.v data_packer.v axis_opt_pipeline.v axis_opt_cc_fifo.v
+prove: read_verilog -formal -sv fv_fe_ext_rx.sv
+cover: read_verilog -formal -sv fv_fe_ext_rx.sv
+data: read_verilog -formal -sv -DFV_DATA fv_fe_ext_rx.sv
+ch4:  chparam -set RAW_CHANS 4  fv_fe_ext_rx
+ch8:  chparam -set RAW_CHANS 8  fv_fe_ext_rx
+ch16: chparam -set RAW_CHANS 16 fv_fe_ext_rx
+m16:   chparam -set MODE 0 fv_fe_ext_rx
+m12:   chparam -set MODE 1 fv_fe_ext_rx
+m3x16: chparam -set MODE 2 fv_fe_ext_rx
+quick: chparam -set AW 8 -set SPS_MAX 3 fv_fe_ext_rx
+deep:  chparam -set AW 9 -set SPS_MAX 3 fv_fe_ext_rx
+hierarchy -top fv_fe_ext_rx
+proc
+flatten
+connect -set f_bur_valid \dut.burster_valid
+connect -set f_bur_ready \dut.burster_ready
+connect -set f_bur_last  \dut.burster_last
+connect -set f_bur_data  \dut.burster_data
+connect -set f_shf_valid \dut.shuffle_valid
+connect -set f_shf_ready \dut.shuffle_ready
+connect -set f_shf_last  \dut.shuffle_last
+connect -set f_shf_data  \dut.shuffle_data
+connect -set f_cmp_valid \dut.compact_valid
+connect -set f_cmp_ready \dut.compact_ready
+connect -set f_cmp_last  \dut.compact_last
+connect -set f_cmp_keep  \dut.compact_keep
+connect -set f_cmp_data  \dut.compact_data
+connect -set f_bur_rst   \dut.burster_rst
+connect -set f_active    \dut.rx_stream_active
+prep -top fv_fe_ext_rx
+
+[files]
+../../../lib/fe/fe_ext_rx.v
+../../../lib/fe/data_shuffle2.v
+../../../lib/fe/data_compacter.v
+../../../lib/fe/data_packer.v
+../../../lib/bus/axis_opt_pipeline.v
+../../../lib/cc/axis_opt_cc_fifo.v
+../../../hw/axi_helpers.vh
+../../lib/fe_ext_rx_defs.vh
+fv_fe_ext_rx.sv

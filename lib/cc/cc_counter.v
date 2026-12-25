@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module cc_counter #(
    parameter          WIDTH = 8,
    parameter          GRAY_BITS = WIDTH,
@@ -12,14 +13,14 @@ module cc_counter #(
    parameter          ASYNC_RESET = 0,
    parameter [1023:0] INIT = 0
 )(
-   input                           in_clk,
-   input                           in_rst,
-   input                           in_increment,
-   output  [WIDTH-1:0]             in_counter,
+   input wire                      in_clk,
+   input wire                      in_rst,
+   input wire                      in_increment,
+   output wire  [WIDTH-1:0]        in_counter,
 
-   input                           out_clk,
-   input                           out_rst,
-   output  [WIDTH-1:CC_LOW_SKIP]   out_counter
+   input wire                      out_clk,
+   input wire                      out_rst,
+   output wire [WIDTH-1:CC_LOW_SKIP]   out_counter
 );
 
 localparam GRAY_WIDTH      = (CC_LOW_SKIP + GRAY_BITS > WIDTH) ? WIDTH : CC_LOW_SKIP + GRAY_BITS;
@@ -105,3 +106,5 @@ endgenerate
 /* verilator lint_on UNOPTFLAT */
 
 endmodule
+
+`default_nettype wire

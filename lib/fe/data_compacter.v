@@ -4,29 +4,30 @@
 //
 // USDR PROJECT
 //
+`default_nettype none
 module data_compacter #(
     parameter DATA_WIDTH = 16,
     parameter CH_COUNT = 16,
     parameter TAG_WIDTH = 1,
     parameter _CFG_WIDTH = $clog2(CH_COUNT)
 ) (
-  input                                 rst,
-  input                                 clk,
+  input wire                            rst,
+  input wire                            clk,
 
-  input [_CFG_WIDTH-1:0]                cfg_compact,
+  input wire [_CFG_WIDTH-1:0]           cfg_compact,
 
-  input [CH_COUNT * DATA_WIDTH - 1:0]   s_in_data,
-  input [TAG_WIDTH - 1:0]               s_in_tag,
-  input                                 s_in_valid,
-  input                                 s_in_last,
-  output                                s_in_ready,
+  input wire [CH_COUNT * DATA_WIDTH - 1:0] s_in_data,
+  input wire [TAG_WIDTH - 1:0]          s_in_tag,
+  input wire                            s_in_valid,
+  input wire                            s_in_last,
+  output wire                           s_in_ready,
 
   output reg [CH_COUNT * DATA_WIDTH - 1:0]  m_out_data,
   output reg [TAG_WIDTH - 1:0]              m_out_tag,
   output reg                                m_out_valid,
   output reg                                m_out_last,
   output reg [CH_COUNT - 1:0]               m_out_keep,
-  input                                     m_out_ready
+  input wire                                m_out_ready
 );
 
 localparam C_WIDTH = $clog2(CH_COUNT);
@@ -63,7 +64,7 @@ wire [C_WIDTH-1:0]   cfg_stages = (1 << (C_WIDTH - cfg_compact)) - 1'b1;
 wire [C_WIDTH - 1:0]  msk_bshft = ((1 << C_WIDTH) - 1'b1) << cfg_compact;
 wire [C_WIDTH - 1:0]  msk_ishft = (1'b1)                  << cfg_compact;
 
-wire [CH_COUNT - 1:0] msk_raw   = ((1 << DATA_WIDTH) - 1'b1) >> msk_bshft;
+wire [CH_COUNT - 1:0] msk_raw   = {CH_COUNT{1'b1}} >> msk_bshft;
 
 wire [CH_COUNT - 1:0] ce        = msk_raw << (msk_ishft * stage);
 
@@ -116,3 +117,5 @@ end
 endgenerate
 
 endmodule
+
+`default_nettype wire

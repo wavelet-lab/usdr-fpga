@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module alwr_mux #(
     parameter DATA_BITS   = 2,
     parameter DATA_WIDTH  = 8 << DATA_BITS,
@@ -15,21 +16,21 @@ module alwr_mux #(
     parameter SLAVE_LATCH_PIPELINED = 0
 )(
     // AL clocks
-    input                                 clk,
-    input                                 rst,
+    input wire                            clk,
+    input wire                            rst,
 
     // AL Read channels
-    input  [SLAVE_COUNT*(ADDR_WIDTH - DATA_BITS) - 1:0] sn_al_waddr,
-    input  [SLAVE_COUNT*DATA_WIDTH - 1:0]               sn_al_wdata,
-    input  [SLAVE_COUNT-1:0]                            sn_al_wvalid,
-    output [SLAVE_COUNT-1:0]                            sn_al_wready,
+    input wire [SLAVE_COUNT*(ADDR_WIDTH - DATA_BITS) - 1:0] sn_al_waddr,
+    input wire  [SLAVE_COUNT*DATA_WIDTH - 1:0]          sn_al_wdata,
+    input wire  [SLAVE_COUNT-1:0]                       sn_al_wvalid,
+    output wire [SLAVE_COUNT-1:0]                       sn_al_wready,
 
     // Muxed channel
-    output  [ADDR_WIDTH - 1:DATA_BITS]                  m_al_waddr,
-    output  [DATA_WIDTH - 1:0]                          m_al_wdata,
-    output                                              m_al_wvalid,
-    output  [SLAVE_COUNT_BITS_FIX-1:0]                  m_al_wid,
-    input                                               m_al_wready
+    output wire  [ADDR_WIDTH - 1:DATA_BITS]             m_al_waddr,
+    output wire  [DATA_WIDTH - 1:0]                     m_al_wdata,
+    output wire                                         m_al_wvalid,
+    output wire  [SLAVE_COUNT_BITS_FIX-1:0]             m_al_wid,
+    input wire                                          m_al_wready
 );
 
 generate
@@ -52,3 +53,5 @@ generate
 endgenerate
 
 endmodule
+
+`default_nettype wire

@@ -80,3 +80,5 @@ localparam REG_SPI_EXT_DATA      = 59;
 
 localparam REG_I2C2_CFG          = 60;
 localparam REG_I2C2              = 61;
+
+localparam REG_RFFE              = 62;

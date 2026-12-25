@@ -1,3 +1,4 @@
+`default_nettype none
 module axis_spi_ext_wrapper #(
     parameter DATA_WIDTH = 32,
     parameter WR_ONLY = 0,
@@ -7,28 +8,28 @@ module axis_spi_ext_wrapper #(
     parameter USE_FIFO = 0,
     parameter INVALID_DATA = 32'hcccccccc
 )(
-    input                       clk,
-    input                       rst,
+    input wire                  clk,
+    input wire                  rst,
 
-    input [31:0]                axis_cfg_data,
-    input                       axis_cfg_valid,
-    output                      axis_cfg_ready,
+    input wire [31:0]           axis_cfg_data,
+    input wire                  axis_cfg_valid,
+    output wire                 axis_cfg_ready,
 
-    input [31:0]                axis_tx_data,
-    input                       axis_tx_valid,
-    output                      axis_tx_ready,
+    input wire [31:0]           axis_tx_data,
+    input wire                  axis_tx_valid,
+    output wire                 axis_tx_ready,
 
-    output [31:0]               axis_rx_data,
-    output                      axis_rx_valid,
-    input                       axis_rx_ready,
+    output wire [31:0]          axis_rx_data,
+    output wire                 axis_rx_valid,
+    input wire                  axis_rx_ready,
 
-    output                      spi_mosi,
-    input                       spi_miso,
-    output                      spi_sclk,
-    output [CS_COUNT-1:0]       spi_sen,
+    output wire                 spi_mosi,
+    input wire                  spi_miso,
+    output wire                 spi_sclk,
+    output wire [CS_COUNT-1:0]  spi_sen,
 
-    output                      spi_interrupt_valid,
-    input                       spi_interrupt_ready
+    output wire                 spi_interrupt_valid,
+    input wire                  spi_interrupt_ready
 );
 
 localparam DATA_BITS = $clog2(DATA_WIDTH);
@@ -144,5 +145,4 @@ endgenerate
 
 endmodule
 
-
-
+`default_nettype wire

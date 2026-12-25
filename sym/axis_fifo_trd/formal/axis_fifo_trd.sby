@@ -1,0 +1,54 @@
+# SymbiYosys flow for axis_fifo_trd
+#   sby -f axis_fifo_trd.sby              # all tasks
+#   sby -f axis_fifo_trd.sby prove_w4     # one task
+#
+#   prove_*  T1..T5 (safety, unbounded, abc pdr)
+#   comb_*   T6 s_rx_tready has no combinational path from the inputs
+#   live_*   bounded liveness: no deadlock / bounded latency under a fair sink
+#   bypass_* BYPASS = 1 wiring + AXI-S stability
+#   cover_*  reachability (full, drain, 100% throughput, back-pressure)
+
+[tasks]
+prove_w1  prove
+prove_w4  prove
+prove_w32 prove
+comb_w4   comb
+live_w4   live
+bypass_w4 bypass
+cover_w4  cover
+
+[options]
+prove:  mode prove
+comb:   mode prove
+bypass: mode prove
+live:   mode prove
+cover:  mode cover
+cover:  depth 16
+
+[engines]
+prove:  abc pdr
+comb:   abc pdr
+bypass: abc pdr
+live:   abc pdr
+cover:  smtbmc bitwuzla
+
+[script]
+read_verilog -formal axis_fifo_trd.v
+comb:  read_verilog -formal -sv -DCHECK_COMB fv_axis_fifo_trd.sv
+live:  read_verilog -formal -sv -DCHECK_LIVE fv_axis_fifo_trd.sv
+prove: read_verilog -formal -sv fv_axis_fifo_trd.sv
+bypass: read_verilog -formal -sv fv_axis_fifo_trd.sv
+cover: read_verilog -formal -sv fv_axis_fifo_trd.sv
+prove_w1:  chparam -set WIDTH 1  fv_axis_fifo_trd
+prove_w4:  chparam -set WIDTH 4  fv_axis_fifo_trd
+prove_w32: chparam -set WIDTH 32 fv_axis_fifo_trd
+comb_w4:   chparam -set WIDTH 4  fv_axis_fifo_trd
+live_w4:   chparam -set WIDTH 4  fv_axis_fifo_trd
+bypass_w4: chparam -set WIDTH 4 -set BYPASS 1 fv_axis_fifo_trd
+cover_w4:  chparam -set WIDTH 4  fv_axis_fifo_trd
+prep -top fv_axis_fifo_trd
+flatten
+
+[files]
+../../../lib/mem/axis_fifo_trd.v
+fv_axis_fifo_trd.sv

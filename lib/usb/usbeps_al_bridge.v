@@ -1,37 +1,38 @@
+`default_nettype none
 module usbeps_al_bridge #(
     parameter AL_BUS_WIDTH = 12
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // AXIS_M
-    output                     m_axis_endpoint_rx_valid,
-    input                      m_axis_endpoint_rx_ready,
-    output                     m_axis_endpoint_rx_last,
-    output  [32-1:0]           m_axis_endpoint_rx_data,
-    output  [4-1:0]            m_axis_endpoint_rx_keep,
+    output wire                m_axis_endpoint_rx_valid,
+    input wire                 m_axis_endpoint_rx_ready,
+    output wire                m_axis_endpoint_rx_last,
+    output wire  [32-1:0]      m_axis_endpoint_rx_data,
+    output wire  [4-1:0]       m_axis_endpoint_rx_keep,
 
     // AXIS_S
-    output                     s_axis_endpoint_tx_busy, //(busy flag -- do not try to push data)
-    input                      s_axis_endpoint_tx_valid,
-    output                     s_axis_endpoint_tx_ready,
-    input                      s_axis_endpoint_tx_last,
-    input [32-1:0]             s_axis_endpoint_tx_data,
-    input [4-1:0]              s_axis_endpoint_tx_keep,
+    output wire                s_axis_endpoint_tx_busy, //(busy flag -- do not try to push data)
+    input wire                 s_axis_endpoint_tx_valid,
+    output wire                s_axis_endpoint_tx_ready,
+    input wire                 s_axis_endpoint_tx_last,
+    input wire [32-1:0]        s_axis_endpoint_tx_data,
+    input wire [4-1:0]         s_axis_endpoint_tx_keep,
 
 
     output reg [AL_BUS_WIDTH-1:2]  m_al_waddr,
-    output [31:0]                  m_al_wdata,
-    output                         m_al_wvalid,
-    input                          m_al_wready,
+    output wire [31:0]             m_al_wdata,
+    output wire                    m_al_wvalid,
+    input wire                     m_al_wready,
 
     output reg [AL_BUS_WIDTH-1:2]  m_al_araddr,
     output reg                     m_al_arvalid,
-    input                          m_al_arready,
+    input wire                     m_al_arready,
 
-    input[31:0]                    m_al_rdata,
-    input                          m_al_rvalid,
-    output                         m_al_rready
+    input wire[31:0]               m_al_rdata,
+    input wire                     m_al_rvalid,
+    output wire                    m_al_rready
 );
 
 // dw0 [R/W ... L5:L0|A15...A0]  up to 64DW -- 256bytes
@@ -126,3 +127,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

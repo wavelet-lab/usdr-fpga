@@ -5,6 +5,7 @@
 // USDR PROJECT
 // CLEAN
 //
+`default_nettype none
 module axis_mux #(
     parameter PORTS = 2,
     parameter PORT_BITS = $clog2(PORTS),
@@ -12,22 +13,22 @@ module axis_mux #(
     parameter KEEP_WIDTH = DATA_WIDTH / 8,
     parameter USER_WIDTH = 1
 )(
-    input         clk,
-    input         rst,
+    input wire    clk,
+    input wire    rst,
 
-    input                             m_axis_tready,
-    output [DATA_WIDTH-1:0]           m_axis_tdata,
-    output [KEEP_WIDTH-1:0]           m_axis_tkeep,
-    output                            m_axis_tlast,
-    output                            m_axis_tvalid,
-    output [USER_WIDTH-1:0]           m_axis_tuser,
+    input wire                        m_axis_tready,
+    output wire [DATA_WIDTH-1:0]      m_axis_tdata,
+    output wire [KEEP_WIDTH-1:0]      m_axis_tkeep,
+    output wire                       m_axis_tlast,
+    output wire                       m_axis_tvalid,
+    output wire [USER_WIDTH-1:0]      m_axis_tuser,
 
-    output [PORTS-1:0]                sn_axis_tready,
-    input  [PORTS * DATA_WIDTH-1:0]   sn_axis_tdata,
-    input  [PORTS * KEEP_WIDTH-1:0]   sn_axis_tkeep,
-    input  [PORTS-1:0]                sn_axis_tlast,
-    input  [PORTS-1:0]                sn_axis_tvalid,
-    input  [PORTS * USER_WIDTH-1:0]   sn_axis_tuser
+    output wire [PORTS-1:0]           sn_axis_tready,
+    input wire [PORTS * DATA_WIDTH-1:0]   sn_axis_tdata,
+    input wire [PORTS * KEEP_WIDTH-1:0]   sn_axis_tkeep,
+    input wire  [PORTS-1:0]           sn_axis_tlast,
+    input wire  [PORTS-1:0]           sn_axis_tvalid,
+    input wire [PORTS * USER_WIDTH-1:0]   sn_axis_tuser
 );
 
 wire [PORT_BITS - 1:0] sn_valid_idx;
@@ -69,3 +70,5 @@ end
 
 
 endmodule
+
+`default_nettype wire

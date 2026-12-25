@@ -1,0 +1,138 @@
+# SymbiYosys flow for dma_tx_wrapper (circ_dma_tx_engine + dma_tx_pcie)
+#   ./run_formal.sh               # default set
+#   sby -f dma_tx_wrapper.sby bmc
+# See fv_dma_tx_wrapper.sv for the environment and the properties.
+#
+# Default model: DATA_BITS 3, TX RAM 2 KiB, 8 tags, max read request
+# 128 / 256 B, bursts of 1..64 words, old-style (usdr) host interface.
+#
+# Tasks:
+#   bmc          all property groups except AD
+#   bmc_mrrs512  max read request up to 512 B (4 MRds fill 1/4 of the RAM)
+#   bmc_tag32    32 tags (as in the product)
+#   bmc_db4      DATA_BITS 4 (128-bit)
+#   cover        reachability: burst split in 3+ MRds, MRd terminated before
+#                an older one of its tag, later buffer done first, RAM ring
+#                full stall, ring wrap, descriptor, interrupt (all reached,
+#                deepest step 35); buffer post (CNF_T) held back only by the
+#                circ completion RAM write port, by an m_rc write (step 17)
+#                or a buffer-done write (19), then taken (18; after a ring
+#                wrap: 33)
+#   descr_hold   group AD: m_descr_valid held until ready
+#   stale_sweep  circ completion bitmaps hold stale bits (as left by a
+#                stop) and CNF_T may follow the start at once (CNF_L
+#                written before it)
+#   stale_stop   stale_sweep with stops / restarts at any time
+#   post_stopped stop_any, and the host may also write CNF_T while stopped
+#                (taken and dropped; a held CNF_T would hang the register bus)
+#   cover_poststop  cover_stop with CNF_T while stopped: all 16 covers
+#                reached (CNF_T dropped while stopped: step 1; MRd taken after
+#                the stop: 11; drained while stopped: 12; second session
+#                delivers data: 26)
+#   early        completions also during the reset sweep after start
+#   stop_idle    host stops / restarts the DMA only with nothing in flight
+#   stop_any     host stops / restarts the DMA at any time
+#   cover_stop   cover with stops at any time: MRd taken after the stop,
+#                termination drained while stopped, second session delivers
+#                data
+#
+# Expected to FAIL (known RTL issues): descr_hold, early
+
+[tasks]
+bmc          qbmc
+bmc_mrrs512  qbmc mrrs512
+bmc_tag32    qbmc tag32
+bmc_db4      qbmc db4
+cover        cov
+descr_hold   qbmc ck_ad
+stale_sweep  qbmc lenpre stale
+stale_stop   qbmc lenpre stale stop2
+early        qbmc early
+stop_idle    qbmc stop1
+stop_any     qbmc stop2
+cover_stop   cov stop2
+post_stopped qbmc stop2 poststop
+cover_poststop cov stop2 poststop
+
+[options]
+qbmc:  mode bmc
+qbmc:  depth 50
+cov:   mode cover
+cov:   depth 60
+
+[engines]
+qbmc:  abc bmc3
+cov:   smtbmc bitwuzla
+
+[script]
+~stale: read_verilog -DSYM -DFV_RAM_INIT0 -formal ram_sxp.v ram_sxp_fv.v
+stale:  read_verilog -DSYM -formal ram_sxp.v ram_sxp_fv.v
+read_verilog -formal srl_ra.v SRL16E.v SRLC32E.v axis_fifo.v axis_opt_pipeline.v tag_allocator.v
+read_verilog -formal dma_tx_wrapper.v dma_tx_pcie.v circ_dma_tx_engine.v
+read_verilog -formal -sv fv_dma_tx_wrapper.sv
+~ck_ad: chparam -set CHECK 509 fv_dma_tx_wrapper
+ck_ad:  chparam -set CHECK 2 fv_dma_tx_wrapper
+cov:    chparam -set CHECK 0 fv_dma_tx_wrapper
+mrrs512: chparam -set MRRS_MAX 2 fv_dma_tx_wrapper
+tag32:  chparam -set TAGB 5 fv_dma_tx_wrapper
+db4:    chparam -set DB 4 fv_dma_tx_wrapper
+lenpre: chparam -set LEN_FIRST 0 fv_dma_tx_wrapper
+early:  chparam -set EARLY 1 fv_dma_tx_wrapper
+stop1:  chparam -set STOP 1 fv_dma_tx_wrapper
+stop2:  chparam -set STOP 2 fv_dma_tx_wrapper
+poststop: chparam -set POST_STOPPED 1 fv_dma_tx_wrapper
+prep -top fv_dma_tx_wrapper
+flatten
+connect -set p_tcq_cv    \dut.tcq_cvalid
+connect -set p_tcq_cr    \dut.tcq_cready
+connect -set p_tcq_ct    \dut.tcq_ctag
+connect -set p_cdone     \dut.dma_tx_pcie.completion_done
+connect -set p_rq_v      \dut.rq_valid
+connect -set p_rq_r      \dut.rq_ready
+connect -set p_rq_tag    \dut.rq_tag
+connect -set p_rq_len    \dut.rq_length
+connect -set p_rq_bus    \dut.rq_bus_addr
+connect -set p_rq_loc    \dut.rq_loc_addr
+connect -set p_rc_v      \dut.rc_valid
+connect -set p_rc_tag    \dut.rc_tag
+connect -set p_free_tag  \dut.dma_tx_pcie.free_tag
+connect -set p_tf_v      \dut.dma_tx_pcie.tag_alloc.s_tag_free_valid
+connect -set p_tf_r      \dut.dma_tx_pcie.tag_alloc.s_tag_free_ready
+connect -set p_pcie_rdy  \dut.dma_core_ready
+connect -set p_circ_rdy  \dut.circ_core_ready
+connect -set p_bc_v      \dut.bufcmd_valid
+connect -set p_bc_r      \dut.bufcmd_ready
+connect -set p_bc_d      \dut.bufcmd_data
+connect -set p_dma_rst   \dut.circ_dma.dma_rst
+connect -set p_stat      \dut.m_dma_stat_data
+connect -set p_fifo_full \dut.fifo_full
+connect -set p_run       \dut.txdma_run
+connect -set p_stop      \dut.txdma_stop
+connect -set p_wr_free   \dut.circ_dma.bufcmd_wr_free
+connect -set p_pq_r      \dut.circ_dma.user_buffers_post_ready
+connect -set p_cq_r      \dut.circ_dma.user_buffers_cpl_ready
+connect -set p_crc_v     \dut.circ_dma.rc_valid
+connect -set p_cpl_rst   \dut.circ_dma.cpl_state_reset_buf
+connect -set p_pq_v      \dut.circ_dma.user_buffers_post.s_rx_tvalid
+connect -set p_cq_v      \dut.circ_dma.user_buffers_cpl.s_rx_tvalid
+connect -set p_cbc_v     \dut.circ_dma.s_bufcmd_valid
+connect -set p_cbc_r     \dut.circ_dma.s_bufcmd_ready
+setundef -undriven -anyseq
+# FPGA power-up: every flip-flop / LUT RAM starts at 0 (GSR, INIT), then rst
+~stale: setundef -zero -init
+stale:  setundef -zero -init c:* c:*completion_data* %d
+opt_clean
+
+[files]
+../../../lib/dma/dma_tx_wrapper.v
+../../../lib/dma/dma_tx_pcie.v
+../../../lib/dma/circ_dma_tx_engine.v
+../../../lib/pci/tag_allocator.v
+../../../lib/mem/axis_fifo.v
+../../../lib/mem/srl_ra.v
+../../../lib/mem/ram_sxp.v
+../../../lib/bus/axis_opt_pipeline.v
+ram_sxp_fv.v
+../../xilinx/SRL16E.v
+../../xilinx/SRLC32E.v
+fv_dma_tx_wrapper.sv

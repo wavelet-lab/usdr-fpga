@@ -1,27 +1,28 @@
+`default_nettype none
 module simple_uart_trx_axisfifo #(
     parameter UART_SPEED    = 9600,
     parameter BUS_SPEED     = 62500000,
     parameter BUS_ALT_SPEED = 62500000,
     parameter FIFO_DEPTH    = 32
 )(
-    input  clk,
-    input  rst,
+    input wire clk,
+    input wire rst,
 
-    input  cfg_alt_mode,
+    input wire cfg_alt_mode,
 
-    input  rxd,
-    output txd,
+    input wire rxd,
+    output wire txd,
 
-    output        axis_wready,
-    input [31:0]  axis_wdata,
-    input         axis_wvalid,
+    output wire   axis_wready,
+    input wire [31:0] axis_wdata,
+    input wire    axis_wvalid,
 
-    input         axis_rready,
-    output [31:0] axis_rdata,
-    output        axis_rvalid,
+    input wire    axis_rready,
+    output wire [31:0] axis_rdata,
+    output wire   axis_rvalid,
 
     output reg    int_valid,
-    input         int_ready
+    input wire    int_ready
 );
 
 localparam BITS_DATA        = 8;
@@ -129,3 +130,5 @@ always @(posedge clk) begin
 end
 
 endmodule
+
+`default_nettype wire

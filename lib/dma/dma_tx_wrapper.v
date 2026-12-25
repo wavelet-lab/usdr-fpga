@@ -3,6 +3,7 @@
 // Copyright 2022-2024 Wavelet Lab
 //
 //
+`default_nettype none
 module dma_tx_wrapper #(
     parameter TIMESTAMP_BITS   = 49,
     parameter TIMESTAMP_LATE_DISCARD = 1,
@@ -21,8 +22,8 @@ module dma_tx_wrapper #(
     parameter [0:0] TX_EX_CORE = 1'b0,
     parameter FE_DESCR_WIDTH   = TIMESTAMP_BITS + SAMPLES_WIDTH + (RAM_ADDR_WIDTH - DATA_BITS) + 2 * TX_EX_CORE
 )(
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     ///////////////////////////////////////////////////////
     // Front end interface (compatibility with old software)
@@ -30,107 +31,107 @@ module dma_tx_wrapper #(
     output reg [1:0]                     fe_format,
     output reg                           fe_swap,
 
-    input  [TIMESTAMP_BITS - 1:0]        s_fedma_ts,         //Current TS to discard old buffer requests
-    input  [RAM_ADDR_WIDTH:8]            s_fedma_ram_addr,   //Determines availability of RAM
+    input wire  [TIMESTAMP_BITS - 1:0]   s_fedma_ts,         //Current TS to discard old buffer requests
+    input wire  [RAM_ADDR_WIDTH:8]       s_fedma_ram_addr,   //Determines availability of RAM
 
-    input                                m_descr_ready,
-    output                               m_descr_valid,
-    output [FE_DESCR_WIDTH-1:0]          m_descr_data,
+    input wire                           m_descr_ready,
+    output wire                          m_descr_valid,
+    output wire [FE_DESCR_WIDTH-1:0]     m_descr_data,
 
     // Burst processed and is ready to be reused
-    input                                s_proc_idx_valid,
-    output                               s_proc_idx_ready,
+    input wire                           s_proc_idx_valid,
+    output wire                          s_proc_idx_ready,
 
-    input   [STAT_FE_WIDTH-1:0]          fe_late_bursts,
+    input wire   [STAT_FE_WIDTH-1:0]     fe_late_bursts,
     ///////////////////////////////////////////////////////
     // AL DMA configuration channel
-    input [7:0]               s_dmacfg_waddr,  //1 KB space
-    input [31:0]              s_dmacfg_wdata,
-    input                     s_dmacfg_wvalid,
-    output                    s_dmacfg_wready,
+    input wire [7:0]          s_dmacfg_waddr,  //1 KB space
+    input wire [31:0]         s_dmacfg_wdata,
+    input wire                s_dmacfg_wvalid,
+    output wire               s_dmacfg_wready,
 
     // PCIe mover interface
-    output                                      m_tcq_valid,
-    input                                       m_tcq_ready,
-    output [RAM_ADDR_WIDTH - 1:DATA_BITS]       m_tcq_laddr,
-    output [BUS_ADDR_WIDTH - 1:DATA_BITS]       m_tcq_raddr,
-    output [REQUEST_LEN_BITS - 1:DATA_BITS]     m_tcq_length,
-    output [PCIE_TAG_BITS-1:0]                  m_tcq_tag,
+    output wire                                 m_tcq_valid,
+    input wire                                  m_tcq_ready,
+    output wire [RAM_ADDR_WIDTH - 1:DATA_BITS]  m_tcq_laddr,
+    output wire [BUS_ADDR_WIDTH - 1:DATA_BITS]  m_tcq_raddr,
+    output wire [REQUEST_LEN_BITS - 1:DATA_BITS] m_tcq_length,
+    output wire [PCIE_TAG_BITS-1:0]             m_tcq_tag,
 
     // Request termination, s_tcq_ctag can be reused
-    input                                       m_tcq_cvalid,
-    output                                      m_tcq_cready,
-    input  [PCIE_TAG_BITS-1:0]                  m_tcq_ctag,
+    input wire                                  m_tcq_cvalid,
+    output wire                                 m_tcq_cready,
+    input wire  [PCIE_TAG_BITS-1:0]             m_tcq_ctag,
 
     // Interrupt for buffer completion (aired)
-    input                                       m_int_ready,
-    output                                      m_int_valid,
+    input wire                                  m_int_ready,
+    output wire                                 m_int_valid,
 
-    input [2:0]                                 cfg_max_req_sz,
+    input wire [2:0]                            cfg_max_req_sz,
 
     ///////////////////////////////////////////////////////
     // Control& status: Compatibility interface
     // Burst len (OLD)
-    input [31:0]              axis_cnf_len_data,
-    input                     axis_cnf_len_valid,
-    output                    axis_cnf_len_ready,
+    input wire [31:0]         axis_cnf_len_data,
+    input wire                axis_cnf_len_valid,
+    output wire               axis_cnf_len_ready,
 
     // Burst TS (OLD)
-    input [31:0]              axis_tm_len_data,
-    input                     axis_tm_len_valid,
-    output                    axis_tm_len_ready,
+    input wire [31:0]         axis_tm_len_data,
+    input wire                axis_tm_len_valid,
+    output wire               axis_tm_len_ready,
 
     // New configuration interface
-    input [31:0]              axis_ncfg0_data,
-    input                     axis_ncfg0_valid,
-    output                    axis_ncfg0_ready,
+    input wire [31:0]         axis_ncfg0_data,
+    input wire                axis_ncfg0_valid,
+    output wire               axis_ncfg0_ready,
 
-    input [31:0]              axis_ncfg1_data,
-    input                     axis_ncfg1_valid,
-    output                    axis_ncfg1_ready,
+    input wire [31:0]         axis_ncfg1_data,
+    input wire                axis_ncfg1_valid,
+    output wire               axis_ncfg1_ready,
 
-    input [31:0]              axis_ntsh_data,
-    input                     axis_ntsh_valid,
-    output                    axis_ntsh_ready,
+    input wire [31:0]         axis_ntsh_data,
+    input wire                axis_ntsh_valid,
+    output wire               axis_ntsh_ready,
 
-    input [31:0]              axis_ntsl_data,
-    input                     axis_ntsl_valid,
-    output                    axis_ntsl_ready,
+    input wire [31:0]         axis_ntsl_data,
+    input wire                axis_ntsl_valid,
+    output wire               axis_ntsl_ready,
 
     // Control
-    input [31:0]              axis_control_data,
-    input                     axis_control_valid,
-    output                    axis_control_ready,
+    input wire [31:0]         axis_control_data,
+    input wire                axis_control_valid,
+    output wire               axis_control_ready,
 
     // Output data status stream
-    output [31:0]             axis_stat_data,
-    output                    axis_stat_valid,
-    input                     axis_stat_ready,
+    output wire [31:0]        axis_stat_data,
+    output wire               axis_stat_valid,
+    input wire                axis_stat_ready,
 
     // Output data ext status stream
-    output [31:0]             axis_stat_m_data,
-    output                    axis_stat_m_valid,
-    input                     axis_stat_m_ready,
+    output wire [31:0]        axis_stat_m_data,
+    output wire               axis_stat_m_valid,
+    input wire                axis_stat_m_ready,
 
     // Output data current TS stream
-    output [31:0]             axis_stat_ts_data,
-    output                    axis_stat_ts_valid,
-    input                     axis_stat_ts_ready,
+    output wire [31:0]        axis_stat_ts_data,
+    output wire               axis_stat_ts_valid,
+    input wire                axis_stat_ts_ready,
 
     // Output data ext status stream
-    output [31:0]             axis_stat_cpl_data,
-    output                    axis_stat_cpl_valid,
-    input                     axis_stat_cpl_ready,
+    output wire [31:0]        axis_stat_cpl_data,
+    output wire               axis_stat_cpl_valid,
+    input wire                axis_stat_cpl_ready,
 
     // AUX status
     output reg                  tx_buffprecharged,
-    output                      txdma_nactive,
+    output wire                 txdma_nactive,
 
-    input [STAT_CNTR_WIDTH-1:0] stat_cpl_nodata,
-    input                       stat_notlp,
+    input wire [STAT_CNTR_WIDTH-1:0] stat_cpl_nodata,
+    input wire                  stat_notlp,
 
-    input                       tran_usb_active,
-    input [63:0]                usb_fetx_stat
+    input wire                  tran_usb_active,
+    input wire [63:0]           usb_fetx_stat
 );
 
 localparam [0:0] FINE_RAMFIFO_AVAIL_CHECK = 1'b1;
@@ -187,6 +188,8 @@ wire [16:3] oldstyle_bytes         =
 
 
 reg dma_tx_ready;
+reg txdma_run;        // circ_dma / dma_tx_pcie out of reset
+reg circ_run;         // txdma_run as seen by circ_dma (its dma_rst is one cycle later)
 reg [BURSTS_BITS-1:0]             nb_rbrst;
 assign                            nb_bursts = (TX_EX_CORE) ? nb_rbrst : 5'h0;
 
@@ -216,6 +219,15 @@ end
 wire [USER_BUF_CONFIG_WIDTH-1:0]  bufcmd_data  = { nb_ts, axis_tm_len_data, nb_bursts, nb_samples, nb_raw_bytes };
 wire                              bufcmd_valid = TX_EX_CORE ? axis_ntsl_valid : axis_tm_len_valid;
 wire                              bufcmd_ready;
+wire                              circ_bufcmd_ready;
+reg  txdma_active;    // DMA state as set by the host
+// Buffer post only while circ_dma is out of reset (dma_rst follows txdma_run
+// one cycle later): a post taken during dma_rst would be lost. While the host
+// has the DMA stopped a post is taken and dropped: holding it would hold every
+// register write behind it, the start command too. After a start it is held
+// until the cores run (bounded by the drain of the previous session's MRds).
+wire                              bufcmd_en    = txdma_run && circ_run;
+assign                            bufcmd_ready = bufcmd_en ? circ_bufcmd_ready : !txdma_active;
 assign                            axis_cnf_len_ready = TX_EX_CORE ? 1'b1 : dma_tx_ready; //1'b1;
 assign                            axis_tm_len_ready  = TX_EX_CORE ? 1'b1 : bufcmd_ready;
 assign                            axis_control_ready = 1'b1;
@@ -227,22 +239,57 @@ assign                            axis_ntsl_ready    = TX_EX_CORE ? bufcmd_ready
 
 wire control_ready;
 reg  control_valid;
-reg  txdma_active;
+reg  txdma_stop;      // stop requested, cores still running until the MRd shown to the mover is taken
+reg  tcq_pend;        // MRd shown to the mover and not taken yet (must not be withdrawn)
 assign                            txdma_nactive = !txdma_active;
+
+// MRds taken by the mover and not yet terminated through tag_nodelay_fifo.
+// Not cleared by a stop: a stopped DMA restarts only once every MRd of the
+// previous session has completed (its data written to the RAM, its tag
+// back), so no stale completion reaches the new session.
+reg [RAM_ADDR_WIDTH-DATA_BITS:0] tcq_inflight;
+wire                             tcq_cdone;    // tcq_cvalid && tcq_cready
+wire                             tcq_gate = txdma_run && !txdma_stop;
+
+always @(posedge clk) begin
+    if (rst) begin
+        tcq_inflight <= 0;
+        tcq_pend     <= 1'b0;
+    end else begin
+        tcq_inflight <= tcq_inflight + (m_tcq_valid && m_tcq_ready) - tcq_cdone;
+        tcq_pend     <= m_tcq_valid && !m_tcq_ready;
+    end
+end
 
 always @(posedge clk) begin
     if (rst) begin
         txdma_active  <= 1'b0;
+        txdma_run     <= 1'b0;
+        txdma_stop    <= 1'b0;
+        circ_run      <= 1'b0;
         fe_format     <= 2'b0;
         control_valid <= 1'b0;
         dma_tx_ready  <= 0;
     end else begin
         control_valid <= 1'b0;
+        circ_run      <= txdma_run;
         dma_tx_ready  <= !txdma_active || circ_core_ready && dma_core_ready /*|| tran_usb_active*/;
+
+        // Cores follow the host state: stop once no MRd is pending at the
+        // mover, start once all MRds of the previous session completed
+        if (txdma_run && txdma_stop && !m_tcq_valid) begin
+            control_valid <= !tran_usb_active;
+            txdma_run     <= 1'b0;
+            txdma_stop    <= 1'b0;
+        end else if (!txdma_run && txdma_stop) begin
+            txdma_stop    <= 1'b0;
+        end else if (!txdma_run && txdma_active && tcq_inflight == 0) begin
+            control_valid <= !tran_usb_active;
+            txdma_run     <= 1'b1;
+        end
 
         if (axis_control_valid && axis_control_ready) begin
             if (txdma_active == 1'b0 && axis_control_data[1:0] == 2'b11) begin
-                control_valid <= !tran_usb_active; //1'b1;
                 txdma_active  <= 1'b1;
                 fe_format       <= axis_control_data[4:3];
 
@@ -250,8 +297,8 @@ always @(posedge clk) begin
                 fe_mute       <= { axis_control_data[8], axis_control_data[9] };
                 fe_swap       <= axis_control_data[10];
             end else if (txdma_active == 1'b1 && axis_control_data[1:0] == 2'b00) begin
-                control_valid <= !tran_usb_active; //1'b1;
                 txdma_active  <= 1'b0;
+                txdma_stop    <= 1'b1;
             end else if (axis_control_data[11]) begin // Legacy
                 fe_mute       <= { axis_control_data[8], axis_control_data[9] };
                 fe_swap       <= axis_control_data[10];
@@ -260,7 +307,7 @@ always @(posedge clk) begin
     end
 end
 
-wire control_data = txdma_active;
+wire control_data = txdma_run;
 wire                               fifo_full;
 wire [RAM_ADDR_WIDTH:8]            fifo_used;
 wire [PCIE_TAG_BITS:0]             pcie_tags_avail;
@@ -276,6 +323,35 @@ wire                                       rc_valid;
 wire                                       rc_ready;
 wire  [RAM_ADDR_WIDTH:8]                   rc_fifomin;
 
+wire                                      tcq_cvalid;
+wire                                      tcq_cready;
+wire [PCIE_TAG_BITS-1:0]                  tcq_ctag;
+assign                                    tcq_cdone = tcq_cvalid && tcq_cready;
+
+// No new MRd once a stop is requested. A pending one is held until taken:
+// the 7-series mover already allocated its tag and sent DW0 on valid alone.
+// It is held here, since dma_tx_pcie may drop it when the FE read pointer
+// is reset by the stop (fifo_full); its fields do not change before the
+// cores are reset.
+wire                                      tcq_valid;
+assign                                    m_tcq_valid = tcq_valid && tcq_gate || tcq_pend;
+
+axis_fifo #(.DEEP(16), .WIDTH(PCIE_TAG_BITS), .EXTRA_REG(1'b1)) tag_nodelay_fifo (
+    .clk(clk),
+    .rst(rst),
+
+    .s_rx_tdata(m_tcq_ctag),
+    .s_rx_tvalid(m_tcq_cvalid),
+    .s_rx_tready(m_tcq_cready),
+
+    .m_tx_tdata(tcq_ctag),
+    .m_tx_tvalid(tcq_cvalid),
+    .m_tx_tready(tcq_cready),
+
+    .fifo_full(),
+    .fifo_used()
+);
+
 dma_tx_pcie #(
     .RAM_ADDR_WIDTH(RAM_ADDR_WIDTH),
     .BUS_ADDR_WIDTH(BUS_ADDR_WIDTH),
@@ -286,7 +362,7 @@ dma_tx_pcie #(
     .ULTRA_SCALE(ULTRA_SCALE)
 ) dma_tx_pcie (
     .clk(clk),
-    .rst(!txdma_active),
+    .rst(!txdma_run),
 
     .core_ready(dma_core_ready),
     .s_consume_ram_addr(s_fedma_ram_addr),
@@ -310,18 +386,19 @@ dma_tx_pcie #(
     .cfg_max_req_sz(cfg_max_req_sz),
 
     // memory op request
-    .m_tcq_valid(m_tcq_valid),
-    .m_tcq_ready(m_tcq_ready),
+    .m_tcq_valid(tcq_valid),
+    .m_tcq_ready(m_tcq_ready && (tcq_gate || tcq_pend)),
     .m_tcq_laddr(m_tcq_laddr),
     .m_tcq_raddr(m_tcq_raddr),
     .m_tcq_length(m_tcq_length),
     .m_tcq_tag(m_tcq_tag),
 
     // Request termination, s_tcq_ctag can be reused
-    .m_tcq_cvalid(m_tcq_cvalid),
-    .m_tcq_cready(m_tcq_cready),
-    .m_tcq_ctag(m_tcq_ctag)
+    .m_tcq_cvalid(tcq_cvalid),
+    .m_tcq_cready(tcq_cready),
+    .m_tcq_ctag(tcq_ctag)
 );
+
 
 wire [31:0]  m_dma_stat_data;
 wire [31:0]  m_dma_tsl_data;
@@ -353,8 +430,8 @@ circ_dma_tx_engine #(
     .s_dmacfg_wready(s_dmacfg_wready),
 
     // Buffer post  TS | bursts_cnt | length_sps | length_bytes (per burst)
-    .s_bufcmd_valid(bufcmd_valid),
-    .s_bufcmd_ready(bufcmd_ready),
+    .s_bufcmd_valid(bufcmd_valid && bufcmd_en),
+    .s_bufcmd_ready(circ_bufcmd_ready),
     .s_bufcmd_data(bufcmd_data),
 
     .s_control_valid(control_valid),
@@ -498,3 +575,5 @@ always @(posedge clk) begin
 end
 
 endmodule
+
+`default_nettype wire

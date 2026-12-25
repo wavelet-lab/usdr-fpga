@@ -1,0 +1,43 @@
+# SymbiYosys flow for data_compacter
+#   sby -f data_compacter.sby                 # all tasks
+#   sby -f data_compacter.sby prove_ch4_dw16
+#
+# Task names: ch = CH_COUNT, dw = DATA_WIDTH. Every cfg_compact mode is
+# covered inside each task (cfg_compact is a free input, stable out of reset).
+# ch4_dw16 is the configuration used by fe_ext_rx (RAW_CHANS = 4).
+
+[tasks]
+prove_ch2_dw3  prove
+prove_ch4_dw3  prove
+prove_ch4_dw16 prove
+prove_ch8_dw3  prove
+prove_ch16_dw3 prove
+prove_ch8_dw16 prove
+cover_ch4_dw3  cover
+cover_ch8_dw3  cover
+
+[options]
+prove: mode prove
+cover: mode cover
+cover: depth 24
+
+[engines]
+prove: abc pdr
+cover: smtbmc bitwuzla
+
+[script]
+read_verilog -formal data_compacter.v
+read_verilog -formal -sv fv_data_compacter.sv
+prove_ch2_dw3:   chparam -set CH_COUNT 2  -set DATA_WIDTH 3  -set TAG_WIDTH 2 fv_data_compacter
+prove_ch4_dw3:   chparam -set CH_COUNT 4  -set DATA_WIDTH 3  -set TAG_WIDTH 2 fv_data_compacter
+prove_ch4_dw16:  chparam -set CH_COUNT 4  -set DATA_WIDTH 16 -set TAG_WIDTH 1 fv_data_compacter
+prove_ch8_dw3:   chparam -set CH_COUNT 8  -set DATA_WIDTH 3  -set TAG_WIDTH 2 fv_data_compacter
+prove_ch16_dw3:  chparam -set CH_COUNT 16 -set DATA_WIDTH 3  -set TAG_WIDTH 2 fv_data_compacter
+prove_ch8_dw16:  chparam -set CH_COUNT 8  -set DATA_WIDTH 16 -set TAG_WIDTH 1 fv_data_compacter
+cover_ch4_dw3:   chparam -set CH_COUNT 4  -set DATA_WIDTH 3  -set TAG_WIDTH 2 fv_data_compacter
+cover_ch8_dw3:   chparam -set CH_COUNT 8  -set DATA_WIDTH 3  -set TAG_WIDTH 2 fv_data_compacter
+prep -top fv_data_compacter
+
+[files]
+../../../lib/fe/data_compacter.v
+fv_data_compacter.sv

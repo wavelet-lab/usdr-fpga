@@ -3,23 +3,20 @@ set_property BITSTREAM.CONFIG.EXTMASTERCCLK_EN Disable [current_design]
 set_property BITSTREAM.CONFIG.CONFIGRATE 66 [current_design]
 set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
 set_property BITSTREAM.CONFIG.SPI_FALL_EDGE YES [current_design]
-set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 1 [current_design]
-set_property BITSTREAM.config.SPI_opcode 0x0B [current_design ]
+#set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 1 [current_design]
+#set_property BITSTREAM.config.SPI_opcode 0x0B [current_design ]
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH     4         [current_design]
+set_property BITSTREAM.config.SPI_opcode       0x6B      [current_design ]
+
 
 set_property CFGBVS GND [current_design]
 set_property CONFIG_VOLTAGE 1.8 [current_design]
 
 set_property BITSTREAM.CONFIG.USR_ACCESS         timestamp [current_design]
 
-# Bitstream configuration GOLDEN
- set_property BITSTREAM.CONFIG.NEXT_CONFIG_ADDR   0x1C0000   [current_design]
- set_property BITSTREAM.CONFIG.NEXT_CONFIG_REBOOT ENABLE     [current_design]
- set_property BITSTREAM.CONFIG.TIMER_CFG          0x002fbd0 [current_design]
- set_property BITSTREAM.CONFIG.CONFIGFALLBACK     ENABLE     [current_design]
+# Multiboot (gold / master image) settings are in the *_boot_gold.xdc and
+# *_boot_master.xdc files next to this one.
 
-# operational.
-# set_property BITSTREAM.CONFIG.TIMER_CFG        0x4001fbd0  [current_design]
-# set_property BITSTREAM.CONFIG.CONFIGFALLBACK   ENABLE      [current_design]
 
 ###########################################################
 # PCIexpress (1.8V) Pinout and BANK14 (1.8V)
@@ -105,6 +102,27 @@ set_property PACKAGE_PIN U14            [get_ports lms_sen]
 ##########################################################
 set_property IOSTANDARD LVCMOS18        [get_ports {gpio[*] gpled[*] gpledint}]
 
+##  normal       #usdr_pro
+##########################################
+##  gpio[8]]     #GPLED0    M.2
+##  gpio[10]]    #GPIO14 -- RFFE_SDATA2
+##  gpio[7]]     #GPIO1_P   M.2
+##  gpio[6]]     #GPIO1_N   M.2
+##  gpio[3]]     #GPIO3_N
+##  gpio[5]]     #PCI_PERSTN
+##  gpio[11]]    #GPIO11 -- RFFE_SCLK
+##  gpio[12]]    #GPIO12 -- RFFE_SDATA0
+##  gpio[13]]    #GPIO10 -- TX_PA1_DIS
+##  gpio[1]]     #GPIO13 -- RFFE_SDATA1
+##  gpio[4]]     #GPIO8  -- TX_BAND_SWITCH
+##  gpled[0]]    #GPIO0_P    M.2
+##  gpio[2]]     #GPIO0_N    M.2
+##  gpio[14]]    #GPIO2_P    M.2
+##  gpio[0]]     #GPIO2_N    M.2
+##  gpled[1]]    #GPIO9  -- TX_SEL_PA2_DIS
+##  board_rev[0] #GPIO3_P
+##  board_rev[1] #GPIO15 -- RFFE_SDATA3
+
 set_property PACKAGE_PIN G3             [get_ports gpledint]
 set_property PACKAGE_PIN G2             [get_ports gpio[9]]
 set_property PACKAGE_PIN H2             [get_ports gpio[8]]
@@ -125,6 +143,12 @@ set_property PACKAGE_PIN N1             [get_ports gpio[2]]
 set_property PACKAGE_PIN N3             [get_ports gpio[14]]
 set_property PACKAGE_PIN P3             [get_ports gpio[0]]
 set_property PACKAGE_PIN P1             [get_ports gpled[1]]
+
+set_property PULLDOWN      true         [get_ports {gpio[1]}]
+set_property PULLDOWN      true         [get_ports {gpio[12]}]
+set_property PULLDOWN      true         [get_ports {gpio[10]}]
+# RFFE_SCLK pin: it is SDATA of bus 2 while IGPO_RFFE_CTRL[0] swaps the two
+set_property PULLDOWN      true         [get_ports {gpio[11]}]
 
 # fake port for TOP module
 set_property PULLUP      true           [get_ports {board_rev[0]}]
@@ -155,183 +179,10 @@ set_property PACKAGE_PIN B18            [get_ports usb_dir]
 set_property PACKAGE_PIN A18            [get_ports usb_d[0]]
 
 
+
+
+
 #########################################################
 # set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets {txclk_ref_IBUF}]
 
-set_property LOC MMCME2_ADV_X1Y1 [get_cells xilinx_pci_mmcm/mmcm_i]
-
-set_false_path -to [get_pins {xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/S0}]
-set_false_path -to [get_pins {xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/S1}]
-
-create_clock -name cfg_mclk -period 12  [get_pins STARTUPE2_inst/CFGMCLK]
-
-create_clock -name usb_clk   -period 16 [get_ports usb_clk]
-create_clock -name lms_rxclk -period 5  [get_ports rxclk_f]
-create_clock -name lms_txclk -period 5  [get_ports txclk_ref]
-
-create_clock -name sysref_clk -period 10 [get_ports sys_clk_p]
-
-
-#create_generated_clock -name clk_125mhz_x0y0 [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT0]
-#create_generated_clock -name clk_250mhz_x0y0 [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT1]
-#create_generated_clock -name clk_dsp         [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT6]
-#
-#create_generated_clock -name clk_125mhz_mux_x0y0 \
-#                        -source [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/I0] \
-#                        -divide_by 1 \
-#                        [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/O]
-
-#create_generated_clock -name clk_250mhz_mux_x0y0 \
-#                        -source [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/I1] \
-#                        -divide_by 1 -add -master_clock [get_clocks clk_250mhz_x0y0] \
-#                        [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/O]
-
-
-#create_generated_clock -name clk_250mhz_mux_x0y0 \
-#                        -source [get_pins pclk_i1_bufgctrl.pclk_i1/I1] \
-#                        -divide_by 1 -add -master_clock [get_clocks -of [get_pins pclk_i1_bufgctrl.pclk_i1/I1]] \
-#                        [get_pins pclk_i1_bufgctrl.pclk_i1/O]
-                        
-#set_clock_groups -name pcieclkmux -physically_exclusive -group clk_125mhz_mux_x0y0 -group clk_250mhz_mux_x0y0
-
-#create_generated_clock -name userclk1 [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT2]
-
-#create_generated_clock -name clk_125mhz_x0y0 [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT0]
-#create_generated_clock -name clk_250mhz_x0y0 [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT1]
-# create_generated_clock -name clk_dsp         [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT6]
-
-create_generated_clock -name clk_125mhz_x0y0_e \
-                       -master_clock [get_clocks -of [get_pins xilinx_pci_mmcm/mmcm_i/CLKIN2]] \
-                       [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT0]
-create_generated_clock -name clk_125mhz_x0y0_u \
-                       -master_clock [get_clocks usb_clk] \
-                       [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT0]
-set_clock_groups -name clk_125mhz_x0y0 -physically_exclusive -group clk_125mhz_x0y0_e -group clk_125mhz_x0y0_u
-create_generated_clock -name clk_250mhz_x0y0_e \
-                       -master_clock [get_clocks -of [get_pins xilinx_pci_mmcm/mmcm_i/CLKIN2]] \
-                       [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT1]
-create_generated_clock -name clk_250mhz_x0y0_u \
-                       -master_clock [get_clocks usb_clk] \
-                       [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT1]
-set_clock_groups -name clk_250mhz_x0y0 -physically_exclusive -group clk_250mhz_x0y0_e -group clk_250mhz_x0y0_u
-
-
-
-create_generated_clock -name clk_125mhz_mux_x0y0 \
-                        -source [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/I0] \
-                        -divide_by 1 \
-                        [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/O]
-
-create_generated_clock -name clk_250mhz_mux_x0y0_e \
-                        -source [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/I1] \
-                        -divide_by 1  -add -master_clock [get_clocks clk_250mhz_x0y0_e] \
-                        [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/O]
-
-create_generated_clock -name clk_250mhz_mux_x0y0_u \
-                        -source [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/I1] \
-                        -divide_by 1  -add -master_clock [get_clocks clk_250mhz_x0y0_u] \
-                        [get_pins xilinx_pci_mmcm/pclk_i1_bufgctrl.pclk_i1/O]
-
-#create_generated_clock -name clk_250mhz_mux_x0y0 \
-#                        -source [get_pins pclk_i1_bufgctrl.pclk_i1/I1] \
-#                        -divide_by 1 -add -master_clock [get_clocks -of [get_pins pclk_i1_bufgctrl.pclk_i1/I1]] \
-#                        [get_pins pclk_i1_bufgctrl.pclk_i1/O]
-                        
-#set_clock_groups -name pcieclkmux -physically_exclusive -group clk_125mhz_mux_x0y0 -group clk_250mhz_mux_x0y0_e -group clk_250mhz_mux_x0y0_u
-set_clock_groups -name pcieclkmux0 -physically_exclusive -group  [get_clocks {clk_125mhz_mux_x0y0 clk_250mhz_mux_x0y0_u}]
-set_clock_groups -name pcieclkmux1 -physically_exclusive -group  [get_clocks {clk_125mhz_mux_x0y0 clk_250mhz_mux_x0y0_e}] 
-set_clock_groups -name pcieclkmux2 -physically_exclusive -group  [get_clocks {clk_250mhz_mux_x0y0_u clk_250mhz_mux_x0y0_e}] 
-
-#create_generated_clock -name userclk1 [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT2]
-
-create_generated_clock -name userclk1 \
-                        -master_clock [get_clocks -of [get_pins xilinx_pci_mmcm/mmcm_i/CLKIN2]] \
-                        [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT2]
-                        
-create_generated_clock -name userclk1_u \
-                        -master_clock [get_clocks usb_clk] \
-                        [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT2]                       
-                                     
-set_clock_groups -name userclkmux -physically_exclusive -group userclk1 -group userclk1_u
-                    
-create_generated_clock -name clk_dsp_e \
-                       -master_clock [get_clocks -of [get_pins xilinx_pci_mmcm/mmcm_i/CLKIN2]] \
-                       [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT6]
-create_generated_clock -name clk_dsp_u \
-                       -master_clock [get_clocks usb_clk] \
-                       [get_pins xilinx_pci_mmcm/mmcm_i/CLKOUT6]
-set_clock_groups -name clk_dsp -physically_exclusive -group clk_dsp_e -group clk_dsp_u
-
-#########################################################
-
-
-set_false_path -from [get_clocks cfg_mclk] -to [get_clocks clk_125mhz_x0y0_e]
-set_false_path -from [get_clocks cfg_mclk] -to [get_clocks clk_125mhz_x0y0_u]
-set_false_path -from [get_clocks cfg_mclk] -to [get_clocks clk_250mhz_x0y0_e]
-set_false_path -from [get_clocks cfg_mclk] -to [get_clocks clk_250mhz_x0y0_u]
-
-
-#########################################################
-
-# RX/TX <-> DSP
-
-set_false_path -from [get_clocks clk_dsp_e] -to [get_clocks lms_rxclk]
-set_false_path -from [get_clocks lms_rxclk] -to [get_clocks clk_dsp_e]
-
-set_false_path -from [get_clocks clk_dsp_e] -to [get_clocks lms_txclk]
-set_false_path -from [get_clocks lms_txclk] -to [get_clocks clk_dsp_e]
-
-set_false_path -from [get_clocks clk_dsp_u] -to [get_clocks lms_rxclk]
-set_false_path -from [get_clocks lms_rxclk] -to [get_clocks clk_dsp_u]
-
-set_false_path -from [get_clocks clk_dsp_u] -to [get_clocks lms_txclk]
-set_false_path -from [get_clocks lms_txclk] -to [get_clocks clk_dsp_u]
-
-# MCFG <-> USERCLK
-
-set_false_path -from [get_clocks userclk1] -to [get_clocks cfg_mclk]
-set_false_path -from [get_clocks cfg_mclk] -to [get_clocks userclk1]
-
-set_false_path -from [get_clocks userclk1_u] -to [get_clocks cfg_mclk]
-set_false_path -from [get_clocks cfg_mclk] -to [get_clocks userclk1_u]
-
-# RX/TX <-> USERCLK
-
-set_false_path -from [get_clocks userclk1] -to [get_clocks lms_rxclk]
-set_false_path -from [get_clocks lms_rxclk] -to [get_clocks userclk1]
-
-set_false_path -from [get_clocks userclk1] -to [get_clocks lms_txclk]
-set_false_path -from [get_clocks lms_txclk] -to [get_clocks userclk1]
-
-set_false_path -from [get_clocks userclk1_u] -to [get_clocks lms_rxclk]
-set_false_path -from [get_clocks lms_rxclk] -to [get_clocks userclk1_u]
-
-set_false_path -from [get_clocks userclk1_u] -to [get_clocks lms_txclk]
-set_false_path -from [get_clocks lms_txclk] -to [get_clocks userclk1_u]
-
-
-# DSP <-> USERCLK
-
-set_false_path -from [get_clocks userclk1] -to [get_clocks clk_dsp_e]
-set_false_path -from [get_clocks clk_dsp_e] -to [get_clocks userclk1]
-
-set_false_path -from [get_clocks userclk1_u] -to [get_clocks clk_dsp_e]
-set_false_path -from [get_clocks clk_dsp_e] -to [get_clocks userclk1_u]
-
-set_false_path -from [get_clocks userclk1] -to [get_clocks clk_dsp_u]
-set_false_path -from [get_clocks clk_dsp_u] -to [get_clocks userclk1]
-
-set_false_path -from [get_clocks userclk1_u] -to [get_clocks clk_dsp_u]
-set_false_path -from [get_clocks clk_dsp_u] -to [get_clocks userclk1_u]
-
-
-# USB CLK
-set_false_path -from [get_clocks userclk1] -to [get_clocks usb_clk]
-set_false_path -from [get_clocks usb_clk] -to [get_clocks userclk1]
-
-set_false_path -from [get_clocks userclk1_u] -to [get_clocks usb_clk]
-set_false_path -from [get_clocks usb_clk] -to [get_clocks userclk1_u]
-
-set_false_path -from [get_clocks usb_clk] -to [get_clocks cfg_mclk]
-set_false_path -from [get_clocks cfg_mclk] -to [get_clocks usb_clk]
-
+# Clocks and timing exceptions: usdr_impl.xdc

@@ -1,3 +1,5 @@
+`default_nettype none
+
 module usdr_app_generic_us #(
     parameter I2C_SPEED      = 400_000,
     parameter I2C_CLOCK_STRETCHING = 1'b1,
@@ -25,6 +27,7 @@ module usdr_app_generic_us #(
     parameter EGPIO_ALT_MODE1     = 0,
     parameter UART_PRESENT        = 0,
     parameter ULTRA_SCALE         = 1,
+    parameter ULTRA_SCALE_CLI_TAG = 0,
     parameter USB2_PRESENT        = 0,
     parameter USDR_PID            = 0,
     parameter TX_FRAME_LENGTH     = 32,
@@ -42,158 +45,174 @@ module usdr_app_generic_us #(
     parameter TX_SUPPORT_8CH      = 1'b0,
     parameter TX_SUPPORT_4CH      = 1'b0,
     parameter [0:0] TX_EX_CORE    = 1'b0,
-    parameter WIDE_DMA_TO_FE      = 1'b0
+    parameter WIDE_DMA_TO_FE      = 1'b0,
+    parameter RFFE_PRESENT        = 0,
+    parameter RFFE_BUS_COUNT      = 4,
+    parameter RFFE_SPEED          = 1_000_000
 )(
     // high speed data interfaces
-    input          hrst,
-    input          hclk,
+    input  wire hrst,
+    input  wire hclk,
 
-    output                                     s_axis_rq_tlast,
-    output              [C_DATA_WIDTH-1:0]     s_axis_rq_tdata,
-    output       [AXI4_RQ_TUSER_WIDTH-1:0]     s_axis_rq_tuser,
-    output                [KEEP_WIDTH-1:0]     s_axis_rq_tkeep,
-    input                                      s_axis_rq_tready,
-    output                                     s_axis_rq_tvalid,
+    output wire                           s_axis_rq_tlast,
+    output wire [C_DATA_WIDTH-1:0]        s_axis_rq_tdata,
+    output wire [AXI4_RQ_TUSER_WIDTH-1:0] s_axis_rq_tuser,
+    output wire [KEEP_WIDTH-1:0]          s_axis_rq_tkeep,
+    input  wire                           s_axis_rq_tready,
+    output wire                           s_axis_rq_tvalid,
 
-    input               [C_DATA_WIDTH-1:0]     m_axis_rc_tdata,
-    input        [AXI4_RC_TUSER_WIDTH-1:0]     m_axis_rc_tuser,
-    input                                      m_axis_rc_tlast,
-    input                 [KEEP_WIDTH-1:0]     m_axis_rc_tkeep,
-    input                                      m_axis_rc_tvalid,
-    output                                     m_axis_rc_tready,
+    input  wire [C_DATA_WIDTH-1:0]        m_axis_rc_tdata,
+    input  wire [AXI4_RC_TUSER_WIDTH-1:0] m_axis_rc_tuser,
+    input  wire                           m_axis_rc_tlast,
+    input  wire [KEEP_WIDTH-1:0]          m_axis_rc_tkeep,
+    input  wire                           m_axis_rc_tvalid,
+    output wire                           m_axis_rc_tready,
 
-    input               [C_DATA_WIDTH-1:0]     m_axis_cq_tdata,
-    input        [AXI4_CQ_TUSER_WIDTH-1:0]     m_axis_cq_tuser,
-    input                                      m_axis_cq_tlast,
-    input                 [KEEP_WIDTH-1:0]     m_axis_cq_tkeep,
-    input                                      m_axis_cq_tvalid,
-    output                                     m_axis_cq_tready,
+    input  wire [C_DATA_WIDTH-1:0]        m_axis_cq_tdata,
+    input  wire [AXI4_CQ_TUSER_WIDTH-1:0] m_axis_cq_tuser,
+    input  wire                           m_axis_cq_tlast,
+    input  wire [KEEP_WIDTH-1:0]          m_axis_cq_tkeep,
+    input  wire                           m_axis_cq_tvalid,
+    output wire                           m_axis_cq_tready,
 
-    output              [C_DATA_WIDTH-1:0]     s_axis_cc_tdata,
-    output       [AXI4_CC_TUSER_WIDTH-1:0]     s_axis_cc_tuser,
-    output                                     s_axis_cc_tlast,
-    output                [KEEP_WIDTH-1:0]     s_axis_cc_tkeep,
-    output                                     s_axis_cc_tvalid,
-    input                                      s_axis_cc_tready,
+    output wire [C_DATA_WIDTH-1:0]        s_axis_cc_tdata,
+    output wire [AXI4_CC_TUSER_WIDTH-1:0] s_axis_cc_tuser,
+    output wire                           s_axis_cc_tlast,
+    output wire [KEEP_WIDTH-1:0]          s_axis_cc_tkeep,
+    output wire                           s_axis_cc_tvalid,
+    input  wire                           s_axis_cc_tready,
 
 
-    input [5:0]    pcie7s_tx_buf_av,
+    input  wire [5:0] pcie7s_tx_buf_av,
 
     // US transmit ordering control
-    input [5:0]    pcieus_rq_seq_num0,
-    input          pcieus_rq_seq_num_vld0,
-    input [5:0]    pcieus_rq_seq_num1,
-    input          pcieus_rq_seq_num_vld1,
+    input  wire [5:0] pcieus_rq_seq_num0,
+    input  wire       pcieus_rq_seq_num_vld0,
+    input  wire [5:0] pcieus_rq_seq_num1,
+    input  wire       pcieus_rq_seq_num_vld1,
+    input  wire [3:0] pcie_tfc_nph_av,
+    input  wire [3:0] pcie_tfc_npd_av,
+    input  wire [7:0] pcie_rq_tag0,
+    input  wire       pcie_rq_tag_vld0,
+    input  wire [7:0] pcie_rq_tag1,
+    input  wire       pcie_rq_tag_vld1,
+    input  wire [3:0] pcie_rq_tag_av,
 
-    input [7:0]    cfg_fc_ph,
-    input [11:0]   cfg_fc_pd,
+    input  wire [7:0]  cfg_fc_ph,
+    input  wire [11:0] cfg_fc_pd,
 
     // pci configuration
-    input [15:0]   cfg_completer_id,
-    input [2:0]    cfg_max_payload_size,
-    input [2:0]    cfg_max_read_req_size,
+    input  wire [15:0] cfg_completer_id,
+    input  wire [2:0]  cfg_max_payload_size,
+    input  wire [2:0]  cfg_max_read_req_size,
 
     // pci interrupts (MSI only)
-    input          cfg_interrupt_msienable,
-    input          cfg_interrupt_rdy,
-    output         cfg_interrupt,
-    output [7:0]   cfg_interrupt_di,
+    input  wire       cfg_interrupt_msienable,
+    input  wire       cfg_interrupt_rdy,
+    output wire       cfg_interrupt,
+    output wire [7:0] cfg_interrupt_di,
 
-    input [2:0]    cfg_interrupt_mmenable,
-    output [4:0]   cfg_pciecap_interrupt_msgnum,
+    input  wire [2:0] cfg_interrupt_mmenable,
+    output wire [4:0] cfg_pciecap_interrupt_msgnum,
 
     // streaming ADC
-    input                               adc_clk_ext, // External ADC clock when USE_EXT_ADC_CLK is activated
-    input                               adc_rst_ext,
-    input [ADC_CHANS * ADC_WIDTH - 1:0] adc_realigned,
-    input                               adc_fifo_valid,
-    input [ADC_FLAG_WIDTH - 1:0]        adc_flags,
+    input  wire                               adc_clk_ext, // External ADC clock when USE_EXT_ADC_CLK is activated
+    input  wire                               adc_rst_ext,
+    input  wire [ADC_CHANS * ADC_WIDTH - 1:0] adc_realigned,
+    input  wire                               adc_fifo_valid,
+    input  wire [ADC_FLAG_WIDTH - 1:0]        adc_flags,
 
-    output                              rx_ready,
-    output                              rx_streaming,
-    output [ADC_CHANS-1:0]              adc_ch_enable,
-    output                              adc_enable,
+    output wire                 rx_ready,
+    output wire                 rx_streaming,
+    output wire [ADC_CHANS-1:0] adc_ch_enable,
+    output wire                 adc_enable,
 
     // streaming DAC
-    input                                dac_clk_ext,
-    input                                dac_rst_ext,
-    output [DAC_CHANS * DAC_WIDTH - 1:0] dac_realigned,
-    output                               dac_fifo_valid,
-    output                               dac_frame,
-    input                                tx_ready,
-    output                               tx_streaming,
+    input  wire                               dac_clk_ext,
+    input  wire                               dac_rst_ext,
+    output wire [DAC_CHANS * DAC_WIDTH - 1:0] dac_realigned,
+    output wire                               dac_fifo_valid,
+    output wire                               dac_frame,
+    input  wire                               tx_ready,
+    output wire                               tx_streaming,
 
     // USB2 ULPI interface
-    input          phy_rst,
-    input          phy_clk,
-    output   [7:0] phy_do,
-    input    [7:0] phy_di,
-    output         phy_doe,
-    input          phy_dir,
-    input          phy_nxt,
-    output         phy_stp,
-    input          usb_bus_active,
-    output         usb_bus_reset,
+    input  wire       phy_rst,
+    input  wire       phy_clk,
+    output wire [7:0] phy_do,
+    input  wire [7:0] phy_di,
+    output wire       phy_doe,
+    input  wire       phy_dir,
+    input  wire       phy_nxt,
+    output wire       phy_stp,
+    input  wire       usb_bus_active,
+    output wire       usb_bus_reset,
 
     // peripheral interfaces
-    input          prst,
-    input          pclk,
+    input  wire prst,
+    input  wire pclk,
 
-    input  [_I2C_PORT_COUNT-1:0]   sda_in,
-    input  [_I2C_PORT_COUNT-1:0]   scl_in,
-    output [_I2C_PORT_COUNT-1:0]   sda_out_eo,
-    output [_I2C_PORT_COUNT-1:0]   scl_out_eo,
+    input  wire [_I2C_PORT_COUNT-1:0] sda_in,
+    input  wire [_I2C_PORT_COUNT-1:0] scl_in,
+    output wire [_I2C_PORT_COUNT-1:0] sda_out_eo,
+    output wire [_I2C_PORT_COUNT-1:0] scl_out_eo,
 
-    output [3:0]   spi_mosi,
-    input  [3:0]   spi_miso,
-    output [3:0]   spi_sclk,
-    output [3:0]   spi_sen,
+    output wire [3:0] spi_mosi,
+    input  wire [3:0] spi_miso,
+    output wire [3:0] spi_sclk,
+    output wire [3:0] spi_sen,
 
-    output         spi_ext_mosi,
-    input          spi_ext_miso,
-    output         spi_ext_sclk,
-    output [7:0]   spi_ext_sen,
+    output wire       spi_ext_mosi,
+    input  wire       spi_ext_miso,
+    output wire       spi_ext_sclk,
+    output wire [7:0] spi_ext_sen,
 
-    output [3:0]   flash_dout,
-    input  [3:0]   flash_din,
-    output [3:0]   flash_ndrive,
-    output         flash_ncs,
-    output         flash_sck,
+    output wire [3:0] flash_dout,
+    input  wire [3:0] flash_din,
+    output wire [3:0] flash_ndrive,
+    output wire       flash_ncs,
+    output wire       flash_sck,
 
-    input  [0:0]   uart_rxd,
-    output [0:0]   uart_txd,
+    input  wire [0:0] uart_rxd,
+    output wire [0:0] uart_txd,
+
+    // MIPI RFFE: common SCLK, one SDATA per bus (rffe_sdata_out_eo = 1 drives)
+    output wire                      rffe_sclk,
+    input  wire [RFFE_BUS_COUNT-1:0] rffe_sdata_in,
+    output wire [RFFE_BUS_COUNT-1:0] rffe_sdata_out,
+    output wire [RFFE_BUS_COUNT-1:0] rffe_sdata_out_eo,
 
     // Internal GPI & GPO
-    output reg [IGPO_COUNT * 8 - 1:0]  igpo_data,
-    output reg [IGPO_COUNT - 1:0]      igpo_strobe,
-    input [IGPI_COUNT * 8 - 1:0]       igpi_data,
+    output reg  [IGPO_COUNT * 8 - 1:0] igpo_data,
+    output reg  [IGPO_COUNT - 1:0]     igpo_strobe,
+    input  wire [IGPI_COUNT * 8 - 1:0] igpi_data,
 
     // Extrenal board GPIO with alternative functions
-    output [EGPIO_WIDTH-1:0]           egpio_data_out,
-    output [EGPIO_WIDTH-1:0]           egpio_data_oe,
-    input  [EGPIO_WIDTH-1:0]           egpio_data_in,
-    output [EGPIO_WIDTH-1:0]           egpio_altf0_active,
-    output [EGPIO_WIDTH-1:0]           egpio_altf1_active,
-    output [EGPIO_WIDTH-1:0]           egpio_alt0_in,
-    input  [EGPIO_WIDTH-1:0]           egpio_alt0_out,
-    input  [EGPIO_WIDTH-1:0]           egpio_alt0_out_oe,
-    output [EGPIO_WIDTH-1:0]           egpio_alt1_in,
-    input  [EGPIO_WIDTH-1:0]           egpio_alt1_out,
-    input  [EGPIO_WIDTH-1:0]           egpio_alt1_out_oe,
+    output wire [EGPIO_WIDTH-1:0] egpio_data_out,
+    output wire [EGPIO_WIDTH-1:0] egpio_data_oe,
+    input  wire [EGPIO_WIDTH-1:0] egpio_data_in,
+    output wire [EGPIO_WIDTH-1:0] egpio_altf0_active,
+    output wire [EGPIO_WIDTH-1:0] egpio_altf1_active,
+    output wire [EGPIO_WIDTH-1:0] egpio_alt0_in,
+    input  wire [EGPIO_WIDTH-1:0] egpio_alt0_out,
+    input  wire [EGPIO_WIDTH-1:0] egpio_alt0_out_oe,
+    output wire [EGPIO_WIDTH-1:0] egpio_alt1_in,
+    input  wire [EGPIO_WIDTH-1:0] egpio_alt1_out,
+    input  wire [EGPIO_WIDTH-1:0] egpio_alt1_out_oe,
     
     // DATA PHY configuration
-    output                             cfg_port_clk,
-    output                             cfg_port_rst,
-    output [CFG_PHY_PORTS - 1:0]       cfg_port_wvalid,
-    input  [CFG_PHY_PORTS - 1:0]       cfg_port_wready,
-    output [31:0]                      cfg_port_wdata,
-    input  [CFG_PHY_PORTS - 1:0]       cfg_port_rvalid,
-    output [CFG_PHY_PORTS - 1:0]       cfg_port_rready,
-    input  [32 * CFG_PHY_PORTS - 1:0]  cfg_port_rdata,
+    output wire                            cfg_port_clk,
+    output wire                            cfg_port_rst,
+    output wire [CFG_PHY_PORTS - 1:0]      cfg_port_wvalid,
+    input  wire [CFG_PHY_PORTS - 1:0]      cfg_port_wready,
+    output wire [31:0]                     cfg_port_wdata,
+    input  wire [CFG_PHY_PORTS - 1:0]      cfg_port_rvalid,
+    output wire [CFG_PHY_PORTS - 1:0]      cfg_port_rready,
+    input  wire [32 * CFG_PHY_PORTS - 1:0] cfg_port_rdata,
 
     // Sync
-    input                              pps_on_in,
-    output                             sysref_gen
+    input  wire pps_on_in,
+    output wire sysref_gen
 );
 
 localparam DATA_BITS = (C_DATA_WIDTH == 256) ? 5 : (C_DATA_WIDTH == 128) ? 4 : 3;
@@ -213,7 +232,7 @@ localparam ADC_ASYNC_CLK = (HUL_BUS_SPEED != PUL_BUS_SPEED) || USE_EXT_ADC_CLK;
 
 // pclk is default clock for FE ?  todo the same as ADC
 wire dac_clk    = (USE_EXT_DAC_CLK) ? dac_clk_ext : hclk;
-wire dac_rst_fe = (USE_EXT_DAC_CLK) ? dac_rst_ext : hclk;
+wire dac_rst_fe = (USE_EXT_DAC_CLK) ? dac_rst_ext : hrst;
 localparam DAC_ASYNC_CLK = (HUL_BUS_SPEED != PUL_BUS_SPEED) || USE_EXT_DAC_CLK;
 
 
@@ -292,6 +311,7 @@ assign hclk_axis_rq_event_exp_tready  = hclk_axis_rq_event_comb_tready;
 assign hclk_axis_rq_event_comb_tvalid = hclk_axis_rq_event_exp_tvalid;
 assign hclk_axis_rq_event_comb_tlast  = hclk_axis_rq_event_exp_tlast;
 
+`define FULLY_COMPATIBLE_256
 `ifdef FULLY_COMPATIBLE_256
 wire a_sw;
 assign hclk_axis_rq_event_comb_tdata  = (C_DATA_WIDTH == 256) ? { hclk_axis_rq_event_exp_tdata, hclk_axis_rq_event_exp_tdata } : hclk_axis_rq_event_exp_tdata;
@@ -307,6 +327,8 @@ if (C_DATA_WIDTH == 256) begin
         end
     end
     assign a_sw = a_sw_r;
+end else begin
+    assign a_sw = 1'b0;
 end
 endgenerate
 `else
@@ -423,6 +445,8 @@ axis_opt_cc_fifo #(
   .m_tx_tvalid(p_axis_rx_al_tvalid),
   .m_tx_tready(p_axis_rx_al_tready)
 );
+// only first/last BE bits are passed through the clock crossing
+assign p_axis_rx_al_tuser[AXI4_CC_TUSER_WIDTH-1:4] = 0;
 
 // TODO: combine fifo_pkt to cc_fifo_pkt
 axis_fifo_pkt #(
@@ -711,7 +735,7 @@ wire [12 * 32 - 1:0] igpi_data_ext = igpi_data;
 
 `CSR32_WR(REG_I2C2_CFG, i2c2_cfg);  `CSR32_RD_NULL(60);
 `CSR32_RDWR(REG_I2C2,  i2c2);
-`CSR32_WR_NULL(62); `CSR32_RD_NULL(62);
+`CSR32_RDWR(REG_RFFE,  rffe);
 `CSR32_WR_NULL(63); `CSR32_RD_NULL(63);
 
 
@@ -728,6 +752,7 @@ assign axis_rd_gpi_valid = 1'b1;
 `DEFINE_AXIS_RV_PORT(axis_int_spi3_);
 `DEFINE_AXIS_RV_PORT(axis_int_spi_ext_);
 `DEFINE_AXIS_RV_PORT(axis_int_i2c2_);
+`DEFINE_AXIS_RV_PORT(axis_int_rffe_);
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 // I2C
@@ -788,7 +813,42 @@ if (I2C_COUNT > 1) begin
 end else begin
     assign axis_wr_i2c2_ready = 1'b1;
     assign axis_rd_i2c2_valid = 1'b1;
+    assign axis_rd_i2c2_data  = 32'h0;
     assign axis_int_i2c2_valid = 1'b0;
+end
+endgenerate
+
+/////////////////////////////////////////////////////////////////////////////////////////////
+// RFFE
+generate
+if (RFFE_PRESENT) begin: gen_has_rffe
+    axis_rffe_wrapper #(
+        .BUS_COUNT(RFFE_BUS_COUNT),
+        .RFFE_SPEED(RFFE_SPEED),
+        .BUS_SPEED(PUL_BUS_SPEED)
+    ) axis_rffe_wrapper (
+        .rst(prst),
+        .clk(pclk),
+
+        .sclk_out(rffe_sclk),
+        .sdata_in(rffe_sdata_in),
+        .sdata_out(rffe_sdata_out),
+        .sdata_out_eo(rffe_sdata_out_eo),
+
+        `AXIS_RVD_PORT_CONN(s_cmd_, axis_wr_rffe_),
+        `AXIS_RVD_PORT_CONN(m_rb_, axis_rd_rffe_),
+        `AXIS_RV_PORT_CONN(m_int_, axis_int_rffe_)
+    );
+end else begin
+    // NO RFFE
+    assign rffe_sclk         = 1'b0;
+    assign rffe_sdata_out    = {RFFE_BUS_COUNT{1'b0}};
+    assign rffe_sdata_out_eo = {RFFE_BUS_COUNT{1'b0}};
+
+    assign axis_wr_rffe_ready  = 1'b1;
+    assign axis_rd_rffe_valid  = 1'b1;
+    assign axis_rd_rffe_data   = 32'h0;
+    assign axis_int_rffe_valid = 1'b0;
 end
 endgenerate
 
@@ -923,9 +983,11 @@ always @(posedge pclk) begin
 end
 
 // interrupts
-localparam INT_COUNT      = (I2C_COUNT > 1) ? 16 : 8;
+// Events 8 and above (I2C2, RFFE) need the 4-bit event number
+localparam INT_WIDE       = (I2C_COUNT > 1) || RFFE_PRESENT;
+localparam INT_COUNT      = INT_WIDE ? 16 : 8;
 
-localparam INT_COUNT_BITS = (I2C_COUNT > 1) ? 4 : 3;
+localparam INT_COUNT_BITS = INT_WIDE ? 4 : 3;
 localparam INT_PUSH_BITS  = 2;
 
 wire [INT_COUNT-1:0] int_valid;
@@ -965,11 +1027,14 @@ assign int_valid[7] = axis_int_spi_ext_valid;
 assign axis_int_spi_ext_ready = int_ready[7];
 
 generate
-if (I2C_COUNT > 1) begin
+if (INT_WIDE) begin
 assign int_valid[8] = axis_int_i2c2_valid;
 assign axis_int_i2c2_ready = int_ready[8];
 
-assign int_valid[15:9] = 0;
+assign int_valid[9] = axis_int_rffe_valid;
+assign axis_int_rffe_ready = int_ready[9];
+
+assign int_valid[15:10] = 0;
 
 assign evntproc_ready[15:8] = ~0;
 end
@@ -1039,9 +1104,9 @@ event_fifo_gen #(
     .ADDR_WIDTH(USER_CSR_BITS + 2),
     .DATA_WIDTH(32),
     .AUX_WIDTH(INT_COUNT_BITS + INT_PUSH_BITS),
-    //                     i2c2    spi_e      i2c     spi3     spi2     spi1     spi0     tx0     rx0
-    .A_EVENT_ADDRS(288'h0000003D_0000003B_00000001_0000000E_0000000D_00000003_00000002_0000001C_00000004),
-    .A_EVENT_LEN(  288'h00000000_00000000_00000000_00000000_00000000_00000000_00000000_00000002_00000002)
+    //                     rffe     i2c2    spi_e      i2c     spi3     spi2     spi1     spi0     tx0     rx0
+    .A_EVENT_ADDRS(320'h0000003E_0000003D_0000003B_00000001_00000032_00000031_00000030_00000002_0000001C_00000004),
+    .A_EVENT_LEN(  320'h00000000_00000000_00000000_00000000_00000000_00000000_00000000_00000000_00000002_00000002)
 ) event_fifo_gen (
     .clk(pclk),
     .rst(prst),
@@ -1082,7 +1147,10 @@ pcie_notification_gen_us #(
 ) pcie_gen (
     .clk(pclk),
     .rst(prst),
-
+    
+    .pcie7s_tx_buf_av(pcie7s_tx_buf_av),
+    .pcieus_tx_busy(us_rq_busy),
+    
     .cfg_pcie_attr(2'b00),
     .cfg_pcie_reqid(cfg_completer_id),
 
@@ -1134,9 +1202,6 @@ pci_msi_intrrupt #(
     .interrupt_mmenable(cfg_interrupt_mmenable),
     .cap_interrupt_msgnum(cfg_pciecap_interrupt_msgnum)
 );
-
-assign axis_rd_interrupts_valid = 1'b1;
-assign axis_rd_interrupts_data  = 32'h0;
 
 // ==========================================================================
 // RX Streaming
@@ -1217,6 +1282,28 @@ if (ULTRA_SCALE) begin
             .dinb(fe_rxdma_tdata_wr),
             .doutb()
         );
+    end else if (RAM_RX_ADDR_W == 16 && WIDTH_RX == 256 && WIDTH_FE_RX == 256) begin
+        // 64kB, direct map
+        (* KEEP="TRUE" *)
+        blk_mem_gen_nrx_256_256 fifo_mem_rx (
+            .clka(hclk),
+            .rsta(hrst),
+            .ena(rxdma_bram_en),
+            .wea(rxdma_bram_wbe),
+            .addra(rxdma_bram_addr),
+            .dina(rxdma_bram_data_wr),
+            .douta(rxdma_bram_data_rd),
+
+            .clkb(adc_clk),
+            .rstb(adc_rst),
+            .enb(fe_rxdma_ten),
+            .web(fe_rxdma_twbe),
+            .addrb(fe_rxdma_taddr),
+            .dinb(fe_rxdma_tdata_wr),
+            .doutb()
+        );
+    end else begin
+        unsupported_memory_configuration fifo_mem_rx (.clka(hclk), .rsta(hrst) );
     end
 end else begin
     blk_mem_gen_nrx fifo_mem_rx (
@@ -1346,6 +1433,8 @@ wire                     rxfe0_fifo_burst_release;
 wire                     rxfe0_fifo_burst_skip;
 wire                     rxfe0_fifo_burst_fill;
 wire                     rxfe0_fifo_burst_mlowmrk;
+wire                     rxfe0_fifo_burst_rst;
+wire                     rxfe0_fifo_burst_rst_ack;
 wire                     rx_timer_en;
 
 assign axis_rd_rxfe0_timeevent_valid = 1'b1;
@@ -1398,7 +1487,8 @@ end
 
     // FIFO control
     .fifo_burst_clk(pclk),
-    .fifo_burst_rst(~rx_dmaactive),
+    .fifo_burst_rst(rxfe0_fifo_burst_rst),
+    .fifo_burst_rst_ack(rxfe0_fifo_burst_rst_ack),
 
     .s_fifo_burst_cmd_data(rxfe0_wdata),
     .s_fifo_burst_cmd_valid(rxfe0_wvalid && (rxfe0_waddr == 0)),
@@ -1470,6 +1560,8 @@ dma_rxrq_us  #(
 
     .fifo_burst_avail_z(),
     .fifo_burst_release(rxfe0_fifo_burst_release),
+    .fifo_burst_rst(rxfe0_fifo_burst_rst),
+    .fifo_burst_rst_ack(rxfe0_fifo_burst_rst_ack),
     .fifo_burst_skip(rxfe0_fifo_burst_skip),
     .fifo_burst_fill(rxfe0_fifo_burst_fill),
     .fifo_burst_mlowmrk(rxfe0_fifo_burst_mlowmrk)
@@ -1503,7 +1595,13 @@ if (NO_TX) begin
 
 assign dac_realigned = 0;
 assign dac_fifo_valid = 0;
+assign dac_frame = 1'b0;
 assign tx_streaming = 0;
+
+assign fedma_ts = 0;
+assign fedma_ram_addr = 0;
+assign fetx_cfg_format = 0;
+assign txusb_descr_ready = 1'b1;
 assign tx_streamingready = 1'b1;
 assign rx_streamingready = 1'b1;
 
@@ -1519,8 +1617,6 @@ assign hclk_axis_rq_txdma_tlast = 0;
 assign hclk_axis_rq_txdma_tvalid = 1'b0;
 
 assign txdma_nactive = 1'b1;
-
-assign m_axis_rc_tready = 1'b1;
 
 assign m3_al_wready = 1'b1;
 assign txfe0_wready = 1'b1;
@@ -1550,8 +1646,6 @@ end else begin
 
 ////////////////////////////////////////////////////////////////////////////////
 //    TX STREAMING
-
-
 wire                              txdma_bram_en;
 wire [RAM_TX_ADDR_W-1:DATA_BITS]  txdma_bram_addr;
 wire [C_DATA_WIDTH-1:0]           txdma_bram_wdata;
@@ -1562,14 +1656,29 @@ wire [RAM_TX_ADDR_W-1:DATA_BITS]  txs_bram_addr  = tran_usb_active ? usb_bram_ad
 wire [C_DATA_WIDTH-1:0]           txs_bram_wdata = tran_usb_active ? usb_bram_wdata : txdma_bram_wdata;
 wire [C_DATA_WIDTH/8-1:0]         txs_bram_wbe   = tran_usb_active ? usb_bram_wbe   : txdma_bram_wbe;
 
-wire                              fe_aux_tvalid; // = 1'b0;
-
 wire                                   fe_txdma_ten;
 wire [RAM_TX_ADDR_W-1:FEDATA_TX_BITS]  fe_txdma_taddr;
 wire [FEDATA_TX_WIDTH-1:0]             fe_txdma_tdata_rd_ext;
 
-if (ULTRA_SCALE) begin
-    if (RAM_TX_ADDR_W == 17 && C_DATA_WIDTH == 128 && FEDATA_TX_WIDTH == 64) begin
+if (ULTRA_SCALE || TX_EX_CORE) begin
+    if (RAM_TX_ADDR_W == 17 && C_DATA_WIDTH == 64 && FEDATA_TX_WIDTH == 64) begin
+        // 128kB of RAM
+        blk_mem_gen_ntx_64_64_2 fifo_mem_tx (
+            .clka(hclk),
+            .ena(    txs_bram_en),
+            .wea(    |txs_bram_wbe),
+            .addra(  txs_bram_addr),
+            .dina(   txs_bram_wdata),
+            .douta(),
+
+            .clkb(dac_clk),
+            .enb(fe_txdma_ten),
+            .web(0),
+            .addrb(fe_txdma_taddr),
+            .dinb(0),
+            .doutb(fe_txdma_tdata_rd_ext)
+        );
+    end else if (RAM_TX_ADDR_W == 17 && C_DATA_WIDTH == 128 && FEDATA_TX_WIDTH == 64) begin
         // 128kB of RAM
         blk_mem_gen_ntx_128_64_2 fifo_mem_tx (
             .clka(hclk),
@@ -1619,6 +1728,24 @@ if (ULTRA_SCALE) begin
             .dinb(0),
             .doutb(fe_txdma_tdata_rd_ext)
         );
+    end else if (RAM_TX_ADDR_W == 17 && C_DATA_WIDTH == 256 && FEDATA_TX_WIDTH == 256) begin
+        blk_mem_gen_ntx_256_256_2 fifo_mem_tx (
+            .clka(hclk),
+            .ena(    txs_bram_en),
+            .wea(    |txs_bram_wbe),
+            .addra(  txs_bram_addr),
+            .dina(   txs_bram_wdata),
+            .douta(),
+
+            .clkb(dac_clk),
+            .enb(fe_txdma_ten),
+            .web(0),
+            .addrb(fe_txdma_taddr),
+            .dinb(0),
+            .doutb(fe_txdma_tdata_rd_ext)
+        );
+    end else begin
+        unsupported_memory_configuration fifo_mem_tx (.clka(hclk), .rsta(hrst) );
     end
 end else begin
 
@@ -1657,11 +1784,12 @@ assign                   fe_txdma_tdata_rd_ext = {
 };
 
 // DSP write channel
-wire                             fe_aux_tvalid; // = 1'b0;
+// No loopback DSP: the write channel is tied off
+wire                             fe_aux_tvalid = 1'b0;
 wire                             fe_aux_tready;
-wire [RAM_TX_ADDR_W-1:3]         fe_aux_taddr;
-wire [WIDTH_TX-1:0]              fe_aux_tdata;
-wire [5:0]                       fe_aux_tkeep;
+wire [RAM_TX_ADDR_W-1:3]         fe_aux_taddr  = 0;
+wire [WIDTH_TX-1:0]              fe_aux_tdata  = 0;
+wire [5:0]                       fe_aux_tkeep  = 0;
 
 //Multiplexed access to TX ram
 wire                              ntx_fifo_enb  = fe_txdma_ten || (fe_aux_tvalid && fe_aux_tready);
@@ -1891,6 +2019,7 @@ pcie_rq_rc_al_mem #(
     .MEM_TAG(PCIE_TAG_BITS),
     .DATA_BITS(DATA_BITS), // 3 - 64 bit, 4 - 128 bit, 5 - 256 bit
     .ULTRA_SCALE(ULTRA_SCALE),
+    .ULTRA_SCALE_CLI_TAG(ULTRA_SCALE_CLI_TAG),
     .EN64BIT(0), // for 7-Series,
     .PCIE_TAG_BITS(5),
     .STAT_CNTR_WIDTH(STAT_CNTR_WIDTH)
@@ -1914,6 +2043,14 @@ pcie_rq_rc_al_mem #(
     .cfg_pcie_reqid(cfg_completer_id),
     .cfg_pcie_attr(2'b00),
     .pcie7s_tx_buf_av(pcie7s_tx_buf_av),
+    .pcie_tfc_npd_av(pcie_tfc_npd_av),
+    .pcie_tfc_nph_av(pcie_tfc_nph_av),
+    .pcie_rq_tag0(pcie_rq_tag0),
+    .pcie_rq_tag1(pcie_rq_tag1),
+    .pcie_rq_tag_av(pcie_rq_tag_av),
+    .pcie_rq_tag_vld0(pcie_rq_tag_vld0),
+    .pcie_rq_tag_vld1(pcie_rq_tag_vld1),
+
 
     `AXIS_RVDLKU_PORT_CONN(m_axis_rq_t, hclk_axis_rq_txdma_t),
     `AXIS_RVDLKU_PORT_CONN(s_axis_rc_t, m_axis_rc_t),
@@ -2138,10 +2275,15 @@ if (EGPIO_PRESENT) begin: egpio_present
         .gpo_data(egpio_data_out),
         .gpo_data_oe(egpio_data_oe),
         .gpio_altf0_valid(egpio_altf0_active),
+        .gpio_altf1_valid(egpio_altf1_active),
 
         .alt0_in(egpio_alt0_in),
         .alt0_out(egpio_alt0_out),
-        .alt0_out_oe(egpio_alt0_out_oe)
+        .alt0_out_oe(egpio_alt0_out_oe),
+
+        .alt1_in(egpio_alt1_in),
+        .alt1_out(egpio_alt1_out),
+        .alt1_out_oe(egpio_alt1_out_oe)
     );
 end else begin
     // NO EGPIO
@@ -2153,6 +2295,8 @@ end else begin
     assign egpio_data_out = {EGPIO_WIDTH{1'b0}};
     assign egpio_alt0_in  = {EGPIO_WIDTH{1'b1}};
     assign egpio_altf0_active = {EGPIO_WIDTH{1'b1}};
+    assign egpio_alt1_in  = {EGPIO_WIDTH{1'b1}};
+    assign egpio_altf1_active = {EGPIO_WIDTH{1'b1}};
 end
 endgenerate
 
@@ -2168,7 +2312,8 @@ if (USB2_PRESENT) begin: usb2_present
         .NO_TX(NO_TX),
         .TX_TIMESTAMP_BITS(TX_TIMESTAMP_BITS),
         .TX_RAM_ADDR_WIDTH(TX_RAM_ADDR_WIDTH),
-        .TX_SAMPLES_WIDTH(TX_SAMPLES_WIDTH)
+        .TX_SAMPLES_WIDTH(TX_SAMPLES_WIDTH),
+        .TX_EX_CORE(TX_EX_CORE)
     ) usb2_core(
         // ULPI interface
         .phy_rst(phy_rst),
@@ -2236,7 +2381,7 @@ if (USB2_PRESENT) begin: usb2_present
 
         // In-place EOB notification
         .s_usbtx_ntfy_valid( usb_inplace_cnf_valid ),
-        .s_usbtx_ntfy_data({ axis_rd_txdma_statm_data, usb_tx_dfrm_stat , axis_rd_rxdma_bursts_data, axis_rd_rxdma_buffs_data }),
+        .s_usbtx_ntfy_data({ fetx_stat, axis_rd_rxdma_bursts_data, axis_rd_rxdma_buffs_data }),
         .s_usbtx_ntfy_dual( usb_inplace_cnf_dual ),
         .s_usbtx_ntfy_ready( usb_inplace_cnf_ready ),
 
@@ -2249,6 +2394,7 @@ end else begin
     assign uul_wdata = 0;
 
     assign uul_arvalid = 1'b0;
+    assign uul_araddr = 0;
     assign uul_rready = 1'b1;
 
     assign phy_do = 8'h00;
@@ -2271,6 +2417,13 @@ end else begin
     assign rxusb_tcq_ctag   = 1'b1;
 
     assign usb_inplace_cnf_ready = 1'b0;
+
+    assign evd_f_usb2_ready = 1'b1;
+
+    assign al_rxusbs_arvalid = 1'b0;
+    assign al_rxusbs_araddr  = 0;
+    assign al_rxusbs_arid    = 0;
+    assign al_rxusbs_rready  = 1'b1;
 
 end
 endgenerate
@@ -2345,7 +2498,6 @@ end
 endgenerate
 
 // NO LB
-assign fe_aux_tvalid = 1'b0;
 assign axis_rd_lbdsp_data = 32'h0;
 assign axis_rd_lbdsp_valid = 1'b1;
 assign axis_wr_lbdsp_ready = 1'b1;
@@ -2368,5 +2520,4 @@ assign cfg_port_rst = prst;
 
 endmodule
 
-
-
+`default_nettype wire

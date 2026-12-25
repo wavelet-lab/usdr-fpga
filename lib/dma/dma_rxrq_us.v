@@ -2,79 +2,115 @@
 //
 // Copyright 2022-2024 Wavelet Lab
 //
+// RX DMA request scheduler. Turns RX front-end burst events (fill / skip /
+// MPS low-watermark toggles) into transfer requests on m_tcq for data
+// already in the local RAM FIFO, releases FIFO bursts after their requests
+// complete, and tracks DMA buffers through notification (PCIe interrupt or
+// USB in-place trailer) and host confirmation. Register map, protocol and
+// formal results: dma_rxrq_us.md.
 //
+// Start / stop (axis_control) are accepted at any time; rx_dmaactive shows
+// the applied state. Stop waits until nothing is in flight (m_tcq request
+// and its completion, pending interrupts, USB in-place trailer). The FE
+// burst logic reset is a 4-phase handshake (fifo_burst_rst /
+// fifo_burst_rst_ack, FE clock may be much slower than clk); a start is
+// latched until the FE has acknowledged the reset.
+//
+// Usage limits (not checked by the RTL):
+//   - A DMA buffer must span at least 2 FIFO words: with 1 burst per buffer
+//     (group 2 = 0) the burst must be >= 2 words (group 1 > 0). Two DMA
+//     buffers ending in consecutive clk cycles are not supported: the second
+//     buffer's fill-progress entry is overwritten, it closes without its
+//     data and every later buffer gets the previous buffer's data.
+//   - The largest request is 2**(BUFFER_BURST_BITS + 3) bytes (m_tcq_length
+//     width; DATA_BITS >= 3), 512 B with the default BUFFER_BURST_BITS = 6.
+//     cfg_max_payload_sz must not select more: code 3 (1024 B) needs
+//     BUFFER_BURST_BITS >= 7, otherwise requests are truncated while their
+//     full length is counted, and FIFO bursts are released before they are
+//     read. The PCIe cores used today advertise at most 512 B and USB uses
+//     512 B, so code 3 is not negotiated.
+//   - At most 31 complete DMA buffers may wait for transfer (32-entry
+//     fill-progress table): size the front-end FIFO to <= 30 bursts.
+//
+`default_nettype none
 module dma_rxrq_us #(
     parameter BUFFER_SIZE_BITS = 16,
     parameter BUFFER_BURST_BITS = 6,
     parameter REMOTE_ADDR_WIDTH = 32,
     parameter MEM_TAG = 5,
     parameter DATA_BITS = 4,
-    parameter ULTRA_SCALE = 0
+    parameter ULTRA_SCALE = 0,
+    // 0: 32-bit DMA buffer addresses (low dword only, group 0)
+    // 1: 64-bit DMA buffer addresses (low dword at group 0, high dword at group 6)
+    //    REMOTE_ADDR_WIDTH should be set > 32 to make use of the high part
+    parameter DMA_ADDR64 = 0
 )(
-    input                     clk,
-    input                     rst,
+    input wire                clk,
+    input wire                rst,
 
-    input [7:0]               s_al_waddr,
-    input [31:0]              s_al_wdata,
-    input                     s_al_wvalid,
-    output                    s_al_wready,
+    input wire [7:0]          s_al_waddr,
+    input wire [31:0]         s_al_wdata,
+    input wire                s_al_wvalid,
+    output wire               s_al_wready,
 
     // RXDMA control channel
-    input [2:0]               axis_control_data,
-    input                     axis_control_valid,
-    output                    axis_control_ready,
+    input wire [2:0]          axis_control_data,
+    input wire                axis_control_valid,
+    output wire               axis_control_ready,
 
     // Buffer confirmation channel
-    input                     axis_confirm_valid,
-    output                    axis_confirm_ready,
+    input wire                axis_confirm_valid,
+    output wire               axis_confirm_ready,
 
     // RXDMA debug stat output
-    output [31:0]             axis_stat_data,
-    output                    axis_stat_valid,
-    input                     axis_stat_ready,
+    output wire [31:0]        axis_stat_data,
+    output wire               axis_stat_valid,
+    input wire                axis_stat_ready,
 
     // Bursts & Buffers status (effectively 64-bit register)
-    output [31:0]             axis_fburts_data,
-    output                    axis_fburts_valid,
-    input                     axis_fburts_ready,
-    output [31:0]             axis_fbuffs_data,
-    output                    axis_fbuffs_valid,
-    input                     axis_fbuffs_ready,
+    output wire [31:0]        axis_fburts_data,
+    output wire               axis_fburts_valid,
+    input wire                axis_fburts_ready,
+    output wire [31:0]        axis_fbuffs_data,
+    output wire               axis_fbuffs_valid,
+    input wire                axis_fbuffs_ready,
 
     // Interrupt Data (+OVF in mix mode)
-    input                     int_ready,
+    input wire                int_ready,
     output reg                int_valid,
 
-    output                    stat_cnf_ready,
-    input                     stat_cnf_valid,
+    output wire               stat_cnf_ready,
+    input wire                stat_cnf_valid,
 
-    input                     inplace_cnf_enabled,
+    input wire                inplace_cnf_enabled,
     output reg                inplace_cnf_valid,
-    input                     inplace_cnf_ready,
+    input wire                inplace_cnf_ready,
 
     output reg                rx_streamingready,
-    output                    rx_dmaactive,
+    output wire               rx_dmaactive,
 
-    input [1:0]               cfg_max_payload_sz,
-    input [5:0]               fe_stat,
+    input wire [1:0]          cfg_max_payload_sz,
+    input wire [5:0]          fe_stat,
 
     output reg                                       m_tcq_valid,
-    input                                            m_tcq_ready,
+    input wire                                       m_tcq_ready,
     output reg [BUFFER_SIZE_BITS - 1:DATA_BITS]      m_tcq_laddr,
     output reg [REMOTE_ADDR_WIDTH - 1:DATA_BITS]     m_tcq_raddr,
     output reg [BUFFER_BURST_BITS - 1 + 3:DATA_BITS] m_tcq_length,
-    output     [MEM_TAG-1:0]                         m_tcq_tag,
+    output wire     [MEM_TAG-1:0]                    m_tcq_tag,
 
-    input                                            m_tcq_cvalid,
-    output                                           m_tcq_cready,
-    input [MEM_TAG-1:0]                              m_tcq_ctag,
+    input wire                                       m_tcq_cvalid,
+    output wire                                      m_tcq_cready,
+    input wire [MEM_TAG-1:0]                         m_tcq_ctag,
 
     // Burst IF to FE
-    output                          fifo_burst_release,
-    input  [BUFFER_SIZE_BITS - 6:0] fifo_burst_avail_z,
-    input                           fifo_burst_skip,
-    input                           fifo_burst_fill,
-    input                           fifo_burst_mlowmrk
+    output wire                     fifo_burst_release,
+    output wire                     fifo_burst_rst,       // FE burst logic reset
+    input wire                      fifo_burst_rst_ack,   // FE is in reset (synchronized back)
+    input wire [BUFFER_SIZE_BITS - 6:0] fifo_burst_avail_z,
+    input wire                      fifo_burst_skip,
+    input wire                      fifo_burst_fill,
+    input wire                      fifo_burst_mlowmrk
 );
 
 // Number of DMA buffers
@@ -96,8 +132,10 @@ reg [DMA_BUF_BITS:0] dbno_confirmed; // BUF# confirmed by user (can reuse again)
 wire [DMA_BUF_BITS:0] xfer_ahead_inram =  dbno_inram - dbno_xfred;
 wire                  xfer_inram_fail = xfer_ahead_inram[DMA_BUF_BITS];
 
-reg                  dma_en;
-wire [31:12]         dma_raddr;
+localparam DMA_RADDR_BITS = (DMA_ADDR64) ? 64 : 32;
+
+reg                        dma_en;
+wire [DMA_RADDR_BITS-1:12] dma_raddr;
 
 // DMA static configuration (isn't changing when DMA is active)
 assign s_al_wready = 1'b1;
@@ -109,8 +147,22 @@ ram_sxp #(.DATA_WIDTH(32-12), .ADDR_WIDTH(DMA_BUF_BITS), .ULTRA_SCALE(ULTRA_SCAL
     .waddr(s_al_waddr[4:0]),
     .wdata(s_al_wdata[31:12]),
     .raddr(dbno_xfred[DMA_BUF_BITS-1:0]),
-    .rdata(dma_raddr)
+    .rdata(dma_raddr[31:12])
 );
+
+generate
+if (DMA_ADDR64) begin: dma_addr64
+// High dword of DMA buffer address
+ram_sxp #(.DATA_WIDTH(32), .ADDR_WIDTH(DMA_BUF_BITS), .ULTRA_SCALE(ULTRA_SCALE), .MODE_SDP(1'b1)) dma_addrs_hi (
+    .wclk(clk),
+    .we(s_al_wvalid && (s_al_waddr[7:5] == 6)),
+    .waddr(s_al_waddr[4:0]),
+    .wdata(s_al_wdata[31:0]),
+    .raddr(dbno_xfred[DMA_BUF_BITS-1:0]),
+    .rdata(dma_raddr[63:32])
+);
+end
+endgenerate
 
 localparam TBUFFER_WIDTH = BUFFER_SIZE_BITS + MAX_BUSRTS_BITS;
 
@@ -343,11 +395,40 @@ reg       m_tcq_dma_done;
 reg  req_tag_busy;
 wire tag_avaliable = m_tcq_cvalid || !req_tag_busy;
 
+// Stop is deferred until the PCIe request in flight is done: nothing is
+// presented on m_tcq and its completion has come back (req_tag_busy also
+// covers a pending noop). No new request is issued meanwhile, so m_tcq
+// keeps its AXI-S payload and no stale completion reaches the next session.
+// The notifications already owed are handed off first as well: the
+// interrupts of completed buffers (int_valid) and the USB in-place trailer
+// (inplace_cnf_valid; dropping it mid-handshake leaves the USB mover with
+// s_usbtx_ntfy_ready stuck). A stop therefore completes only once the
+// mover and the notification consumers have taken what was in flight.
+//
+// The FE burst logic reset (fifo_burst_rst) is a 4-phase handshake with the
+// FE, whose burst clock can be much slower than clk:
+//  - it is raised after the DMA stops, once fifo_burst_rst_ack shows the FE
+//    has left the previous reset (so the FE cannot miss a short reset);
+//  - it is released on start, once fifo_burst_rst_ack shows the FE is in
+//    reset and has been for FE_RST_MIN cycles, so the FE toggles (fill /
+//    skip / mlowmrk) are back at 0 and bsig_to_burstbuffer sees no event.
+// Start is latched until then. With a stopped FE clock the start waits.
+localparam FE_RST_MIN = 7;
+reg       stop_pend;
+reg       start_pend;
+reg       fe_rst;
+reg [2:0] off_cnt;
+wire      stop_done = stop_pend && !m_tcq_valid && !req_tag_busy &&
+                      outstanding_interrupts == 0 && !int_valid && !inplace_cnf_valid;
+wire      fe_in_rst = fe_rst && fifo_burst_rst_ack;
+wire      off_ok    = fe_in_rst && off_cnt == FE_RST_MIN;
+assign    fifo_burst_rst = fe_rst;
+
 // Buffer check on 4KiB boundary
 wire [TBUFFER_WIDTH:12] dma_buf_orun    =  {1'b0, cfg_dma_buf_limit_z} - dma_buffer_req_sent[TBUFFER_WIDTH:12];
 wire                    dma_no_space    =  dma_buf_orun[TBUFFER_WIDTH];
 
-wire      mem_wr_event = !dma_no_space && !interrupts_busy && ~inplace_cnf_valid && ~m_tcq_valid && dma_buff_avail && (pcie_transfer_avail || pcie_transfer_done) && ~full_buffer_filled_z_reset && tag_avaliable && stat_cycle_valid && dma_cycle_valid;
+wire      mem_wr_event = !stop_pend && !dma_no_space && !interrupts_busy && ~inplace_cnf_valid && ~m_tcq_valid && dma_buff_avail && (pcie_transfer_avail || pcie_transfer_done) && ~full_buffer_filled_z_reset && tag_avaliable && stat_cycle_valid && dma_cycle_valid;
 
 
 // DMA control and PCIe data movement process
@@ -359,6 +440,10 @@ always @(posedge clk) begin
     req_tag_dummy                <= 1'b0;
     rx_streamingready            <= 1'b0;
     noop_send                    <= 1'b0;
+    stop_pend                    <= 1'b0;
+    start_pend                   <= 1'b0;
+    off_cnt                      <= 0;
+    fe_rst                       <= 1'b1;
 
   end else begin
 
@@ -383,8 +468,25 @@ always @(posedge clk) begin
       end
     end
 
-    if (stop_rx) begin
+    if (dma_en && stop_rx) begin
+      stop_pend     <= 1'b1;
+    end
+    if (stop_done) begin
       dma_en        <= 1'b0;
+      stop_pend     <= 1'b0;
+    end
+    if (start_rx && (!dma_en || stop_pend)) begin
+      start_pend    <= 1'b1;
+    end else if (stop_rx) begin
+      start_pend    <= 1'b0;   // stop cancels a start not applied yet
+    end
+    if (!dma_en && !fe_rst && !fifo_burst_rst_ack) begin
+      fe_rst        <= 1'b1;   // the FE saw the release, now reset it
+    end
+    if (!fe_in_rst) begin
+      off_cnt       <= 0;
+    end else if (off_cnt != FE_RST_MIN) begin
+      off_cnt       <= off_cnt + 1'b1;
     end
 
     if (p_stream_ready) begin
@@ -403,9 +505,11 @@ always @(posedge clk) begin
       req_tag_busy        <= 1'b0;
       inplace_cnf_valid   <= 1'b0;
 
-      if (start_rx) begin
+      if (start_pend && off_ok && !stop_rx) begin
         dma_en            <= 1'b1;
         req_trans_last    <= 1'b1;
+        start_pend        <= 1'b0;
+        fe_rst            <= 1'b0;
       end
 
       rx_streamingready   <= 1'b0;
@@ -460,3 +564,5 @@ assign axis_stat_data[31:DMA_BUF_BITS+25] = { rx_streamingready, dma_en };
 
 
 endmodule
+
+`default_nettype wire

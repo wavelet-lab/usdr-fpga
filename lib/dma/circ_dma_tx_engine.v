@@ -2,7 +2,102 @@
 //
 // Copyright 2022-2024 Wavelet Lab
 //
+// circ_dma_tx_engine: TX DMA buffer engine (host buffers -> TX RAM ring -> FE)
 //
+// The host posts TX buffers into a circular queue of BUF_COUNT =
+// 2^USER_BUF_BITS slots. A buffer is (bursts + 1) bursts of equal size,
+// placed back to back in host memory from the 4 KiB page set for its slot.
+// The engine requests each burst from the PCIe side (dma_tx_pcie), packing
+// the bursts back to back in the TX RAM ring. It tracks which bursts have
+// completed (in any order) and hands them to the front end (FE) as
+// descriptors, strictly in order. Finally it counts the buffers the FE has
+// played out ("aired") and raises an interrupt for each.
+//
+// Buffer state is kept by four counters, USER_BUF_BITS + 1 bits wide; the
+// slot is the counter modulo BUF_COUNT:
+//   posted     buffer posts accepted on s_bufcmd
+//   requested  buffers whose bursts were all requested on m_rq
+//   completed  buffers whose bursts were all handed to the FE (m_descr)
+//   aired      buffers whose last burst the FE reported played (s_proc_idx)
+// m_dma_stat_data = { aired, completed, requested, posted } (8 bits each).
+//
+// Interfaces
+//   s_dmacfg   waddr[USER_BUF_BITS] = 0: host page address (wdata[31:12]) of
+//              the buffer slot waddr[USER_BUF_BITS-1:0]. waddr[USER_BUF_BITS]
+//              = 1, low bits 0: maximum length of one buffer, bytes
+//              (dma_max_len, DEFAULT_MAX_BUFFER_SIZE after rst). Write only
+//              while the engine is held in reset or no request uses the slot.
+//   s_bufcmd   post one buffer: { ts, bursts, samples, bytes }
+//                bytes    burst length - 1 (requests use whole words; the
+//                         TX_EX_CORE descriptor carries all bits)
+//                samples  samples per burst - 1 (timestamp step per burst)
+//                bursts   number of bursts - 1
+//                ts       timestamp of the first sample; with WITH_NOTS_BIT
+//                         the MSB means "no timestamp" (never late)
+//              Ready while both buffer FIFOs (request side, completion side)
+//              have room and the completion RAMs take no other write in the
+//              cycle (see Completion side). The post is taken even while
+//              dma_rst is set, and is then lost: post only with core_ready.
+//   s_control  data[0] = 1: start (leave dma_rst), 0: stop (enter dma_rst).
+//              rst also enters dma_rst. Always ready.
+//   core_ready the engine is out of dma_rst (started)
+//   m_rq       one burst request to dma_tx_pcie (AXI-S, held until ready):
+//                loc_addr  TX RAM word address of the burst, with wrap bit
+//                bus_addr  host address, words (page of the slot + offset)
+//                length    burst length, words - 1
+//                tag       { buffer slot, burst index }
+//   m_rc       burst done (all its data written to the TX RAM), with the
+//              tag of its request, in any order. Always ready.
+//   m_descr    one descriptor per burst, in buffer / burst order, once the
+//              burst is done:
+//                TX_EX_CORE = 0  { burst ts, samples, length words - 1 }
+//                TX_EX_CORE = 1  { burst ts, bytes, RAM address, discarded }
+//   s_proc_idx the FE finished one burst; at the last burst of a buffer
+//              aired is advanced and m_int_valid is raised. Always ready.
+//              At most 64 described bursts may wait for it.
+//   s_fedma_ram_addr  FE read pointer in the TX RAM, 256-byte units with
+//              wrap bit: free space for CHECK_BUFFER_REQ_SIZE and
+//              m_dma_fifo_avail
+//   s_fedma_ts current FE timestamp, for late discard
+//
+// Request side: a buffer is loaded (one cycle, buf_updated) from the post
+// FIFO, then its bursts are requested one by one; there is one more cycle
+// (ovf_updated) between two requests. Each burst is checked against
+// dma_max_len: when the buffer would exceed it, the burst is not requested,
+// stat_dmareq_ovf is set and the engine stays on that burst.
+// CHECK_BUFFER_REQ_SIZE: a burst is requested only when the TX RAM has room
+// for it (otherwise dma_tx_pcie does this check per MRd, USE_DATA_CREDITS).
+// TIMESTAMP_LATE_DISCARD: a burst whose timestamp is already behind
+// s_fedma_ts is not requested; it is marked discarded (skip_pipe ->
+// discarded_data), counted in m_dma_late and still described to the FE
+// (flag "discarded" in the TX_EX_CORE descriptor).
+//
+// Completion side: completion_data / discarded_data hold one bit per burst
+// for each buffer slot. They are single-port LUT RAMs: the read address is
+// the write address. So the bitmap of the head buffer (completed) is only
+// visible in a cycle without other write; a descriptor is offered only in
+// such a cycle. A buffer post clears the bitmaps of its slot (they may hold
+// bits left by a stop, or be uninitialized in simulation); it waits for a
+// cycle without m_rc / skip / buffer-done write. After the last burst of the
+// head buffer is described, the slot's bitmaps are cleared and its entry is
+// popped from the completion-side FIFO (cpl_state_reset_buf).
+//
+// Reset: rst or a stop sets dma_rst, which resets every counter, FIFO and
+// pointer. The bitmaps need no reset (cleared at post), so the engine is
+// ready as soon as dma_rst is released.
+//
+// Limitations (see sym/dma_tx_wrapper/formal):
+//   - m_descr_valid may drop without m_descr_ready when an m_rc / skip write
+//     or a buffer post arrives (the FE side FIFO tolerates it).
+//   - dma_rst does not wait for requests in flight: their m_rc after a
+//     restart would be taken as completions of the new session. The caller
+//     must not stop with requests outstanding at dma_tx_pcie / the mover,
+//     or must not restart before they all terminated (dma_tx_wrapper
+//     restarts only once they did).
+//   - The free slot count (can_post_diff / user_bufs_busy) is computed but
+//     not used; posts are limited by the FIFO depths only.
+//
+`default_nettype none
 module circ_dma_tx_engine #(
     parameter TIMESTAMP_BITS = 48,
     parameter TIMESTAMP_LATE_DISCARD = 1,
@@ -23,63 +118,63 @@ module circ_dma_tx_engine #(
     parameter        FE_DESCR_WIDTH = TIMESTAMP_BITS + SAMPLES_WIDTH + (RAM_ADDR_WIDTH - DATA_BITS) + 2 * TX_EX_CORE,
     parameter _USER_BUF_CONFIG_WIDTH = TIMESTAMP_BITS + BURSTS_BITS + SAMPLES_WIDTH + RAM_ADDR_WIDTH
 ) (
-    input clk,
-    input rst,
+    input wire clk,
+    input wire rst,
 
     // DMA configuration
-    input [USER_BUF_BITS:0]    s_dmacfg_waddr,
-    input [31:0]               s_dmacfg_wdata,
-    input                      s_dmacfg_wvalid,
-    output                     s_dmacfg_wready,
+    input wire [USER_BUF_BITS:0] s_dmacfg_waddr,
+    input wire [31:0]          s_dmacfg_wdata,
+    input wire                 s_dmacfg_wvalid,
+    output wire                s_dmacfg_wready,
 
     // Buffer post  TS | bursts_cnt | length_sps | length_bytes (per burst)
-    input                                  s_bufcmd_valid,
-    output                                 s_bufcmd_ready,
-    input [_USER_BUF_CONFIG_WIDTH - 1 : 0] s_bufcmd_data,
+    input wire                             s_bufcmd_valid,
+    output wire                            s_bufcmd_ready,
+    input wire [_USER_BUF_CONFIG_WIDTH - 1 : 0] s_bufcmd_data,
 
-    input        s_control_valid,
-    output       s_control_ready,
-    input  [0:0] s_control_data,
+    input wire   s_control_valid,
+    output wire  s_control_ready,
+    input wire [0:0] s_control_data,
 
     // All initialization are done
-    output       core_ready,
+    output wire  core_ready,
     output reg   stat_dmareq_ovf,
 
     // Stats & interrupts
-    output [31:0]                        m_dma_stat_data,
-    output [31:0]                        m_dma_tsl_data, // Current TS (for latency measurement)
+    output wire [31:0]                   m_dma_stat_data,
+    output wire [31:0]                   m_dma_tsl_data, // Current TS (for latency measurement)
     output reg [TX_LATE_WIDTH - 1:0]     m_dma_late,
-    output [RAM_ADDR_WIDTH:8]            m_dma_fifo_avail,
+    output wire [RAM_ADDR_WIDTH:8]       m_dma_fifo_avail,
 
     output reg        m_int_valid,
-    input             m_int_ready,
+    input wire        m_int_ready,
 
     //////////////////////////////////////////////////
     // interface to dma_buff
-    output     [RAM_ADDR_WIDTH:DATA_BITS]       m_rq_loc_addr,
+    output wire     [RAM_ADDR_WIDTH:DATA_BITS]  m_rq_loc_addr,
     output reg [BUS_ADDR_WIDTH-1:DATA_BITS]     m_rq_bus_addr,
-    output     [RAM_ADDR_WIDTH-1:DATA_BITS]     m_rq_length,
+    output wire [RAM_ADDR_WIDTH-1:DATA_BITS]     m_rq_length,
     output reg                                  m_rq_valid,
-    output      [USER_BUF_BITS+BURSTS_BITS-1:0] m_rq_tag,
-    input                                       m_rq_ready,
+    output wire [USER_BUF_BITS+BURSTS_BITS-1:0] m_rq_tag,
+    input wire                                  m_rq_ready,
 
     // competion
-    input  [USER_BUF_BITS+BURSTS_BITS-1:0]      m_rc_tag,
-    input                                       m_rc_valid,
-    output                                      m_rc_ready,
+    input wire  [USER_BUF_BITS+BURSTS_BITS-1:0] m_rc_tag,
+    input wire                                  m_rc_valid,
+    output wire                                 m_rc_ready,
 
     //////////////////////////////////////////////
     // Interface to FE
-    input  [TIMESTAMP_BITS - 1:0]        s_fedma_ts,         //Current TS to discard old buffer requests
-    input  [RAM_ADDR_WIDTH:8]            s_fedma_ram_addr,   //Determines availability of RAM
+    input wire  [TIMESTAMP_BITS - 1:0]   s_fedma_ts,         //Current TS to discard old buffer requests
+    input wire  [RAM_ADDR_WIDTH:8]       s_fedma_ram_addr,   //Determines availability of RAM
 
     // Burst processed and is ready to be reused
-    input                                s_proc_idx_valid,
-    output                               s_proc_idx_ready,
+    input wire                           s_proc_idx_valid,
+    output wire                          s_proc_idx_ready,
 
-    input                                m_descr_ready,
-    output                               m_descr_valid,
-    output [FE_DESCR_WIDTH-1:0]          m_descr_data
+    input wire                           m_descr_ready,
+    output wire                          m_descr_valid,
+    output wire [FE_DESCR_WIDTH-1:0]     m_descr_data
 );
 // TODO: add handling of late buffers
 
@@ -143,14 +238,15 @@ wire                              nxtbuf_ready;
 
 wire                             user_buffers_post_ready;
 wire                             user_buffers_cpl_ready;
-assign                           s_bufcmd_ready = user_buffers_post_ready && user_buffers_cpl_ready;
+wire                             bufcmd_wr_free;   // completion RAM write port free for the post (see below)
+assign                           s_bufcmd_ready = user_buffers_post_ready && user_buffers_cpl_ready && bufcmd_wr_free;
 
 axis_fifo #(.WIDTH(BURSTS_BITS + (RAM_ADDR_WIDTH - DATA_BITS) + (TIMESTAMP_LATE_DISCARD ? SAMPLES_WIDTH + TIMESTAMP_BITS : 0)), .DEEP(BUF_COUNT), .EXTRA_REG(1'b0)) user_buffers_post (
   .clk(clk),
   .rst(dma_rst),
 
   .s_rx_tdata({ bufcmd_data_samples, bufcmd_data_ts, bufcmd_data_bursts, bufcmd_data_bytes[RAM_ADDR_WIDTH-1:DATA_BITS] }),
-  .s_rx_tvalid(s_bufcmd_valid && user_buffers_cpl_ready),
+  .s_rx_tvalid(s_bufcmd_valid && user_buffers_cpl_ready && bufcmd_wr_free),
   .s_rx_tready(user_buffers_post_ready),
 
   .m_tx_tdata({ nxtbuf_samples, nxtbuf_ts, nxtbuf_bursts, nxtbuf_bytes }),
@@ -171,7 +267,7 @@ axis_fifo #(.WIDTH((RAM_ADDR_WIDTH - BLWABITS) + BURSTS_BITS + TIMESTAMP_BITS + 
   .rst(dma_rst),
 
   .s_rx_tdata({ bufcmd_data_bytes[RAM_ADDR_WIDTH-1:BLWABITS], bufcmd_data_bursts, bufcmd_data_ts, bufcmd_data_samples }),
-  .s_rx_tvalid(s_bufcmd_valid && user_buffers_post_ready),
+  .s_rx_tvalid(s_bufcmd_valid && user_buffers_post_ready && bufcmd_wr_free),
   .s_rx_tready(user_buffers_cpl_ready),
 
   .m_tx_tdata({ cplbuf_bytes, cplbuf_bursts, cplbuf_ts, cplbuf_samples }),
@@ -328,18 +424,6 @@ end
 
 localparam BURST_COUNT = 1 << BURSTS_BITS;
 
-reg [USER_BUF_BITS:0] bursts_reset_idx;
-wire                  bursts_reset_ready = bursts_reset_idx[USER_BUF_BITS];
-always @(posedge clk) begin
-    if (dma_rst) begin
-        bursts_reset_idx <= 0;
-    end else begin
-        if (!bursts_reset_ready) begin
-            bursts_reset_idx <= bursts_reset_idx + 1'b1;
-        end
-    end
-end
-
 reg                                   cpl_state_reset_buf;
 wire                                  cpl_state_reset_buf_ready;
 
@@ -360,22 +444,30 @@ wire                      rc_valid       = m_rc_valid || skip_rc_valid;
 wire [USER_BUF_BITS-1:0]  rc_buf_idx     = m_rc_valid ? completion_buf_idx : skp_completion_buf_idx;
 wire [BURST_COUNT-1:0]    rc_buffer_fin  = m_rc_valid ? buffer_fin         : skp_buffer_fin;
 
+// A buffer post clears the completion / discarded bitmaps of its slot: they
+// may hold bits of an earlier session left by a stop (or be uninitialized in
+// simulation). No burst of the slot can complete before it is posted, so no
+// reset sweep is needed. The post takes the RAM write port, so it waits for a
+// cycle without completion (m_rc / skip) or buffer-done write.
+assign                    bufcmd_wr_free = !rc_valid && !cpl_state_reset_buf;
+wire                      post_clr       = s_bufcmd_valid && s_bufcmd_ready;
+wire [USER_BUF_BITS-1:0]  post_buf_idx   = usrbuf_posted[USER_BUF_BITS-1:0];
 
 // Completion
 ram_sxp #(.DATA_WIDTH(BURST_COUNT), .ADDR_WIDTH(USER_BUF_BITS), .ULTRA_SCALE(ULTRA_SCALE), .MODE_SDP(1'b0)) completion_data (
     .wclk(clk),
-    .we(    !bursts_reset_ready ? 1'b1                                : rc_valid || cpl_state_reset_buf),
-    .waddr( !bursts_reset_ready ? bursts_reset_idx[USER_BUF_BITS-1:0] : rc_valid ? rc_buf_idx                         : usrbuf_completed[USER_BUF_BITS - 1:0] ),
-    .wdata( !bursts_reset_ready ? 0                                   : rc_valid ? current_completion | rc_buffer_fin : 0 ),
+    .we(    rc_valid || cpl_state_reset_buf || post_clr),
+    .waddr( rc_valid ? rc_buf_idx                         : post_clr ? post_buf_idx : usrbuf_completed[USER_BUF_BITS - 1:0] ),
+    .wdata( rc_valid ? current_completion | rc_buffer_fin : 0 ),
     .raddr( ),
     .rdata( current_completion )
 );
 // Discarded buffer
 ram_sxp #(.DATA_WIDTH(BURST_COUNT), .ADDR_WIDTH(USER_BUF_BITS), .ULTRA_SCALE(ULTRA_SCALE), .MODE_SDP(1'b0)) discarded_data (
     .wclk(clk),
-    .we(    !bursts_reset_ready ? 1'b1                                : skip_rc_valid || cpl_state_reset_buf),
-    .waddr( !bursts_reset_ready ? bursts_reset_idx[USER_BUF_BITS-1:0] : skip_rc_valid ? skp_completion_buf_idx             : usrbuf_completed[USER_BUF_BITS - 1:0] ),
-    .wdata( !bursts_reset_ready ? 0                                   : skip_rc_valid ? current_discarded | skp_buffer_fin : 0 ),
+    .we(    skip_rc_valid || cpl_state_reset_buf || post_clr),
+    .waddr( skip_rc_valid ? skp_completion_buf_idx             : post_clr ? post_buf_idx : usrbuf_completed[USER_BUF_BITS - 1:0] ),
+    .wdata( skip_rc_valid ? current_discarded | skp_buffer_fin : 0 ),
     .raddr( ),
     .rdata( current_discarded )
 );
@@ -390,10 +482,10 @@ reg [RAM_ADDR_WIDTH:DATA_BITS]          current_burst_addr;
 reg [BURSTS_BITS + SAMPLES_WIDTH - 1:0] current_burst_tsadd;
 wire                                    current_burst_last   = (cpl_cur_burst_idx == cplbuf_bursts);
 
-// NOTE: m_rc_valid cuses burst_finished_valid to deassert after being assert when burst_finished_ready is not set. This is
+// NOTE: m_rc_valid (and a buffer post) cuses burst_finished_valid to deassert after being assert when burst_finished_ready is not set. This is
 // violation of AXI-S but we keep it to simplify things since FIFO on the other end supports sudden deassert
 // rewrite it with extra reg to be fully complaint if needed
-wire                                  burst_finished_valid = !cpl_state_reset_buf && cplbuf_valid && current_completion_burst && !rc_valid && !cpl_state_reset_buf;
+wire                                  burst_finished_valid = !cpl_state_reset_buf && cplbuf_valid && current_completion_burst && !rc_valid && !post_clr;
 wire                                  burst_finished_ready;
 
 reg [39:0] stat_total_cpl_req;
@@ -438,12 +530,13 @@ always @(posedge clk) begin
     end
 end
 
-assign cplbuf_ready                          = cpl_state_reset_buf;
+assign cplbuf_ready                          = cpl_state_reset_buf && cpl_state_reset_buf_ready;
 wire [TIMESTAMP_BITS - 1:0] current_burst_ts = cplbuf_ts + current_burst_tsadd;
 
 wire internal_fifo_ready;
 wire internal_fifo_valid = burst_finished_valid && m_descr_ready;
 wire proc_idx_valid;
+wire proc_idx_last;
 
 // Keep 64 as a good number for bursts to store
 axis_fifo #(.WIDTH(1), .DEEP(64), .EXTRA_REG(1'b0)) bursts_fe_ready_to_air_map (
@@ -509,7 +602,9 @@ assign m_dma_stat_data[31:24] = usrbuf_aired;
 
 assign m_dma_tsl_data         = s_fedma_ts[31:0];
 
-assign core_ready             = bursts_reset_ready;
+assign core_ready             = !dma_rst;
 
 
 endmodule
+
+`default_nettype wire

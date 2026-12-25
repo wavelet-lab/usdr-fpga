@@ -1,0 +1,617 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1520 1498" width="1520" height="1498" role="img" aria-label="fe_ext_rx: pipeline stages of the RX front end and the burst FIFO control">
+<title>fe_ext_rx: pipeline stages of the RX front end and the burst FIFO control</title>
+<desc>Top row: ADC samples pass the burster, data_shuffle2 (I/Q swap and pair mux), data_compacter, data_packer and the RAM writer, one register per stage, and are written to the RX RAM. Below: the command queue with the configuration registers and the stream control on the left, the burst FIFO control with its clock-domain crossings to the DMA side on the right, and an example of channel selection in the middle. Cards list the stages, the rules of the burster and of the burst FIFO, the command map, the packing formats and the clock-domain crossings.</desc>
+<style>
+text { font-family: Montserrat, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial, sans-serif; fill: #16222e; }
+.cn-f, .cb-f, .cb-s, .cb-c, .cn-s, .cn-c, .rl, .rr, .tm, .tmb, .tmd, .nt, .wl, .wlb, .wlp, .pl, .bs, .sy { font-family: 'DejaVu Sans Mono', Consolas, Menlo, monospace; }
+.h   { font-size: 22px; font-weight: 700; }
+.hs  { font-size: 14px; fill: #4a5a68; }
+.st  { font-size: 12.5px; font-weight: 700; fill: #1c2f5e; }
+.sd  { font-size: 11.5px; font-weight: 500; fill: #4a5a68; }
+.en  { font-size: 10.5px; font-weight: 700; fill: #fff; }
+.cn-f { font-size: 12px; font-weight: 700; fill: #fff; }
+.cb-f { font-size: 10.5px; fill: #b7c3dc; }
+.cn-s { font-size: 12px; font-weight: 700; fill: #fff; }
+.cn-c { font-size: 12px; font-weight: 700; fill: #3b2703; }
+.cb-s { font-size: 10.5px; fill: #d3e8f3; }
+.cb-c { font-size: 10.5px; fill: #6b4a10; }
+.rl  { font-size: 9.5px; fill: #7b8894; }
+.rr  { font-size: 9.5px; fill: #4a5a68; }
+.halo { paint-order: stroke; stroke: #fff; stroke-opacity: .85; stroke-width: 3.5px; stroke-linejoin: round; }
+.bt  { font-size: 12px; font-weight: 700; fill: #fff; }
+.bs  { font-size: 9.5px; fill: #cfe6ea; }
+.sy  { font-size: 9.5px; font-weight: 700; fill: #fff; }
+.cap { font-size: 11.5px; font-weight: 600; fill: #4a5a68; }
+.capn { font-size: 11.5px; font-weight: 700; fill: #1b7fb3; }
+.wl  { font-size: 10.5px; fill: #4a5a68; }
+.wlb { font-size: 10.5px; fill: #7b4bc9; font-weight: 700; }
+.wlp { font-size: 10.5px; fill: #9a6410; font-weight: 700; }
+.nt  { font-size: 10px; fill: #4a5a68; }
+.alu { font-size: 10px; font-weight: 700; fill: #1c2f5e; }
+.bxt { font-size: 12px; font-weight: 700; fill: #1c2f5e; }
+.opg { font-size: 17px; font-weight: 600; fill: #1c2f5e; }
+.tm  { font-size: 11px; fill: #16222e; }
+.tmb { font-size: 11px; font-weight: 700; fill: #1c2f5e; }
+.tmd { font-size: 11px; fill: #7b8894; }
+.pt  { font-size: 14.5px; font-weight: 700; fill: #16222e; }
+.ps  { font-size: 11.5px; fill: #4a5a68; }
+.th  { font-size: 10.5px; font-weight: 700; fill: #7b8894; letter-spacing: .06em; }
+.tx  { font-size: 11.5px; fill: #16222e; }
+.txd { font-size: 11.5px; fill: #7b8894; }
+.txc { font-size: 12px; fill: #4a5a68; }
+.nb  { font-size: 11.5px; font-weight: 700; fill: #1c2f5e; }
+.lg  { font-size: 11.5px; fill: #4a5a68; }
+.w   { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.d   { stroke: #1f3b57; stroke-width: 2.2; }
+.c   { stroke: #8492a0; stroke-width: 1.5; }
+.b   { stroke: #7b4bc9; stroke-width: 2.2; }
+.p   { stroke: #c47f17; stroke-width: 2.2; }
+.r   { stroke: #8492a0; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chip-f { fill: #1c2f5e; }
+.chip-s { fill: #1b7fb3; }
+.chip-c { fill: #f0b24a; }
+.reg  { fill: #d6e9f7; stroke: #1b7fb3; stroke-width: 1.5; }
+.clk  { fill: none; stroke: #1b7fb3; stroke-width: 1.3; }
+.op   { fill: #fff; stroke: #1c2f5e; stroke-width: 2; }
+.srl  { fill: #0a6378; }
+.blk  { fill: #fff; stroke: #1c2f5e; stroke-width: 2; }
+.box  { fill: #fff; stroke: #aab5c0; stroke-width: 1.3; }
+.frm  { fill: #fff; fill-opacity: .6; stroke: #1c2f5e; stroke-width: 1.6; }
+.ext  { fill: #f4f7fa; stroke: #9aa7b4; stroke-width: 1.4; stroke-dasharray: 6 5; }
+.card { fill: #fff; stroke: #d3dbe3; stroke-width: 1.2; }
+.rule { stroke: #e3e8ed; stroke-width: 1; }
+.cell { fill: #d6e9f7; stroke: #1b7fb3; stroke-width: 1.2; }
+.cw  { font-size: 11px; font-weight: 700; fill: #fff; }
+.cd  { font-size: 11px; font-weight: 600; fill: #1c2f5e; }
+</style>
+<defs>
+<marker id="m-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#1f3b57"/></marker>
+<marker id="m-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#8492a0"/></marker>
+<marker id="m-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#7b4bc9"/></marker>
+<marker id="m-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#c47f17"/></marker>
+<marker id="m-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1.2 L9.5,5 L1,8.8 z" fill="#8492a0"/></marker>
+</defs>
+<rect width="1520" height="1498" fill="#ffffff"/>
+<text x="24" y="40" class="h">fe_ext_rx<tspan class="hs" dx="12">RX front end: ADC samples → bursts → channel select → pack → RX RAM · drawn for RAW_CHANS = 4, ASYNC_BURST_CLOCK = 1</tspan></text>
+<path d="M24,60 h26" class="w d" marker-end="url(#m-d)"/>
+<text x="58" y="64" class="lg">sample data</text>
+<path d="M142,60 h26" class="w b" marker-end="url(#m-b)"/>
+<text x="176" y="64" class="lg">burst event / pointer</text>
+<path d="M314,60 h26" class="w c" marker-end="url(#m-c)"/>
+<text x="348" y="64" class="lg">control</text>
+<path d="M406,60 h26" class="w r" marker-end="url(#m-r)"/>
+<text x="440" y="64" class="lg">ready</text>
+<path d="M488,60 h26" class="w p" marker-end="url(#m-p)"/>
+<text x="522" y="64" class="lg">clock crossing</text>
+<rect x="620" y="49" width="14" height="18" rx="3" class="reg"/>
+<text x="641" y="64" class="lg">register</text>
+<rect x="703" y="49" width="22" height="18" rx="4" class="srl"/>
+<text x="732" y="64" class="lg">CDC FIFO · counter · 2-FF sync</text>
+<rect x="918" y="49" width="22" height="18" rx="4" class="chip-f"/>
+<text x="947" y="64" class="lg">config</text>
+<rect x="997" y="49" width="22" height="18" rx="4" class="chip-s"/>
+<rect x="1023" y="49" width="22" height="18" rx="4" class="chip-c"/>
+<text x="1052" y="64" class="lg">port: clk / fifo_burst_clk</text>
+<circle cx="1225" cy="59" r="9" fill="#1b7fb3"/>
+<text x="1225" y="62.8" class="en" text-anchor="middle">n</text>
+<text x="1241" y="64" class="lg">clock edges from s_in</text>
+<rect x="24" y="106" width="466" height="244" fill="#f4f7fa"/>
+<text x="257.0" y="98" class="st" text-anchor="middle">s0<tspan class="sd" dx="7">accept · gate · swap I/Q</tspan></text>
+<text x="547.0" y="98" class="st" text-anchor="middle">s1<tspan class="sd" dx="7">pair mux</tspan></text>
+<rect x="604" y="106" width="234" height="244" fill="#f4f7fa"/>
+<text x="721.0" y="98" class="st" text-anchor="middle">s2<tspan class="sd" dx="7">compact</tspan></text>
+<text x="963.0" y="98" class="st" text-anchor="middle">s3<tspan class="sd" dx="7">pack</tspan></text>
+<rect x="1088" y="106" width="164" height="244" fill="#f4f7fa"/>
+<text x="1170.0" y="98" class="st" text-anchor="middle">s4<tspan class="sd" dx="7">address · skip</tspan></text>
+<rect x="24" y="106" width="1316" height="244" fill="none" stroke="#dfe5eb"/>
+<rect x="410" y="120" width="222" height="222" rx="9" class="frm"/>
+<rect x="644" y="120" width="222" height="222" rx="9" class="frm"/>
+<rect x="878" y="120" width="238" height="222" rx="9" class="frm"/>
+<path d="M490,106 V350" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="490" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="490" y="96.8" class="en" text-anchor="middle">1</text>
+<path d="M604,106 V350" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="604" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="604" y="96.8" class="en" text-anchor="middle">2</text>
+<path d="M838,106 V350" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="838" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="838" y="96.8" class="en" text-anchor="middle">3</text>
+<path d="M1088,106 V350" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="1088" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="1088" y="96.8" class="en" text-anchor="middle">4</text>
+<path d="M1252,106 V350" stroke="#c3ccd5" stroke-width="1" stroke-dasharray="3 5"/>
+<circle cx="1252" cy="93" r="9.5" fill="#1b7fb3"/>
+<text x="1252" y="96.8" class="en" text-anchor="middle">5</text>
+<text x="1104" y="158" class="tm" text-anchor="end">1</text>
+<path d="M1092,154 L1025.5,154" class="w r" marker-end="url(#m-r)"/>
+<path d="M952,154 L399.5,154" class="w r" marker-end="url(#m-r)"/>
+<path d="M168,154 L151.5,154" class="w r" marker-end="url(#m-r)"/>
+<text x="522" y="148" class="nt">burster_ready</text>
+<path d="M150,200 L166.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M150,254 L166.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M398,200 L475.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M398,254 L418.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M464,254 L475.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M503,200 L589.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M503,254 L514.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M578,254 L589.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M617,200 L654.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M812,200 L823.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M617,254 L654.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M812,254 L823.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M734,216 L734,228.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M851,200 L908.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M1062,200 L1073.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M851,254 L932.5,254" class="w d" marker-end="url(#m-d)"/>
+<circle cx="898" cy="254" r="3.4" fill="#1f3b57"/>
+<path d="M898,254 L898,299 Q898,306 905,306 L929.5,306" class="w d" marker-end="url(#m-d)"/>
+<path d="M957,306 L962.5,306 Q968,306 968,300.5 L968,279.5" class="w d" marker-end="url(#m-d)"/>
+<path d="M1062,254 L1073.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M988,166 L988,184" class="w c"/>
+<path d="M1101,200 L1126.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M1101,254 L1126.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M1222,200 L1237.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M1222,254 L1237.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M1265,200 L1350.5,200" class="w c" marker-end="url(#m-c)"/>
+<path d="M1265,254 L1350.5,254" class="w d" marker-end="url(#m-d)"/>
+<path d="M1142,282 L1142,402.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M1160,404 L1160,283.5" class="w c" marker-end="url(#m-c)"/>
+<text x="1136" y="376" class="nt" text-anchor="end">valid · last</text>
+<text x="1166" y="370" class="nt">ram_baddr + brst_cur_wcnt</text>
+<text x="1166" y="382" class="nt">brst_skip_cur</text>
+<path d="M1424,276 L1424,290.5" class="w d" marker-end="url(#m-d)"/>
+<path d="M222,362 L222,293.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M334,362 L334,293.5" class="w c" marker-end="url(#m-c)"/>
+<text x="228" y="331" class="nt">rx_stream_active</text>
+<text x="340" y="331" class="nt">burster_rst</text>
+<path d="M176,406 L151.5,406" class="w c" marker-end="url(#m-c)"/>
+<path d="M438,428 L399.5,428" class="w c" marker-end="url(#m-c)"/>
+<text x="444" y="431.5" class="nt">clk_burst_rst</text>
+<path d="M190,476 L202.5,476" class="w p" marker-end="url(#m-p)"/>
+<path d="M260,465 L260,451.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M208,533 L220.5,533" class="w p" marker-end="url(#m-p)"/>
+<path d="M342,533 L1010.5,533" class="w c" marker-end="url(#m-c)"/>
+<path d="M370,533 L370,451.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="370" cy="533" r="3.4" fill="#8492a0"/>
+<path d="M540,533 L540,391.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="540" cy="533" r="3.4" fill="#8492a0"/>
+<path d="M734,533 L734,391.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="734" cy="533" r="3.4" fill="#8492a0"/>
+<path d="M920,533 L920,391.5" class="w c" marker-end="url(#m-c)"/>
+<circle cx="920" cy="533" r="3.4" fill="#8492a0"/>
+<text x="356" y="550" class="nt">{addr[7:0], data[23:0]} · the address selects the register</text>
+<path d="M442,366 L442,275.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M547,366 L547,275.5" class="w c" marker-end="url(#m-c)"/>
+<text x="448" y="358" class="nt">[3:0]</text>
+<text x="553" y="358" class="nt">[7:4]</text>
+<path d="M734,366 L734,279.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M992,366 L992,279.5" class="w c" marker-end="url(#m-c)"/>
+<path d="M150,592 L212.5,592" class="w c" marker-end="url(#m-c)"/>
+<path d="M282,581 L282,554.5" class="w c" marker-end="url(#m-c)"/>
+<text x="290" y="575" class="nt">rx_rst</text>
+<path d="M1172,424 L1190.5,424" class="w b" marker-end="url(#m-b)"/>
+<path d="M1192,448 L1173.5,448" class="w b" marker-end="url(#m-b)"/>
+<path d="M1304,436 L1350.5,436" class="w p" marker-end="url(#m-p)"/>
+<circle cx="1328" cy="436" r="3.4" fill="#c47f17"/>
+<path d="M1328,436 L1328,462.5" class="w p" marker-end="url(#m-p)"/>
+<path d="M1338,474 L1350.5,474" class="w p" marker-end="url(#m-p)"/>
+<path d="M1304,502 L1321,502 Q1328,502 1328,495 L1328,485.5" class="w p" marker-end="url(#m-p)"/>
+<path d="M1352,526 L1305.5,526" class="w p" marker-end="url(#m-p)"/>
+<path d="M1192,514 L1173.5,514" class="w b" marker-end="url(#m-b)"/>
+<path d="M1172,566 L1190.5,566" class="w b" marker-end="url(#m-b)"/>
+<path d="M1304,566 L1350.5,566" class="w p" marker-end="url(#m-p)"/>
+<path d="M1172,596 L1190.5,596" class="w b" marker-end="url(#m-b)"/>
+<path d="M1304,596 L1350.5,596" class="w p" marker-end="url(#m-p)"/>
+<path d="M1352,626 L1173.5,626" class="w c" marker-end="url(#m-c)"/>
+<path d="M1352,660 L1305.5,660" class="w p" marker-end="url(#m-p)"/>
+<path d="M1192,660 L1173.5,660" class="w c" marker-end="url(#m-c)"/>
+<path d="M1172,690 L1190.5,690" class="w c" marker-end="url(#m-c)"/>
+<path d="M1304,690 L1350.5,690" class="w p" marker-end="url(#m-p)"/>
+<rect x="24" y="142" width="126" height="24" rx="5" class="chip-s"/>
+<text x="34" y="158" class="cn-s">s_in_ready</text>
+<rect x="24" y="188" width="126" height="24" rx="5" class="chip-s"/>
+<text x="34" y="204" class="cn-s">s_in_valid</text>
+<rect x="24" y="242" width="126" height="24" rx="5" class="chip-s"/>
+<text x="34" y="258" class="cn-s">s_in_data</text>
+<text x="142" y="258" class="cb-s" text-anchor="end">[63:0]</text>
+<rect x="168" y="130" width="230" height="162" rx="8" class="blk"/>
+<text x="180" y="148" class="bxt">burster</text>
+<text x="388" y="148" class="rl" text-anchor="end">inline in fe_ext_rx</text>
+<text x="180" y="166" class="tm" xml:space="preserve">ready  | burster_rst | !active</text>
+<text x="180" y="204" class="tm" xml:space="preserve">valid  &amp; active &amp; !throttled</text>
+<text x="180" y="219" class="tm" xml:space="preserve">last   fe_cur_sample == 0</text>
+<text x="180" y="258" class="tm" xml:space="preserve">data   s_in_data</text>
+<text x="180" y="276" class="rl">fe_cur_sample · fe_cur_burst</text>
+<text x="180" y="287" class="rl">fe_cur_burst_state</text>
+<text x="420" y="137" class="capn">data_shuffle2</text>
+<rect x="420" y="234" width="44" height="40" rx="7" class="box"/>
+<text x="442.0" y="258" class="alu" text-anchor="middle">I ↔ Q</text>
+<rect x="477" y="183.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M485,271.0 l5,-7 l5,7" class="clk"/>
+<text x="490" y="283.0" class="rl halo" text-anchor="middle">fifo_stage0</text>
+<text x="490" y="294.0" class="rl halo" text-anchor="middle">st0_out_</text>
+<rect x="516" y="234" width="62" height="40" rx="7" class="box"/>
+<text x="547.0" y="252" class="alu" text-anchor="middle">source</text>
+<text x="547.0" y="264" class="alu" text-anchor="middle">pair</text>
+<rect x="591" y="183.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M599,271.0 l5,-7 l5,7" class="clk"/>
+<text x="604" y="283.0" class="rl halo" text-anchor="middle">fifo_stageN</text>
+<text x="604" y="294.0" class="rl halo" text-anchor="middle">shuffle_</text>
+<text x="654" y="137" class="capn">data_compacter</text>
+<rect x="656" y="184" width="156" height="32" rx="7" class="box"/>
+<text x="666" y="198" class="alu">beat counter</text>
+<text x="666" y="210" class="rl">stage · m_out_keep</text>
+<rect x="656" y="230" width="156" height="48" rx="7" class="box"/>
+<text x="666" y="243" class="alu">lane-group capture</text>
+<text x="666" y="257" class="rl">beat k loads 2<tspan dy="-4.5" font-size="8">c</tspan><tspan dy="4.5"> lanes</tspan></text>
+<text x="666" y="269" class="rl">from lane 2<tspan dy="-4.5" font-size="8">c</tspan><tspan dy="4.5"> · k</tspan></text>
+<rect x="825" y="183.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M833,271.0 l5,-7 l5,7" class="clk"/>
+<text x="838" y="283.0" class="rl halo" text-anchor="middle">compact_</text>
+<text x="888" y="137" class="capn">data_packer</text>
+<rect x="952" y="142" width="72" height="24" rx="12" class="box"/>
+<text x="988.0" y="157.5" class="nt" text-anchor="middle">&amp; !stall</text>
+<rect x="910" y="184" width="152" height="32" rx="7" class="box"/>
+<text x="920" y="198" class="alu">gearbox control</text>
+<text x="920" y="210" class="rl">state · stall</text>
+<rect x="934" y="230" width="128" height="48" rx="7" class="box"/>
+<text x="944" y="243" class="alu">4 lanes → word</text>
+<text x="944" y="257" class="rl">16: in[63:0]</text>
+<text x="944" y="269" class="rl">12: {in, res_12}</text>
+<rect x="931" y="289.0" width="26" height="34" rx="4" class="reg"/>
+<path d="M939,323.0 l5,-7 l5,7" class="clk"/>
+<text x="944" y="335.0" class="rl halo" text-anchor="middle">res_12</text>
+<rect x="1075" y="183.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M1083,271.0 l5,-7 l5,7" class="clk"/>
+<text x="1088" y="283.0" class="rl halo" text-anchor="middle">iq_bword_</text>
+<text x="1128" y="137" class="cap">RAM writer</text>
+<text x="1128" y="149" class="rl">inline in fe_ext_rx</text>
+<rect x="1128" y="182" width="94" height="100" rx="8" class="blk"/>
+<text x="1137" y="199" class="alu">write gate</text>
+<text x="1137" y="211" class="rl">valid &amp; !skip</text>
+<text x="1137" y="253" class="alu">data · keep</text>
+<text x="1137" y="265" class="rl">+ address</text>
+<rect x="1239" y="183.0" width="26" height="88" rx="4" class="reg"/>
+<path d="M1247,271.0 l5,-7 l5,7" class="clk"/>
+<text x="1252" y="283.0" class="rl halo" text-anchor="middle">axis_tx_</text>
+<rect x="1352" y="178.0" width="144" height="98" rx="6" class="chip-s"/>
+<text x="1362" y="198.0" class="cn-s">m_rxfe_tvalid</text>
+<text x="1362" y="216.0" class="cn-s">m_rxfe_taddr</text>
+<text x="1362" y="234.0" class="cn-s">m_rxfe_tdata</text>
+<text x="1362" y="252.0" class="cn-s">m_rxfe_tkeep</text>
+<text x="1362" y="270.0" class="cn-s">m_rxfe_tlast</text>
+<rect x="1352" y="292" width="144" height="40" rx="8" class="ext"/>
+<text x="1362" y="309" class="cap">RX RAM (external)</text>
+<text x="1362" y="323" class="rl">write port, clk</text>
+<circle cx="1481" cy="312" r="9.5" fill="#1b7fb3"/>
+<text x="1481" y="315.8" class="en" text-anchor="middle">6</text>
+<rect x="176" y="362" width="222" height="88" rx="8" class="blk"/>
+<text x="188" y="380" class="bxt">stream control</text>
+<text x="388" y="380" class="rl" text-anchor="end">0x30 · 0x08</text>
+<text x="188" y="398" class="tm" xml:space="preserve">start  rx_stream_cmd = 1, 2</text>
+<text x="188" y="413" class="tm" xml:space="preserve">stop   rx_stream_cmd = 3, 4</text>
+<text x="188" y="428" class="tm" xml:space="preserve">wait   until both resets = 0</text>
+<text x="188" y="443" class="rl">enable · testpattern · o_ch_enabled</text>
+<rect x="24" y="366.0" width="126" height="80" rx="6" class="chip-s"/>
+<text x="34" y="386.0" class="cn-s">o_running</text>
+<text x="34" y="404.0" class="cn-s">o_enable</text>
+<text x="34" y="422.0" class="cn-s">o_tstp</text>
+<text x="34" y="440.0" class="cn-s">o_ch_enabled</text>
+<rect x="420" y="366" width="140" height="24" rx="5" class="chip-f"/>
+<text x="430" y="382" class="cn-f">cfg_shuffle</text>
+<text x="552" y="382" class="cb-f" text-anchor="end">[7:0]</text>
+<rect x="680" y="366" width="110" height="24" rx="5" class="chip-f"/>
+<text x="690" y="382" class="cn-f">cfg_compact</text>
+<rect x="876" y="366" width="130" height="24" rx="5" class="chip-f"/>
+<text x="886" y="382" class="cn-f">cfg_packer</text>
+<text x="998" y="382" class="cb-f" text-anchor="end">[1:0]</text>
+<rect x="24" y="464" width="166" height="24" rx="5" class="chip-c"/>
+<text x="34" y="480" class="cn-c">fifo_burst_timer_rst</text>
+<rect x="204" y="465" width="112" height="22" rx="5" class="srl"/>
+<text x="260.0" y="479.5" class="sy" text-anchor="middle">farst_rxtimer</text>
+<rect x="24" y="502.0" width="184" height="62" rx="6" class="chip-c"/>
+<text x="34" y="522.0" class="cn-c">s_fifo_burst_cmd_data</text>
+<text x="34" y="540.0" class="cn-c">s_fifo_burst_cmd_valid</text>
+<text x="34" y="558.0" class="cn-c">s_fifo_burst_cmd_ready</text>
+<rect x="222" y="513" width="120" height="40" rx="7" class="srl"/>
+<text x="282.0" y="532.0" class="bt" text-anchor="middle">cmd_queue</text>
+<text x="282.0" y="545.0" class="bs" text-anchor="middle">CDC FIFO · 32 × 32</text>
+<rect x="24" y="580" width="126" height="24" rx="5" class="chip-s"/>
+<text x="34" y="596" class="cn-s">rst</text>
+<rect x="214" y="581" width="136" height="22" rx="5" class="srl"/>
+<text x="282.0" y="595.5" class="sy" text-anchor="middle">rst_to_fifo_burst_sync</text>
+<text x="24" y="622" class="nt">rst also resets the stream control, burst_samples_sz and</text>
+<text x="24" y="635" class="nt">burst_throttle; the other configuration registers have no reset</text>
+<rect x="1012" y="404" width="160" height="308" rx="8" class="blk"/>
+<text x="1024" y="424" class="bxt">burst control</text>
+<text x="1024" y="437" class="rl">inline in fe_ext_rx</text>
+<text x="1024" y="468" class="rl">brst_cur_wcnt · ram_baddr</text>
+<text x="1024" y="480" class="rl">brst_skip · wmrk_prev</text>
+<text x="1024" y="492" class="rl">cfg_brst_words_z</text>
+<text x="1024" y="504" class="rl">cfg_rxclk_total</text>
+<text x="1024" y="536.5" class="rr">0x01 · 0x02</text>
+<text x="1164" y="427.5" class="rr" text-anchor="end">done</text>
+<text x="1164" y="451.5" class="rr" text-anchor="end">rxclk_wptr</text>
+<text x="1164" y="517.5" class="rr" text-anchor="end">rxclk_rptr</text>
+<text x="1164" y="569.5" class="rr" text-anchor="end">sig_brst_skip</text>
+<text x="1164" y="599.5" class="rr" text-anchor="end">rts_mlowmrk</text>
+<text x="1164" y="629.5" class="rr" text-anchor="end">cfg_mlowmrk</text>
+<text x="1164" y="663.5" class="rr" text-anchor="end">clk_burst_rst</text>
+<text x="1164" y="693.5" class="rr" text-anchor="end">burst_rst_q</text>
+<text x="1024" y="663.5" class="rl">resets</text>
+<text x="1024" y="675.5" class="rl">this block</text>
+<rect x="1192" y="414" width="112" height="44" rx="7" class="srl"/>
+<text x="1248.0" y="435.0" class="bt" text-anchor="middle">rx_to_ul_addr</text>
+<text x="1248.0" y="448.0" class="bs" text-anchor="middle">cc_counter</text>
+<rect x="1192" y="492" width="112" height="44" rx="7" class="srl"/>
+<text x="1248.0" y="513.0" class="bt" text-anchor="middle">ul_to_rx_addr</text>
+<text x="1248.0" y="526.0" class="bs" text-anchor="middle">cc_counter</text>
+<rect x="1192" y="555" width="112" height="22" rx="5" class="srl"/>
+<text x="1248.0" y="569.5" class="sy" text-anchor="middle">sig_skip</text>
+<rect x="1192" y="585" width="112" height="22" rx="5" class="srl"/>
+<text x="1248.0" y="599.5" class="sy" text-anchor="middle">sig_mlowmrk</text>
+<rect x="1192" y="649" width="112" height="22" rx="5" class="srl"/>
+<text x="1248.0" y="663.5" class="sy" text-anchor="middle">farst_enable</text>
+<rect x="1192" y="679" width="112" height="22" rx="5" class="srl"/>
+<text x="1248.0" y="693.5" class="sy" text-anchor="middle">burst_rst_ack_sync</text>
+<circle cx="1328" cy="474" r="10" class="op"/>
+<text x="1328" y="480" class="opg" text-anchor="middle">−</text>
+<text x="1310" y="430" class="nt">[0]</text>
+<rect x="1352" y="424" width="144" height="24" rx="5" class="chip-c"/>
+<text x="1362" y="440" class="cn-c">fifo_burst_fill</text>
+<rect x="1352" y="462" width="144" height="24" rx="5" class="chip-c"/>
+<text x="1362" y="478" class="cn-c">fifo_burst_avail_z</text>
+<rect x="1352" y="514" width="144" height="24" rx="5" class="chip-c"/>
+<text x="1362" y="530" class="cn-c">fifo_burst_release</text>
+<rect x="1352" y="554" width="144" height="24" rx="5" class="chip-c"/>
+<text x="1362" y="570" class="cn-c">fifo_burst_skip</text>
+<rect x="1352" y="584" width="144" height="24" rx="5" class="chip-c"/>
+<text x="1362" y="600" class="cn-c">fifo_burst_mlowmrk</text>
+<rect x="1352" y="614" width="144" height="24" rx="5" class="chip-s"/>
+<text x="1362" y="630" class="cn-s">cfg_mlowmrk</text>
+<text x="1488" y="630" class="cb-s" text-anchor="end">[1:0]</text>
+<rect x="1352" y="648" width="144" height="24" rx="5" class="chip-c"/>
+<text x="1362" y="664" class="cn-c">fifo_burst_rst</text>
+<rect x="1352" y="678" width="144" height="24" rx="5" class="chip-c"/>
+<text x="1362" y="694" class="cn-c">fifo_burst_rst_ack</text>
+<rect x="420" y="566" width="572" height="146" rx="7" class="box"/>
+<text x="434" y="587" class="bxt">Channel select, example: stream only channel B</text>
+<text x="434" y="602" class="nt">lanes 0, 1 = pair 0 = channel A (I, Q) · lanes 2, 3 = pair 1 = channel B</text>
+<text x="434" y="615" class="nt">0x11 ← 1: pair 0 takes pair 1 · 0x03 ← 1: 2 lanes per beat, 2 beats per word</text>
+<text x="502" y="636" class="rl">s_in_data</text>
+<text x="670" y="636" class="rl">shuffle_data</text>
+<text x="852" y="636" class="rl">compact_data = RAM word</text>
+<text x="434" y="660" class="rl">beat 0</text>
+<text x="434" y="686" class="rl">beat 1</text>
+<rect x="502" y="645" width="42" height="22" rx="4" class="box"/>
+<text x="523.0" y="660" class="tmd" text-anchor="middle">A0</text>
+<rect x="548" y="645" width="42" height="22" rx="4" class="cell"/>
+<text x="569.0" y="660" class="cd" text-anchor="middle">B0</text>
+<rect x="502" y="671" width="42" height="22" rx="4" class="box"/>
+<text x="523.0" y="686" class="tmd" text-anchor="middle">A1</text>
+<rect x="548" y="671" width="42" height="22" rx="4" class="cell"/>
+<text x="569.0" y="686" class="cd" text-anchor="middle">B1</text>
+<rect x="670" y="645" width="42" height="22" rx="4" fill="#1c2f5e"/>
+<text x="691.0" y="660" class="cw" text-anchor="middle">B0</text>
+<rect x="716" y="645" width="42" height="22" rx="4" class="cell"/>
+<text x="737.0" y="660" class="cd" text-anchor="middle">B0</text>
+<rect x="670" y="671" width="42" height="22" rx="4" class="cell"/>
+<text x="691.0" y="686" class="cd" text-anchor="middle">B1</text>
+<rect x="716" y="671" width="42" height="22" rx="4" fill="#1c2f5e"/>
+<text x="737.0" y="686" class="cw" text-anchor="middle">B1</text>
+<rect x="852" y="658.0" width="42" height="22" rx="4" fill="#1c2f5e"/>
+<text x="873.0" y="673.0" class="cw" text-anchor="middle">B0</text>
+<rect x="898" y="658.0" width="42" height="22" rx="4" fill="#1c2f5e"/>
+<text x="919.0" y="673.0" class="cw" text-anchor="middle">B1</text>
+<path d="M600,656 L658.5,656" class="w d" marker-end="url(#m-d)"/>
+<path d="M600,682 L658.5,682" class="w d" marker-end="url(#m-d)"/>
+<path d="M768,656 L797.5,656 Q804,656 804,662.5 L804,662.5 Q804,669 810.5,669 L840.5,669" class="w d" marker-end="url(#m-d)"/>
+<path d="M768,682 L797.5,682 Q804,682 804,675.5 L804,669" class="w d"/>
+<text x="434" y="703" class="nt">The shuffle copies pair B to both groups; on beat k the compacter loads group k (dark).</text>
+<text x="24" y="742" class="txc">One register per stage. They all load on the same clocks, while burster_ready is high, and it drops for one clock only when the 12-bit packer flushes the end of a burst.</text>
+<text x="24" y="760" class="txc">The burst FIFO never stops the ADC stream: a burst that finds the FIFO full is skipped as a whole. Everything runs on clk except the amber ports (fifo_burst_clk).</text>
+<rect x="24" y="778" width="576" height="304" rx="10" class="card"/>
+<text x="42" y="806" class="pt">Stages<tspan class="ps" dx="10">from the s_in handshake</tspan></text>
+<text x="42" y="830" class="th">EDGE</text>
+<text x="90" y="830" class="th">MODULE</text>
+<text x="292" y="830" class="th">REGISTERS LOADED</text>
+<path d="M42,836 H582" class="rule"/>
+<text x="42" y="850" class="tmd">1</text>
+<text x="90" y="850" class="tmb">burster</text>
+<text x="292" y="850" class="tx">fe_cur_sample, fe_cur_burst, fe_cur_burst_state</text>
+<path d="M42,856 H582" class="rule"/>
+<text x="42" y="870" class="tmd"></text>
+<text x="90" y="870" class="tmb">data_shuffle2 · fifo_stage0</text>
+<text x="292" y="870" class="tx">st0_out_</text>
+<path d="M42,876 H582" class="rule"/>
+<text x="42" y="890" class="tmd">2</text>
+<text x="90" y="890" class="tmb">data_shuffle2 · fifo_stageN</text>
+<text x="292" y="890" class="tx">shuffle_</text>
+<path d="M42,896 H582" class="rule"/>
+<text x="42" y="910" class="tmd">3</text>
+<text x="90" y="910" class="tmb">data_compacter</text>
+<text x="292" y="910" class="tx">compact_ (m_out_*), stage</text>
+<path d="M42,916 H582" class="rule"/>
+<text x="42" y="930" class="tmd">4</text>
+<text x="90" y="930" class="tmb">data_packer</text>
+<text x="292" y="930" class="tx">iq_bword_ (m_out_*), res_12, state, stall</text>
+<path d="M42,936 H582" class="rule"/>
+<text x="42" y="950" class="tmd">5</text>
+<text x="90" y="950" class="tmb">RAM writer</text>
+<text x="292" y="950" class="tx">axis_tx_* = m_rxfe_*, brst_cur_wcnt</text>
+<path d="M42,956 H582" class="rule"/>
+<text x="42" y="970" class="tmd"></text>
+<text x="90" y="970" class="tmb">burst control, on last</text>
+<text x="292" y="970" class="tx">ram_baddr, wptr (fill), sig_brst_skip</text>
+<path d="M42,976 H582" class="rule"/>
+<text x="42" y="990" class="tmd">6</text>
+<text x="90" y="990" class="tmb">RX RAM (external)</text>
+<text x="292" y="990" class="tx">the word is written; rts_mlowmrk</text>
+<text x="42" y="1016" class="txd">Edge 1 is the clock that takes the beat. Checked in simulation: a word</text>
+<text x="42" y="1032" class="txd">is on m_rxfe_* after edge 5; fifo_burst_fill toggles with the last word.</text>
+<text x="42" y="1048" class="txd">With fewer active lanes a word leaves data_compacter on the last beat of</text>
+<text x="42" y="1064" class="txd">its group. In 12-bit mode 4 beats give 3 words.</text>
+<rect x="616" y="778" width="432" height="304" rx="10" class="card"/>
+<text x="634" y="806" class="pt">Burster · stream control</text>
+<text x="634" y="832" class="nb">start</text>
+<text x="702" y="832" class="tx">rx_stream_cmd = 1 or 2 sets rx_stream_active once</text>
+<text x="702" y="848" class="tx">fifo_burst_timer_rst and fifo_burst_rst are both low.</text>
+<text x="634" y="871" class="nb">stop</text>
+<text x="702" y="871" class="tx">rx_stream_cmd = 3 or 4, or data[14]. Samples are</text>
+<text x="702" y="887" class="tx">then taken and dropped: s_in_ready = 1.</text>
+<text x="634" y="910" class="nb">burst</text>
+<text x="702" y="910" class="tx">burst_samples_sz + 1 accepted beats; the last one</text>
+<text x="702" y="926" class="tx">carries last through the whole chain.</text>
+<text x="634" y="949" class="nb">throttle</text>
+<text x="702" y="949" class="tx">after burster_rst one burst passes, then</text>
+<text x="702" y="965" class="tx">burst_num_skip + 1 are dropped, burst_num_send + 1</text>
+<text x="702" y="981" class="tx">pass, and so on. Dropped bursts leave no event.</text>
+<text x="634" y="1004" class="nb">ready</text>
+<text x="702" y="1004" class="tx">s_in_ready = burster_ready | burster_rst | !active.</text>
+<text x="634" y="1027" class="nb">reset</text>
+<text x="702" y="1027" class="tx">burster_rst (0x30 data[15], set by rst) clears the</text>
+<text x="702" y="1043" class="tx">burster, data_shuffle2, data_compacter, data_packer.</text>
+<rect x="1064" y="778" width="432" height="304" rx="10" class="card"/>
+<text x="1082" y="806" class="pt">RAM writer · burst FIFO</text>
+<text x="1082" y="832" class="nb">slot</text>
+<text x="1150" y="832" class="tx">every burst owns cfg_brst_words_z + 1 RAM words</text>
+<text x="1150" y="848" class="tx">from ram_baddr; a word goes to ram_baddr + wcnt.</text>
+<text x="1082" y="871" class="nb">commit</text>
+<text x="1150" y="871" class="tx">last word written: ram_baddr + slot, wptr + 1,</text>
+<text x="1150" y="887" class="tx">fifo_burst_fill toggles.</text>
+<text x="1082" y="910" class="nb">full</text>
+<text x="1150" y="910" class="tx">wptr − rptr ≥ cfg_rxclk_total.</text>
+<text x="1082" y="933" class="nb">skip</text>
+<text x="1150" y="933" class="tx">full at the first word of a burst: none of its words</text>
+<text x="1150" y="949" class="tx">is written, ram_baddr stays, fifo_burst_skip</text>
+<text x="1150" y="965" class="tx">toggles on the last word.</text>
+<text x="1082" y="988" class="nb">release</text>
+<text x="1150" y="988" class="tx">fifo_burst_release: rptr + 1, the oldest slot is free.</text>
+<text x="1082" y="1011" class="nb">mlowmrk</text>
+<text x="1150" y="1011" class="tx">toggles each time the written part of the burst</text>
+<text x="1150" y="1027" class="tx">passes another 128 &lt;&lt; cfg_mlowmrk bytes.</text>
+<text x="1082" y="1050" class="nb">avail_z</text>
+<text x="1150" y="1050" class="tx">wptr − rptr − 1: bursts ready − 1, MSB = none.</text>
+<rect x="24" y="1098" width="576" height="380" rx="10" class="card"/>
+<text x="42" y="1126" class="pt">Commands<tspan class="ps" dx="10">s_fifo_burst_cmd_data = {addr, data[23:0]}</tspan></text>
+<text x="42" y="1150" class="th">ADDR</text>
+<text x="90" y="1150" class="th">REGISTER</text>
+<text x="242" y="1150" class="th">USE</text>
+<path d="M42,1157 H582" class="rule"/>
+<text x="42" y="1172" class="tmd">0x00</text>
+<text x="90" y="1172" class="tmb">burst_samples_sz</text>
+<text x="242" y="1172" class="tx">beats per burst − 1; 511 after rst</text>
+<path d="M42,1179 H582" class="rule"/>
+<text x="42" y="1194" class="tmd">0x01</text>
+<text x="90" y="1194" class="tmb">cfg_brst_words_z</text>
+<text x="242" y="1194" class="tx">bytes per burst − 1; [15:3] = RAM words − 1</text>
+<path d="M42,1201 H582" class="rule"/>
+<text x="42" y="1216" class="tmd">0x02</text>
+<text x="90" y="1216" class="tmb">cfg_rxclk_total</text>
+<text x="242" y="1216" class="tx">bursts that fit in the RAM, at most 1023</text>
+<path d="M42,1223 H582" class="rule"/>
+<text x="42" y="1238" class="tmd">0x03</text>
+<text x="90" y="1238" class="tmb">cfg_compact</text>
+<text x="242" y="1238" class="tx">c: 2<tspan dy="-4.5" font-size="8">c</tspan><tspan dy="4.5"> lanes per beat, 4 / </tspan>2<tspan dy="-4.5" font-size="8">c</tspan><tspan dy="4.5"> beats per word</tspan></text>
+<path d="M42,1245 H582" class="rule"/>
+<text x="42" y="1260" class="tmd">0x04</text>
+<text x="90" y="1260" class="tmb">cfg_packer</text>
+<text x="242" y="1260" class="tx">[0] 12-bit; [1] with [0]: 3 × 16</text>
+<path d="M42,1267 H582" class="rule"/>
+<text x="42" y="1282" class="tmd">0x08</text>
+<text x="90" y="1282" class="tmb">o_ch_enabled</text>
+<text x="242" y="1282" class="tx">to the port, not used inside</text>
+<path d="M42,1289 H582" class="rule"/>
+<text x="42" y="1304" class="tmd">0x10</text>
+<text x="90" y="1304" class="tmb">cfg_shuffle[3:0]</text>
+<text x="242" y="1304" class="tx">bit i: lane i ← lane i ^ 1</text>
+<path d="M42,1311 H582" class="rule"/>
+<text x="42" y="1326" class="tmd">0x11</text>
+<text x="90" y="1326" class="tmb">cfg_shuffle[7:4]</text>
+<text x="242" y="1326" class="tx">bits 4, 6: pair 0, 1 ← other pair</text>
+<path d="M42,1333 H582" class="rule"/>
+<text x="42" y="1348" class="tmd">0x20</text>
+<text x="90" y="1348" class="tmb">burst_throttle</text>
+<text x="242" y="1348" class="tx">[16] on; [15:8] num_send; [7:0] num_skip</text>
+<path d="M42,1355 H582" class="rule"/>
+<text x="42" y="1370" class="tmd">0x30</text>
+<text x="90" y="1370" class="tmb">control word</text>
+<text x="242" y="1370" class="tx">[15] burster_rst · [14] stop · [13] enable: o_enable = 0</text>
+<path d="M42,1377 H582" class="rule"/>
+<text x="42" y="1392" class="tmd"></text>
+<text x="90" y="1392" class="tmb"></text>
+<text x="242" y="1392" class="tx">[12] testpattern: o_tstp = 1 · [2:0] rx_stream_cmd</text>
+<text x="42" y="1422" class="txd">A write to 0x30 loads all of its fields. 0x01 – 0x04, 0x10, 0x11 and the throttle</text>
+<text x="42" y="1438" class="txd">counts have no reset: write them before the first start.</text>
+<text x="42" y="1454" class="txd">Widths are shown for BUFFER_SIZE_ADDR = 16.</text>
+<rect x="616" y="1098" width="432" height="380" rx="10" class="card"/>
+<text x="634" y="1126" class="pt">Packing<tspan class="ps" dx="10">16-bit lanes → 64-bit RAM word</tspan></text>
+<text x="634" y="1150" class="th">STATE</text>
+<text x="690" y="1150" class="th">WORD OUT</text>
+<text x="896" y="1150" class="th">res_12</text>
+<path d="M634,1157 H1030" class="rule"/>
+<text x="634" y="1172" class="tmd">0</text>
+<text x="690" y="1172" class="tm">none; out[47:0] ← P</text>
+<text x="896" y="1172" class="tm"></text>
+<path d="M634,1179 H1030" class="rule"/>
+<text x="634" y="1194" class="tmd">1</text>
+<text x="690" y="1194" class="tm">{P[15:0], out[47:0]}</text>
+<text x="896" y="1194" class="tm">← P[47:16]</text>
+<path d="M634,1201 H1030" class="rule"/>
+<text x="634" y="1216" class="tmd">2</text>
+<text x="690" y="1216" class="tm">{P[31:0], res_12[31:0]}</text>
+<text x="896" y="1216" class="tm">[15:0] ← P[47:32]</text>
+<path d="M634,1223 H1030" class="rule"/>
+<text x="634" y="1238" class="tmd">3</text>
+<text x="690" y="1238" class="tm">{P[47:0], res_12[15:0]}</text>
+<text x="896" y="1238" class="tm"></text>
+<text x="634" y="1266" class="nb">12-bit</text>
+<text x="692" y="1266" class="tx">P = the top 12 bits of every lane, 48 bits per beat;</text>
+<text x="692" y="1282" class="tx">4 beats give 3 words.</text>
+<text x="634" y="1305" class="nb">flush</text>
+<text x="692" y="1305" class="tx">a burst that ends in state 1 or 2 with bytes left in</text>
+<text x="692" y="1321" class="tx">res_12 gets one more word; s_in_ready is low for</text>
+<text x="692" y="1337" class="tx">that clock.</text>
+<text x="634" y="1360" class="nb">3 × 16</text>
+<text x="692" y="1360" class="tx">same gearbox; P = lanes 0 … 5 of every 8, 16 bits</text>
+<text x="692" y="1376" class="tx">each. Needs RAW_CHANS = 8, 16, …</text>
+<text x="634" y="1399" class="nb">16-bit</text>
+<text x="692" y="1399" class="tx">word = lanes, one word per beat.</text>
+<text x="634" y="1422" class="nb">tkeep</text>
+<text x="692" y="1422" class="tx">byte enables; the last word of a burst can be partial.</text>
+<rect x="1064" y="1098" width="432" height="380" rx="10" class="card"/>
+<text x="1082" y="1126" class="pt">Clock crossings · resets</text>
+<text x="1082" y="1150" class="th">SIGNAL</text>
+<text x="1214" y="1150" class="th">PATH</text>
+<path d="M1082,1157 H1478" class="rule"/>
+<text x="1082" y="1172" class="tmb">commands</text>
+<text x="1234" y="1172" class="tx">cmd_queue, CDC FIFO, to clk</text>
+<path d="M1082,1179 H1478" class="rule"/>
+<text x="1082" y="1194" class="tmb">wptr</text>
+<text x="1234" y="1194" class="tx">rx_to_ul_addr: 6 Gray bits, to fifo_burst_clk</text>
+<path d="M1082,1201 H1478" class="rule"/>
+<text x="1082" y="1216" class="tmb">rptr</text>
+<text x="1234" y="1216" class="tx">ul_to_rx_addr: 6 Gray bits, to clk</text>
+<path d="M1082,1223 H1478" class="rule"/>
+<text x="1082" y="1238" class="tmb">skip, mlowmrk</text>
+<text x="1234" y="1238" class="tx">toggles, 2-FF synchronisers</text>
+<path d="M1082,1245 H1478" class="rule"/>
+<text x="1082" y="1260" class="tmb">fifo_burst_rst</text>
+<text x="1234" y="1260" class="tx">farst_enable → clk_burst_rst</text>
+<path d="M1082,1267 H1478" class="rule"/>
+<text x="1082" y="1282" class="tmb">fifo_burst_rst_ack</text>
+<text x="1234" y="1282" class="tx">burst_rst_q → burst_rst_ack_sync</text>
+<path d="M1082,1289 H1478" class="rule"/>
+<text x="1082" y="1304" class="tmb">fifo_burst_timer_rst</text>
+<text x="1234" y="1304" class="tx">farst_rxtimer → rxtimer_rst_sync</text>
+<path d="M1082,1311 H1478" class="rule"/>
+<text x="1082" y="1326" class="tmb">rst</text>
+<text x="1234" y="1326" class="tx">rst_to_fifo_burst_sync → cmd_queue</text>
+<text x="1082" y="1356" class="txd">The pointer counters send their 6 LSBs in Gray code and count</text>
+<text x="1082" y="1372" class="txd">the upper bits again: at most 32 increments per clock of the</text>
+<text x="1082" y="1388" class="txd">receiving side.</text>
+<text x="1082" y="1410" class="txd">clk_burst_rst clears the burst control and the RAM writer, not</text>
+<text x="1082" y="1426" class="txd">the burster.</text>
+<text x="1082" y="1448" class="txd">ASYNC_BURST_CLOCK = 0: every crossing is a wire or one</text>
+<text x="1082" y="1464" class="txd">register and fifo_burst_clk must be clk.</text>
+</svg>

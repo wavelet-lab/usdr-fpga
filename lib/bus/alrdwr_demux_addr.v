@@ -9,6 +9,7 @@
 // Port with lower index has higher priority. If none of port masks matches the address but arvalid is active
 // MASTER_COUNT-1 port is selected to prevent deadlock
 
+`default_nettype none
 module alrdwr_demux_addr #(
     parameter DATA_BITS    = 2,
     parameter DATA_WIDTH   = 8 << DATA_BITS,
@@ -22,45 +23,45 @@ module alrdwr_demux_addr #(
     parameter [32*32 - 1 :0] ADDR_COMP = 0
 )(
     // AL clocks
-    input                     clk,
-    input                     rst,
+    input wire                clk,
+    input wire                rst,
 
     // AL Write address/data
-    input  [ADDR_WIDTH - 1:DATA_BITS] s_al_waddr,
-    input  [DATA_WIDTH - 1:0]         s_al_wdata,
-    input                             s_al_wvalid,
-    input  [ID_WIDTH - 1:0]           s_al_wid,
-    output                            s_al_wready,
+    input wire [ADDR_WIDTH - 1:DATA_BITS] s_al_waddr,
+    input wire  [DATA_WIDTH - 1:0]    s_al_wdata,
+    input wire                        s_al_wvalid,
+    input wire  [ID_WIDTH - 1:0]      s_al_wid,
+    output wire                       s_al_wready,
 
     // AL Read address
-    input  [ADDR_WIDTH - 1:DATA_BITS] s_al_araddr,
-    input                             s_al_arvalid,
-    input  [ID_WIDTH - 1:0]           s_al_arid,
-    output                            s_al_arready,
+    input wire [ADDR_WIDTH - 1:DATA_BITS] s_al_araddr,
+    input wire                        s_al_arvalid,
+    input wire  [ID_WIDTH - 1:0]      s_al_arid,
+    output wire                       s_al_arready,
     // AL RB data
-    output [DATA_WIDTH - 1:0]         s_al_rdata,
-    output                            s_al_rvalid,
-    output [ID_WIDTH - 1:0]           s_al_rid,
-    input                             s_al_rready,
+    output wire [DATA_WIDTH - 1:0]    s_al_rdata,
+    output wire                       s_al_rvalid,
+    output wire [ID_WIDTH - 1:0]      s_al_rid,
+    input wire                        s_al_rready,
 
     // AL write address / data channel 0..n
-    output [MASTER_COUNT * (ADDR_WIDTH - DATA_BITS) - 1:0]  mn_al_waddr,
-    output [MASTER_COUNT * DATA_WIDTH - 1:0]                mn_al_wdata,
-    output [MASTER_COUNT - 1:0]                             mn_al_wvalid,
-    output [MASTER_COUNT * ID_WIDTH - 1:0]                  mn_al_wid,
-    input  [MASTER_COUNT - 1:0]                             mn_al_wready,
+    output wire [MASTER_COUNT * (ADDR_WIDTH - DATA_BITS) - 1:0] mn_al_waddr,
+    output wire [MASTER_COUNT * DATA_WIDTH - 1:0]           mn_al_wdata,
+    output wire [MASTER_COUNT - 1:0]                        mn_al_wvalid,
+    output wire [MASTER_COUNT * ID_WIDTH - 1:0]             mn_al_wid,
+    input wire  [MASTER_COUNT - 1:0]                        mn_al_wready,
 
     // AL Read address channel 0..n
-    output [MASTER_COUNT * (ADDR_WIDTH - DATA_BITS) - 1:0]  mn_al_araddr,
-    output [MASTER_COUNT - 1:0]                             mn_al_arvalid,
-    output [MASTER_COUNT * ID_WIDTH - 1:0]                  mn_al_arid,
-    input  [MASTER_COUNT - 1:0]                             mn_al_arready,
+    output wire [MASTER_COUNT * (ADDR_WIDTH - DATA_BITS) - 1:0] mn_al_araddr,
+    output wire [MASTER_COUNT - 1:0]                        mn_al_arvalid,
+    output wire [MASTER_COUNT * ID_WIDTH - 1:0]             mn_al_arid,
+    input wire  [MASTER_COUNT - 1:0]                        mn_al_arready,
 
     // AL Write data channel 0..n
-    input  [MASTER_COUNT * DATA_WIDTH - 1:0]                mn_al_rdata,
-    input  [MASTER_COUNT - 1:0]                             mn_al_rvalid,
-    input  [MASTER_COUNT * ID_WIDTH - 1:0]                  mn_al_rid,
-    output [MASTER_COUNT - 1:0]                             mn_al_rready
+    input wire  [MASTER_COUNT * DATA_WIDTH - 1:0]           mn_al_rdata,
+    input wire  [MASTER_COUNT - 1:0]                        mn_al_rvalid,
+    input wire  [MASTER_COUNT * ID_WIDTH - 1:0]             mn_al_rid,
+    output wire [MASTER_COUNT - 1:0]                        mn_al_rready
 );
 
 // RD addr selector
@@ -120,3 +121,5 @@ axis_opt_pipeline #(.WIDTH(DATA_WIDTH + ID_WIDTH), .PIPELINE(PORT_R_PIPELINE > 0
 
 
 endmodule
+
+`default_nettype wire
